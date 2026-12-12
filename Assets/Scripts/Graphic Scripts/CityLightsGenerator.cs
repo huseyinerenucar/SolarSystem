@@ -13,7 +13,7 @@ public class CityLightsGenerator : MonoBehaviour
     public TerrainHeightSettings heightSettings;
     public Texture2D heightMap;
 
-    public ComputeBuffer allLights;
+    [System.NonSerialized] public ComputeBuffer allLights;
 
     [Header("Processing")]
     public bool removeDuplicates;

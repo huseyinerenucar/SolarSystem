@@ -190,7 +190,11 @@ public static class ComputeHelper
         for (int i = 0; i < textures.Length; i++)
         {
             if (textures[i] != null)
+            {
+                if (RenderTexture.active == textures[i])
+                    RenderTexture.active = null;
                 textures[i].Release();
+            }
         }
     }
 

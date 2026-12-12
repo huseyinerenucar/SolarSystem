@@ -11,17 +11,20 @@ public class SolarSystemSpawner : MonoBehaviour
 
     public void Spawn()
     {
-        CelestialBody[] bodies = FindObjectsByType<CelestialBody>(FindObjectsSortMode.None);
+        CelestialBody[] bodies = FindObjectsByType<CelestialBody>();
 
         foreach (var body in bodies)
         {
             if (body.bodyType == CelestialBody.BodyType.Star)
                 continue;
 
-            if (body.bodyName == "Earth")
+            if (body.skipGeneration)
                 continue;
 
             CelestialBodyPlaceholder placeholder = body.gameObject.GetComponentInChildren<CelestialBodyPlaceholder>();
+            if (placeholder == null)
+                continue;
+
             var template = placeholder.bodySettings;
 
             Destroy(placeholder.gameObject);

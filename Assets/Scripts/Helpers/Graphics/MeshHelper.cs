@@ -29,21 +29,13 @@ public static class MeshHelper
         mesh.SetTriangles(meshData.triangles, submesh: 0, calculateBounds: true);
 
         if (recalculateNormals)
-        {
             mesh.RecalculateNormals();
-        }
         else if (meshData.normals.Length == numVerts)
-        {
             mesh.SetNormals(meshData.normals);
-        }
 
         if (meshData.texCoords.Length == numVerts)
-        {
             mesh.SetUVs(0, meshData.texCoords);
-        }
 
-        // --- ADD THIS LINE ---
-        // This calculates the tangents needed for advanced lighting like normal mapping.
         mesh.RecalculateTangents();
     }
 
@@ -69,16 +61,12 @@ public static class MeshHelper
         return CreateMesh(vertices, triangles, recalculateNormals);
     }
 
-
-
     public static IndexFormat GetMeshIndexFormat(int numVerts)
     {
         const int maxVertCount16bit = (1 << 16) - 1;
         return (numVerts <= maxVertCount16bit) ? IndexFormat.UInt16 : IndexFormat.UInt32;
     }
 
-    // Note, triangle face dir depends on order of outline points and on the direction
-    // (TODO: handle face dir automatically)
     public static Mesh CreateEdgeMesh(Vector3[] outline, Vector3 direction, float dst)
     {
         int numFaces = outline.Length;
@@ -149,8 +137,6 @@ public static class MeshHelper
         return defaultMaterial;
     }
 
-    // You seem to be missing this struct definition, so I've added a basic one.
-    // Make sure it matches the one used by CreateRendererObject.
     public struct RenderObject
     {
         public GameObject gameObject;

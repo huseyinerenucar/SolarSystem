@@ -15,7 +15,7 @@ public class OceanEffect
 
         if (light == null)
         {
-            light = GameObject.FindObjectOfType<SunShadowCaster>()?.GetComponent<Light>();
+            light = GameObject.FindAnyObjectByType<SunShadowCaster>()?.GetComponent<Light>();
         }
 
         Vector3 centre = generator.transform.position;

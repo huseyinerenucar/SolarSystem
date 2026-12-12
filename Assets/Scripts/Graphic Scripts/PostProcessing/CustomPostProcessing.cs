@@ -62,7 +62,7 @@ public class CustomPostProcessing : MonoBehaviour
             RenderTexture.ReleaseTemporary(temporaryTextures[i]);
 
         if (debugOceanMask)
-            Graphics.Blit(FindFirstObjectByType<OceanMaskRenderer>().oceanMaskTexture, finalDestination, defaultMat);
+            Graphics.Blit(FindAnyObjectByType<OceanMaskRenderer>().oceanMaskTexture, finalDestination, defaultMat);
 
         OnPostProcessingComplete?.Invoke(finalDestination);
     }

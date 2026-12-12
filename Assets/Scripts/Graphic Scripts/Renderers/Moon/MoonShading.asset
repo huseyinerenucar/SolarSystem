@@ -52,6 +52,10 @@ MonoBehaviour:
     elevation: 13.31
     verticalShift: 0
     offset: {x: 0, y: 0, z: 0}
+  mareSurfaceFraction: 0.16
+  craterAges: {fileID: 11400000, guid: 563398c7866842d42a86d6c392a77b44, type: 2}
+  maturityTime: 250
+  minimumImmaturity: 0.02
   candidatePoolSize: 0.225
   desiredNumCraterRays: 9
   ejectaRaySeed: 453

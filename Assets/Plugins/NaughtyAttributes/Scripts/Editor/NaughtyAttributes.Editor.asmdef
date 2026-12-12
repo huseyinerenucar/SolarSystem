@@ -1,0 +1,6 @@
+{
+    "name": "NaughtyAttributes.Editor",
+    "rootNamespace": "NaughtyAttributes.Editor",
+    "references": [ "NaughtyAttributes.Core" ],
+    "includePlatforms": [ "Editor" ]
+}

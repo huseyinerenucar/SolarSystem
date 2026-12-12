@@ -21,7 +21,7 @@ public class OceanMaskRenderer : MonoBehaviour
     {
         if (!Application.isPlaying || oceanBodies == null)
         {
-            var allBodies = FindObjectsOfType<CelestialBodyGenerator>();
+            var allBodies = FindObjectsByType<CelestialBodyGenerator>();
             var oceanBodiesList = new List<CelestialBodyGenerator>();
             for (int i = 0; i < allBodies.Length; i++)
             {
@@ -31,8 +31,8 @@ public class OceanMaskRenderer : MonoBehaviour
                 }
             }
             oceanBodies = oceanBodiesList.ToArray();
-            FindObjectOfType<CustomPostProcessing>().OnPostProcessingBegin -= RenderOceanMask;
-            FindObjectOfType<CustomPostProcessing>().OnPostProcessingBegin += RenderOceanMask;
+            FindAnyObjectByType<CustomPostProcessing>().OnPostProcessingBegin -= RenderOceanMask;
+            FindAnyObjectByType<CustomPostProcessing>().OnPostProcessingBegin += RenderOceanMask;
         }
 
     }

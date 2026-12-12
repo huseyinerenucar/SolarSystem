@@ -10,13 +10,10 @@ public class StarFieldRenderer : MonoBehaviour
 
     [Header("Star Field Settings")]
     public int randomSeed = 8;
-    public int starCount = 3000;
-    public int verticesPerStar = 10; // Reduced for performance, 100 is overkill for tiny stars
-    public Vector2 starSizeRange = new(0, 300);
-    public float minStarBrightness = 0;
-    public float maxStarBrightness = 1;
-    public float starFieldRadius = 100000;
-    public float dayNightFadeThreshold = 4f;
+    [Tooltip("Number of stars, brightest first. About 8000 stars are brighter than magnitude 6.5.")]
+    public int starCount = 8000;
+    [Tooltip("Visual magnitude of the brightest star (Sirius, -1.46).")]
+    public float brightestMagnitude = -1.46f;
 
     [Header("Rendering Material & Gradient")]
     public Material starMaterial;
@@ -37,7 +34,7 @@ public class StarFieldRenderer : MonoBehaviour
         Instances.Add(this);
 
         // --- Simplified Awake/Start Logic ---
-        oceanMaskRenderer = FindFirstObjectByType<OceanMaskRenderer>();
+        oceanMaskRenderer = FindAnyObjectByType<OceanMaskRenderer>();
 
         StarMesh = new Mesh
         {
@@ -47,10 +44,13 @@ public class StarFieldRenderer : MonoBehaviour
         StarMesh.MarkDynamic();
         GetComponent<MeshFilter>().sharedMesh = StarMesh;
 
+        // StarfieldRenderFeature draws the stars; the renderer stays off so they are
+        // not drawn twice.
         var meshRenderer = GetComponent<MeshRenderer>();
         meshRenderer.sharedMaterial = starMaterial;
         meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
         meshRenderer.receiveShadows = false;
+        meshRenderer.enabled = false;
 
         TextureHelper.TextureFromGradient(starColorGradient, 64, ref gradientTexture);
         starMaterial.SetTexture("_Spectrum", gradientTexture);
@@ -84,8 +84,6 @@ public class StarFieldRenderer : MonoBehaviour
             needsMeshRebuild = false;
         }
 
-        // Keep material properties updated
-        starMaterial.SetFloat("daytimeFade", dayNightFadeThreshold);
         if (oceanMaskRenderer)
         {
             starMaterial.SetTexture("_OceanMask", oceanMaskRenderer.oceanMaskTexture);
@@ -96,10 +94,6 @@ public class StarFieldRenderer : MonoBehaviour
             TextureHelper.TextureFromGradient(starColorGradient, 64, ref gradientTexture);
             starMaterial.SetTexture("_Spectrum", gradientTexture);
         }
-
-        // --- URP Change: No longer need to handle camera directly ---
-        // The object will be drawn relative to the camera automatically.
-        // Make sure this GameObject is a child of the main camera to follow it.
     }
 
     private bool HasGradientChanged()
@@ -121,66 +115,47 @@ public class StarFieldRenderer : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// One quad per star. The vertex position is the unit direction (the shader puts it at
+    /// infinity), uv0 the quad corner and uv1 the visual magnitude and spectrum position.
+    /// Magnitudes follow the cumulative star count, log10 N(&lt;m) = 0.95 + 0.45 m, a fit
+    /// to the visual counts of the bright stars (about 8000 brighter than m = 6.5).
+    /// </summary>
     private void BuildStarFieldMesh()
     {
         if (StarMesh == null) return;
         StarMesh.Clear();
 
-        var vertices = new List<Vector3>();
-        var triangles = new List<int>();
-        var uvCoordinates = new List<Vector2>();
+        var vertices = new List<Vector3>(starCount * 4);
+        var corners = new List<Vector2>(starCount * 4);
+        var stars = new List<Vector2>(starCount * 4);
+        var triangles = new List<int>(starCount * 6);
+        Vector2[] quad = { new(-1, -1), new(1, -1), new(1, 1), new(-1, 1) };
 
         Random.InitState(randomSeed);
         for (int i = 0; i < starCount; i++)
         {
             Vector3 direction = Random.onUnitSphere;
-            var (circleVerts, circleTris, circleUvs) = GenerateStarCircle(direction, vertices.Count);
-            vertices.AddRange(circleVerts);
-            triangles.AddRange(circleTris);
-            uvCoordinates.AddRange(circleUvs);
+            float rank = i + Random.value;
+            float magnitude = Mathf.Max(brightestMagnitude, (Mathf.Log10(Mathf.Max(rank, 1e-3f)) - 0.95f) / 0.45f);
+            var star = new Vector2(magnitude, Random.value);
+
+            int first = vertices.Count;
+            for (int c = 0; c < 4; c++)
+            {
+                vertices.Add(direction);
+                corners.Add(quad[c]);
+                stars.Add(star);
+            }
+            triangles.Add(first); triangles.Add(first + 1); triangles.Add(first + 2);
+            triangles.Add(first); triangles.Add(first + 2); triangles.Add(first + 3);
         }
 
         StarMesh.SetVertices(vertices);
+        StarMesh.SetUVs(0, corners);
+        StarMesh.SetUVs(1, stars);
         StarMesh.SetTriangles(triangles, 0);
-        StarMesh.SetUVs(0, uvCoordinates);
+        StarMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
         StarMesh.UploadMeshData(false);
-    }
-
-    // GenerateStarCircle method remains unchanged...
-    private (Vector3[] circleVertices, int[] circleTriangles, Vector2[] circleUVs) GenerateStarCircle(Vector3 direction, int vertexOffset)
-    {
-        float size = Random.Range(starSizeRange.x, starSizeRange.y);
-        float brightness = Random.Range(minStarBrightness, maxStarBrightness);
-        float spectrumT = Random.value;
-
-        Vector3 axisA = Vector3.Cross(direction, Vector3.up).normalized;
-        if (axisA == Vector3.zero)
-            axisA = Vector3.Cross(direction, Vector3.forward).normalized;
-
-        Vector3 axisB = Vector3.Cross(direction, axisA);
-        Vector3 center = direction * starFieldRadius;
-        int vertCount = verticesPerStar + 1;
-
-        var circleVertices = new Vector3[vertCount];
-        var circleUVs = new Vector2[vertCount];
-        var circleTriangles = new int[verticesPerStar * 3];
-
-        circleVertices[0] = center;
-        circleUVs[0] = new Vector2(brightness, spectrumT); // UV.x = brightness, UV.y = color lookup
-
-        for (int vi = 0; vi < verticesPerStar; vi++)
-        {
-            float angle = vi / (float)verticesPerStar * Mathf.PI * 2f;
-            Vector3 offset = axisA * Mathf.Sin(angle) + axisB * Mathf.Cos(angle);
-            circleVertices[vi + 1] = center + offset * size;
-            circleUVs[vi + 1] = new Vector2(0f, spectrumT);
-
-            int triIndex = vi * 3;
-            circleTriangles[triIndex + 0] = vertexOffset;
-            circleTriangles[triIndex + 1] = vertexOffset + vi + 1;
-            circleTriangles[triIndex + 2] = vertexOffset + ((vi + 1) % verticesPerStar) + 1;
-        }
-
-        return (circleVertices, circleTriangles, circleUVs);
     }
 }

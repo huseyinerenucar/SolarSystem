@@ -14,10 +14,16 @@ public class CelestialBody : MonoBehaviour
     public string bodyName = "Unnamed";
     public float radius = 1f;
     [SerializeField] private float surfaceGravity = 9.8f;
+    public bool skipGeneration = false;
 
     [Header("Initial Conditions")]
     public Vector3D initialVelocityVector = Vector3D.zero;
     public Vector3D initialRotationVector = new(0, 10, 0);
+
+    [Tooltip("When set, the body keeps the same face toward this body (tidal lock) and initialRotationVector is ignored.")]
+    public CelestialBody tidalLockTarget;
+    private Vector3 lastLockDirection;
+    private bool hasLockDirection;
 
     [System.NonSerialized] public Vector3D worldPosition;
     [System.NonSerialized] public Vector3D worldVelocity;
@@ -48,20 +54,22 @@ public class CelestialBody : MonoBehaviour
 
     void OnValidate()
     {
+        rb = GetComponent<Rigidbody>();
+        if (rb == null) return;
+
         RecalculateMass();
         gameObject.name = bodyName;
     }
 
     /// <summary>
     /// Recalculate mass from radius and surface gravity.
-    /// Formula: m = g * r² / G
+    /// Formula: m = g * rï¿½ / G
     /// </summary>
     public void RecalculateMass()
     {
         _mass = surfaceGravity * radius * radius / StaticVariables.gravitationalConstant;
 
-        if (rb != null)
-            rb.mass = (float)_mass;
+        rb.mass = (float)_mass;
     }
 
     /// <summary>
@@ -71,16 +79,50 @@ public class CelestialBody : MonoBehaviour
     public void UpdateRenderPosition()
     {
         Vector3D relativePosition = worldPosition - s_worldOrigin;
-        cachedTransform.position = relativePosition.ToVector3();
+        rb.MovePosition(relativePosition.ToVector3());
     }
 
     /// <summary>
-    /// Apply rotation based on initial rotation vector.
+    /// Move the body to its render position at once, without waiting for the next physics step.
+    /// Used after the floating origin moves, so the body and the camera move in the same frame.
     /// </summary>
-    public void UpdateRotation(float deltaTime)
+    public void SnapRenderPosition()
     {
-        Vector3 rotationDelta = deltaTime * initialRotationVector;
-        cachedTransform.Rotate(rotationDelta, Space.Self);
+        Vector3 position = (worldPosition - s_worldOrigin).ToVector3();
+        rb.position = position;
+        transform.position = position;
+    }
+
+    /// <summary>
+    /// Apply rotation based on initial rotation vector. With immediate, the rotation is set
+    /// at once instead of at the next physics step, so many steps can run in one frame.
+    /// </summary>
+    public void UpdateRotation(float deltaTime, bool immediate = false)
+    {
+        if (tidalLockTarget != null)
+        {
+            // Turn by exactly the angle the target moved around this body, so the same face keeps pointing at it.
+            Vector3 direction = (tidalLockTarget.worldPosition - worldPosition).ToVector3().normalized;
+            if (hasLockDirection)
+                Rotate(Quaternion.FromToRotation(lastLockDirection, direction) * rb.rotation, immediate);
+            lastLockDirection = direction;
+            hasLockDirection = true;
+            return;
+        }
+
+        Quaternion delta = Quaternion.Euler(deltaTime * initialRotationVector);
+        Rotate(rb.rotation * delta, immediate);
+    }
+
+    void Rotate(Quaternion rotation, bool immediate)
+    {
+        if (!immediate)
+        {
+            rb.MoveRotation(rotation);
+            return;
+        }
+        rb.rotation = rotation;
+        transform.rotation = rotation;
     }
 
     /// <summary>

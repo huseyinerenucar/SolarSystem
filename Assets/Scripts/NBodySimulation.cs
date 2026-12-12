@@ -30,6 +30,10 @@ public class NBodySimulation : MonoBehaviour
     private int frameCount;
     private float currentFPS;
     private float lastPhysicsTime;
+    private double simulationTime;
+
+    /// <summary>Simulated seconds since the scene started.</summary>
+    public double SimulationTime => simulationTime;
 
     private static NBodySimulation instance;
     public static NBodySimulation Instance => instance;
@@ -57,6 +61,7 @@ public class NBodySimulation : MonoBehaviour
         VelocityVerletStep(effectiveTimeStep);
         UpdateRotations(effectiveTimeStep);
         SyncTransforms();
+        simulationTime += effectiveTimeStep;
 
         lastPhysicsTime = (Time.realtimeSinceStartup - startTime) * 1000f;
 
@@ -103,8 +108,7 @@ public class NBodySimulation : MonoBehaviour
 
                 distanceSqr += softeningParameter * softeningParameter;
 
-                double forceMagnitude = StaticVariables.gravitationalConstant *
-                    bodies[i].mass * bodies[j].mass / distanceSqr;
+                double forceMagnitude = StaticVariables.gravitationalConstant * bodies[i].mass * bodies[j].mass / distanceSqr;
 
                 Vector3D force = direction.normalized * forceMagnitude;
 
@@ -139,7 +143,7 @@ public class NBodySimulation : MonoBehaviour
     /// </summary>
     public void RefreshBodies()
     {
-        bodies = FindObjectsByType<CelestialBody>(FindObjectsSortMode.None);
+        bodies = FindObjectsByType<CelestialBody>();
         Debug.Log($"NBodySimulation: Found {bodies.Length} celestial bodies");
 
         if (validateEnergyConservation && bodies.Length > 0)
@@ -233,8 +237,67 @@ public class NBodySimulation : MonoBehaviour
     }
 
     /// <summary>
-    /// Manually set time speed (if not using ScriptableVariables).
+    /// Run the simulation forward to a simulated time within this frame, in steps of at most
+    /// maxStep seconds, and move the bodies there at once. Used to rebuild a scene state
+    /// from the time the debug overlay shows; a different step size from the original run
+    /// changes the result only by the integration error.
     /// </summary>
+    public void AdvanceTo(double targetTime, float maxStep = 20f)
+    {
+        while (simulationTime < targetTime)
+        {
+            float dt = (float)System.Math.Min(maxStep, targetTime - simulationTime);
+            VelocityVerletStep(dt);
+            foreach (var body in bodies)
+                body.UpdateRotation(dt, immediate: true);
+            simulationTime += dt;
+        }
+        foreach (var body in bodies)
+            body.SnapRenderPosition();
+    }
+
+    /// <summary>Simulated time as days and hh:mm:ss.</summary>
+    public static string FormatTime(double seconds)
+    {
+        var span = System.TimeSpan.FromSeconds(seconds);
+        return $"{(int)span.TotalDays}d {span.Hours:00}:{span.Minutes:00}:{span.Seconds:00}";
+    }
+
+    /// <summary>
+    /// Camera state for the overlay: the nearest body (by distance over radius), the camera
+    /// offset from its centre in its radii, and the view's forward and up vectors in world
+    /// space. With the simulated time this is enough to rebuild a screenshot's view.
+    /// </summary>
+    string CameraInfo()
+    {
+        var cam = Camera.main;
+        if (!cam)
+            return "Camera: none";
+        Transform t = cam.transform;
+        CelestialBody nearest = null;
+        float best = float.MaxValue;
+        foreach (var body in bodies)
+        {
+            if (!body)
+                continue;
+            float d = Vector3.Distance(t.position, body.Position) / Mathf.Max(body.radius, 1e-3f);
+            if (d < best)
+            {
+                best = d;
+                nearest = body;
+            }
+        }
+        if (!nearest)
+            return "Camera: no body";
+        Vector3 offset = (t.position - nearest.Position) / nearest.radius;
+        Vector3 f = t.forward, u = t.up;
+        var sun = FindAnyObjectByType<SunShadowCaster>();
+        string exposure = sun ? $"\nExposure: EV {sun.ExposureEV100:F2} (adapted {sun.AdaptationEV100:F2})" : "";
+        return $"Camera: {nearest.bodyName} {offset.x:F4} {offset.y:F4} {offset.z:F4} R ({best:F3} R)\n" +
+               $"Forward: {f.x:F4} {f.y:F4} {f.z:F4}\n" +
+               $"Up: {u.x:F4} {u.y:F4} {u.z:F4}" + exposure;
+    }
+
 
     void OnGUI()
     {
@@ -248,7 +311,11 @@ public class NBodySimulation : MonoBehaviour
             int calculations = bodies.Length * (bodies.Length - 1) / 2;
             float effectiveTimeStep = Time.fixedDeltaTime * scriptableVariables.currentTimeSpeed;
 
+            var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
             string info = $"=== N-Body Simulation (Direct O(N²)) ===\n" +
+                         $"Sim time: {FormatTime(simulationTime)} ({simulationTime:F1} s)\n" +
+                         CameraInfo() + "\n" +
                          $"Bodies: {bodies.Length}\n" +
                          $"Time Speed: {scriptableVariables.currentTimeSpeed:F1}x\n" +
                          $"Effective Time Step: {effectiveTimeStep:F4}s\n" +
@@ -258,10 +325,12 @@ public class NBodySimulation : MonoBehaviour
                          $"Method: Direct (Exact)\n" +
                          $"Precision: Maximum";
 
+            System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+
             if (scriptableVariables.currentTimeSpeed > 50f)
                 info += $"\n⚠ High time speed - watch for instability";
 
-            GUI.Label(new Rect(10, 10, 450, 250), info, style);
+            GUI.Label(new Rect(10, 10, 520, 400), info, style);
         }
     }
 }

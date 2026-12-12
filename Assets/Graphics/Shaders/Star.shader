@@ -1,98 +1,101 @@
-﻿// Celestial/StarURP.shader
+﻿// Point stars with physical brightness.
+//
+// Each star is a camera-facing quad at infinity, a few pixels wide, drawn additively
+// behind everything else (depth at the far plane, so planets and terrain hide it).
+// A star of visual magnitude m gives an illuminance of 2.54e-6 * 10^(-0.4 m) lux.
+// Spread over the pixels of its image, the summed scene value is that illuminance times
+// the camera exposure divided by the solid angle of one pixel, the same units as a lit
+// surface (luminance times exposure). So stars vanish at a sunlit exposure and appear
+// when the camera opens up for a dark sky, as in real photographs.
 Shader "Celestial/StarURP"
 {
     Properties
     {
-        // Properties are not strictly needed since the script sets them,
-        // but can be useful for debugging in the material inspector.
+        [NoScaleOffset] _Spectrum("Colour by spectrum position", 2D) = "white" {}
+        _PointSigma("Image width, sigma in pixels", Range(0.3, 3)) = 0.7
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "RenderType" = "Transparent" }
 
         Pass
         {
-            // URP specific pass tags and render states
             Tags { "LightMode" = "UniversalForward" }
-            LOD 100
             ZWrite Off
-            Lighting Off
-            Blend SrcAlpha OneMinusSrcAlpha
+            ZTest LEqual
+            Blend One One
             Cull Off
 
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
 
-            // --- URP Change: Include URP Core library ---
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            // This struct defines the data passed from the C# script to the vertex shader.
-            struct Attributes
-            {
-                float4 positionOS   : POSITION;
-                float2 uv           : TEXCOORD0;
-            };
-
-            // This struct defines the data passed from the vertex shader to the fragment shader.
-            struct Varyings
-            {
-                float4 positionCS     : SV_POSITION;
-                float4 screenPos      : TEXCOORD0; // For screen space UVs
-                float  brightness     : TEXCOORD1;
-                float  spectrumLookup : TEXCOORD2;
-            };
-            
-            // --- URP Change: Declare textures for URP ---
-            // _CameraColorTexture contains the rendered scene color.
-            TEXTURE2D(_CameraColorTexture);
-            SAMPLER(sampler_CameraColorTexture);
+            CBUFFER_START(UnityPerMaterial)
+                float _PointSigma;
+            CBUFFER_END
 
             TEXTURE2D(_Spectrum);
             SAMPLER(sampler_Spectrum);
-            
             TEXTURE2D(_OceanMask);
             SAMPLER(sampler_OceanMask);
 
-            // C# script will set this value.
-            float daytimeFade;
+            // 1 / (1.2 * 2^EV100), set by SunShadowCaster.
+            float _StarExposure; // adapted exposure without the night key, set by SunShadowCaster
 
-            Varyings vert(Attributes IN)
+            struct Attributes
             {
-                Varyings OUT;
-                // --- URP Change: Use TransformObjectToHClip for vertex transformation ---
-                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
-                OUT.screenPos = ComputeScreenPos(OUT.positionCS);
+                float3 direction : POSITION;  // unit direction to the star
+                float2 corner : TEXCOORD0;    // quad corner, -1..1
+                float2 star : TEXCOORD1;      // visual magnitude, spectrum position
+            };
 
-                // Pass UV data to the fragment shader
-                OUT.brightness = IN.uv.x;
-                OUT.spectrumLookup = IN.uv.y;
-                return OUT;
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 corner : TEXCOORD0;
+                float4 screenPos : TEXCOORD1;
+                float3 color : TEXCOORD2;
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings output;
+                // A direction (w = 0) projects to a point at infinity: no camera translation.
+                float4 clip = mul(UNITY_MATRIX_VP, float4(input.direction, 0));
+                if (clip.w <= 0)
+                {
+                    output.positionCS = float4(0, 0, -1, 1); // behind the camera: clipped
+                    output.corner = 0;
+                    output.screenPos = 0;
+                    output.color = 0;
+                    return output;
+                }
+                float radiusPixels = 3 * _PointSigma;
+                clip.xy += input.corner * radiusPixels * 2 / _ScreenParams.xy * clip.w;
+                clip.z = UNITY_RAW_FAR_CLIP_VALUE * clip.w;
+                output.positionCS = clip;
+                output.corner = input.corner;
+                output.screenPos = ComputeScreenPos(clip);
+
+                float illuminance = 2.54e-6 * pow(10, -0.4 * input.star.x);
+                float pixelAngle = 2 / (UNITY_MATRIX_P[1][1] * _ScreenParams.y);
+                float summedValue = illuminance * _StarExposure / (pixelAngle * pixelAngle);
+                float peak = summedValue / (TWO_PI * _PointSigma * _PointSigma);
+
+                float3 tint = SAMPLE_TEXTURE2D_LOD(_Spectrum, sampler_Spectrum, float2(input.star.y, 0.5), 0).rgb;
+                tint /= max(dot(tint, float3(0.2126, 0.7152, 0.0722)), 0.05);
+                output.color = tint * peak;
+                return output;
             }
 
-            float4 frag(Varyings IN) : SV_Target
+            float4 frag(Varyings input) : SV_Target
             {
-                // --- URP Change: All background sampling logic moved to the fragment shader ---
-                float2 screenSpaceUV = IN.screenPos.xy / IN.screenPos.w;
-
-                // Sample the textures using URP's macros
-                float4 backgroundCol = SAMPLE_TEXTURE2D(_CameraColorTexture, sampler_CameraColorTexture, screenSpaceUV);
-                float oceanMask = SAMPLE_TEXTURE2D(_OceanMask, sampler_OceanMask, screenSpaceUV).r;
-
-                // Calculate star visibility based on background brightness and ocean mask
-                float backgroundBrightness = saturate(dot(backgroundCol.rgb, 0.333) * daytimeFade);
-                float starVisibility = (1 - backgroundBrightness) * (1 - oceanMask);
-
-                // Sample the star's color from the spectrum gradient
-                float4 starCol = SAMPLE_TEXTURE2D(_Spectrum, sampler_Spectrum, float2(IN.spectrumLookup, 0.5));
-                
-                // Calculate the brightness falloff from the center of the star (procedural quad)
-                float brightnessFalloff = saturate(IN.brightness + 0.1);
-                brightnessFalloff *= brightnessFalloff; // Square for a sharper falloff
-
-                float finalAlpha = starVisibility * brightnessFalloff;
-                
-                return float4(starCol.rgb, finalAlpha);
+                float r = length(input.corner) * 3; // in sigmas
+                float profile = exp(-0.5 * r * r);
+                float ocean = SAMPLE_TEXTURE2D(_OceanMask, sampler_OceanMask, input.screenPos.xy / input.screenPos.w).r;
+                return float4(input.color * profile * (1 - ocean), 0);
             }
             ENDHLSL
         }

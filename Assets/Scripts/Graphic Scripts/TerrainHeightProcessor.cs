@@ -92,6 +92,8 @@ namespace TerrainGeneration
             }
 
             // Clean up the small temporary texture.
+            if (RenderTexture.active == tempTile)
+                RenderTexture.active = null;
             tempTile.Release();
             Destroy(tempTile);
 
@@ -107,6 +109,8 @@ namespace TerrainGeneration
             Graphics.Blit(stitchedColorMap, processedHeightMap);
 
             // --- Cleanup ---
+            if (RenderTexture.active == stitchedColorMap)
+                RenderTexture.active = null;
             stitchedColorMap.Release();
             Destroy(stitchedColorMap);
 

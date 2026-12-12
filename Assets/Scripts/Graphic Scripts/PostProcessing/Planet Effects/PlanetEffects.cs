@@ -30,7 +30,7 @@ public class PlanetEffects : PostProcessingEffect
     {
         if (effectHolders == null || effectHolders.Count == 0 || !Application.isPlaying)
         {
-            var generators = FindObjectsOfType<CelestialBodyGenerator>();
+            var generators = FindObjectsByType<CelestialBodyGenerator>();
             effectHolders = new List<EffectHolder>(generators.Length);
             for (int i = 0; i < generators.Length; i++)
             {

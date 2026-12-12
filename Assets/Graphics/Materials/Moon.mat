@@ -46,7 +46,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailNormalMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b2b6608a102171c41a3ae3095cdd4b43, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _EmissionMap:
@@ -89,7 +89,8 @@ Material:
         m_Texture: {fileID: 2800000, guid: 56494c7daf00a41ecb4992bfa29b18be, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    m_Ints: []
+    m_Ints:
+    - _FreshCraterCount: 0
     m_Floats:
     - _AvgBiomeNoiseDst: 0.5
     - _BiomeBlendStrength: 12.929506
@@ -97,16 +98,23 @@ Material:
     - _BiomeWarpStrength: 7.524333
     - _BumpScale: 1
     - _Cutoff: 0.5
+    - _DetailAlbedoSpread: 0.12
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _EjectaBrightness: 0.2
+    - _FreshAlbedoGain: 1.2
+    - _FreshTintLoss: 0.4
     - _FresnelPow: 12
     - _FresnelStrengthFar: 5
     - _FresnelStrengthNear: 2
     - _GlossMapScale: 1
     - _Glossiness: 0.6
     - _GlossyReflections: 1
+    - _HighlandAlbedo: 0.14
     - _MainTexScale: 4
+    - _MareAlbedo: 0.075
+    - _MareEdgeWidth: 0.08
+    - _MareThreshold: 0.5
     - _Metallic: 0.14136462
     - _MetallicA: 0
     - _MetallicB: 0
@@ -116,10 +124,14 @@ Material:
     - _NormalMapSteepScale: 10
     - _NormalMapStrength: 0.545
     - _OcclusionStrength: 1
+    - _OppositionAmplitude: 1
+    - _OppositionWidth: 0.07
     - _Parallax: 0.02
+    - _PhaseDecay: 0.5
     - _PolesStartLongitude: 0.8486198
     - _PolesVisibility: 1
     - _Shininess: 256
+    - _SlopeBrightening: 0.25
     - _SmoothnessA: 0.01718209
     - _SmoothnessB: 0.1488175
     - _SmoothnessEjecta: 0.5
@@ -138,6 +150,9 @@ Material:
     - _Color2: {r: 0.7735849, g: 0.7735849, b: 0.7735849, a: 1}
     - _Color3: {r: 0.13207549, g: 0.13207549, b: 0.13207549, a: 1}
     - _Color4: {r: 1, g: 1, b: 1, a: 1}
+    - _DetailNoiseStats: {r: 0, g: 1, b: 0, a: 0}
+    - _DetailNormalStrength: {r: 0.4, g: 0.3, b: 0, a: 0}
+    - _DetailNormalTiles: {r: 420, g: 37, b: 0, a: 0}
     - _EjectaCol: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _FresnelCol: {r: 1, g: 1, b: 1, a: 1}
@@ -150,6 +165,7 @@ Material:
     - _RandomValues: {r: -1, g: 0.19, b: 0.4, a: -0.28}
     - _SecondaryColA: {r: 1, g: 1, b: 1, a: 0}
     - _SecondaryColB: {r: 0.10588236, g: 0.15686275, b: 0.30980393, a: 0}
+    - _SpectralTint: {r: 1.106, g: 0.987, b: 0.815, a: 0}
     - _TestParams: {r: 0, g: 1.15, b: 1.5, a: 13.36}
     - _TextureMask: {r: 0, g: 0, b: 1, a: 0}
     - _TextureWeights: {r: 0, g: 0, b: 0, a: 1}

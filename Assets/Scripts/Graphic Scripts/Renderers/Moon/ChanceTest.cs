@@ -29,6 +29,7 @@ public class ChanceTest : MonoBehaviour
     }
 }
 
+[System.Serializable]
 public class Chance
 {
     float value;

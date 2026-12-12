@@ -3,7 +3,6 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using System.Collections.Generic;
 using Unity.Properties;
-using static Unity.VisualScripting.AnnotationUtility;
 
 [RequireComponent(typeof(UIDocument))]
 public class UIToolkitProcessor : MonoBehaviour

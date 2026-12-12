@@ -2,7 +2,7 @@
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &-7200773466844514263
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -34,7 +34,6 @@ MonoBehaviour:
   targetRenderTexture: {fileID: 0}
   scaleBlurWith: 1
   scaleReferenceSize: 1080
-  blurType: 0
   injectionPoint: 600
   shader: {fileID: 4800000, guid: bb11bdc2e8aaf4c80b5315f3778d7ad4, type: 3}
 --- !u!114 &-1636421391698542748
@@ -58,7 +57,6 @@ MonoBehaviour:
   targetRenderTexture: {fileID: 0}
   scaleBlurWith: 1
   scaleReferenceSize: 1080
-  blurType: 0
   injectionPoint: 600
   shader: {fileID: 0}
 --- !u!114 &11400000
@@ -88,11 +86,14 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: -7200773466844514263}
   - {fileID: 1561273099488525986}
-  m_RendererFeatureMap: 29b8ace8aeb6119ca2fe62ac9cc1aa15
-  m_UseNativeRenderPass: 0
+  - {fileID: 4620608663421221970}
+  m_RendererFeatureMap: 29b8ace8aeb6119ca2fe62ac9cc1aa15527c502d19b31f40
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
-  m_AssetVersion: 2
+  m_AssetVersion: 3
+  m_PrepassLayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
   m_OpaqueLayerMask:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -114,9 +115,10 @@ MonoBehaviour:
   m_DepthTextureFormat: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
+  m_TileOnlyMode: 0
 --- !u!114 &1561273099488525986
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -135,6 +137,25 @@ MonoBehaviour:
   targetRenderTexture: {fileID: 8400000, guid: 95981effa1445a546a201bb79cb7abd0, type: 2}
   scaleBlurWith: 1
   scaleReferenceSize: 1080
-  blurType: 0
   injectionPoint: 600
   shader: {fileID: 4800000, guid: bb11bdc2e8aaf4c80b5315f3778d7ad4, type: 3}
+--- !u!114 &4620608663421221970
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b00045f12942b46c698459096c89274e, type: 3}
+  m_Name: Mesopic Vision
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.FullScreenPassRendererFeature
+  m_Active: 1
+  injectionPoint: 550
+  fetchColorBuffer: 1
+  requirements: 4
+  passMaterial: {fileID: 2100000, guid: 3264316f17f43fc418601d461acbbba9, type: 2}
+  passIndex: 0
+  bindDepthStencilAttachment: 0
+  m_Version: 1

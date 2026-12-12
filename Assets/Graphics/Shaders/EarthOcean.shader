@@ -69,6 +69,10 @@
             TEXTURE2D(_WaveNormalA);    SAMPLER(sampler_WaveNormalA);
             TEXTURE2D(_WaveNormalB);    SAMPLER(sampler_WaveNormalB);
 
+            float _CameraExposure;
+            float4 _MoonlightDirection; // set by LunarSurfaceLighting, see EarthTerrain
+            float _MoonlightIlluminance, _NightSkyIlluminance;
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _OceanCol_TexelSize;
                 half4 _ShadowColor;
@@ -154,15 +158,17 @@
                 specularIntensity *= heightNoise;
                 half3 specularColor = specularIntensity * _SpecularStrength * mainLight.color;
 
+                // Lambert shading in light units, so the ocean follows the exposure like the
+                // land. (The old half-Lambert wrap lit the night side.)
+                float3 sunLight = mainLight.color;
                 half NdotL_sphere = dot(sphereNormal, lightDir);
-                half diffuseShading = NdotL_sphere * 0.5 + 0.5;
-                diffuseShading *= diffuseShading;
+                half diffuseShading = saturate(NdotL_sphere);
                 
                 half ripple = saturate(smoothstep(-0.53, 0.54, dot(waveNormal, -worldViewDir)));
-                albedo += ripple * 0.15;
+                albedo *= 1 + ripple * 0.5; // proportional: a flat +0.15 swamps a 0.05 linear ocean albedo
 
-                half3 litColor = albedo * diffuseShading + specularColor;
-                half3 shadowedColor = albedo * _ShadowColor.rgb; 
+                float3 litColor = albedo * diffuseShading * sunLight + specularColor;
+                float3 shadowedColor = albedo * _ShadowColor.rgb * diffuseShading * sunLight;
 
                 half foamNoise = triplanar(_Noise, sampler_Noise, i.positionOS, sphereNormal_obj, 1.5, 0).r;
                 half crestDot = saturate(dot(waveNormal, sphereNormal));
@@ -171,16 +177,24 @@
                 crestFoam *= _CrestFoamStrength;
                 half foamBlendAmount = crestFoam * _FoamColor.a;
 
-                litColor = lerp(litColor, _FoamColor.rgb, foamBlendAmount);
-                shadowedColor = lerp(shadowedColor, _FoamColor.rgb, foamBlendAmount);
+                float3 foam = _FoamColor.rgb * diffuseShading * sunLight;
+                litColor = lerp(litColor, foam, foamBlendAmount);
+                shadowedColor = lerp(shadowedColor, foam * _ShadowColor.rgb, foamBlendAmount);
 
                 half nightT = saturate(dot(sphereNormal, -lightDir));
                 shadows = lerp(shadows, 0, smoothstep(0.2, 0.3, nightT));
                 
-                half3 oceanCol = lerp(shadowedColor, litColor, shadows);
-                
+                float3 oceanCol = lerp(shadowedColor, litColor, shadows);
+
+                // Sky reflection at grazing angles, lit by the sun like the rest.
                 half fresnel = saturate(_FresnelWeight * pow(saturate(1 + dot(-worldViewDir, sphereNormal)), _FresnelPower));
-                oceanCol += fresnel * _FresnelCol.rgb;
+                oceanCol += fresnel * _FresnelCol.rgb * diffuseShading * sunLight;
+
+                // Moonlight and the night sky's glow, in light units like the land, so
+                // the night-side ocean is as dark as its albedo rather than black.
+                float moonFacing = saturate(dot(sphereNormal, _MoonlightDirection.xyz));
+                float nightIlluminance = _MoonlightIlluminance * moonFacing + _NightSkyIlluminance;
+                oceanCol += albedo * (nightIlluminance / PI * _CameraExposure);
                 
                 return half4(oceanCol, 1.0);
             }

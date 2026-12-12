@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 public class DebugMovementScript : MonoBehaviour
 {
     private Camera playerCamera;
+    private Rigidbody rb;
     public float moveSpeed = 100000f;
     public float sprintAdding = 1000f;
     public float slowSubs = 1000f;
@@ -14,10 +15,24 @@ public class DebugMovementScript : MonoBehaviour
 
     private InputAction moveAction, lookAction, sprintAction, slowAction, toggleUIAction;
     private float yaw, pitch;
+    private Vector3 pendingMove;
 
     void Awake()
     {
         playerCamera = GetComponentInChildren<Camera>();
+        rb = GetComponent<Rigidbody>();
+
+        var col = GetComponent<Collider>();
+        if (col != null)
+        {
+            var noBounceMat = new PhysicsMaterial("NoBounce")
+            {
+                bounciness = 0f,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+            col.material = noBounceMat;
+        }
+
         SetupInput();
         SetCameraMode();
         yaw = transform.eulerAngles.y;
@@ -97,7 +112,16 @@ public class DebugMovementScript : MonoBehaviour
         else if (slowAction.IsPressed())
             moveSpeed -= slowSubs;
 
-        transform.position += moveSpeed * Time.deltaTime * worldMove;
+        pendingMove = moveSpeed * worldMove;
+    }
+
+    void FixedUpdate()
+    {
+        if (!scriptableVariables.isUIMode && pendingMove != Vector3.zero)
+        {
+            rb.MovePosition(rb.position + pendingMove * Time.fixedDeltaTime);
+            pendingMove = Vector3.zero;
+        }
     }
 
     void SetupInput()
@@ -125,5 +149,26 @@ public class DebugMovementScript : MonoBehaviour
         while (a > 180f) a -= 360f;
         while (a < -180f) a += 360f;
         return a;
+    }
+
+    void OnCollisionEnter(Collision collision)
+    {
+        pendingMove = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
+    }
+
+    void OnCollisionStay(Collision collision)
+    {
+        pendingMove = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
+    }
+
+    void OnCollisionExit(Collision collision)
+    {
+        pendingMove = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
     }
 }

@@ -19,7 +19,19 @@ public class MoonShading : CelestialBodyShading
     public SimpleNoiseSettings detailNoise;
     public SimpleNoiseSettings detailWarpNoise;
 
-    [Header("Rays")]
+    [Tooltip("Fraction of the surface drawn as dark mare basalt. Maria cover about 16% of the Moon.")]
+    [Range(0, 1)]
+    public float mareSurfaceFraction = 0.16f;
+
+    [Header("Fresh craters")]
+    [Tooltip("Crater ages come from the rock field settings, so rocky and bright ejecta agree.")]
+    public RockFieldSettings craterAges;
+    [Tooltip("e-folding time of the optical maturity of fresh ejecta, Myr. Rays are gone after about 1 Gyr.")]
+    public float maturityTime = 250f;
+    [Tooltip("Craters whose immaturity is below this are left out of the shader's list.")]
+    public float minimumImmaturity = 0.02f;
+
+    [Header("Rays (legacy compute data, unused by the regolith shader)")]
     [Range(0, 1)]
     public float candidatePoolSize = 0.2f;
     public int desiredNumCraterRays = 2;
@@ -31,6 +43,7 @@ public class MoonShading : CelestialBodyShading
     public Texture2D[] normalMapsSteep;
 
     ComputeBuffer craterBuffer;
+    GraphicsBuffer freshCraterBuffer;
     ComputeBuffer pointBuffer;
     MoonShape moonShape;
 
@@ -84,12 +97,90 @@ public class MoonShading : CelestialBodyShading
             for (int i = 0; i < cachedShadingData.Length; i++)
                 biomeNoiseSum += cachedShadingData[i].w;
             material.SetFloat("_AvgBiomeNoiseDst", biomeNoiseSum / cachedShadingData.Length);
+            SetAlbedoStatistics(material);
         }
         else
         {
             Debug.LogError("Cached shading noise null");
             material.SetFloat("_AvgBiomeNoiseDst", 5);
         }
+        SetFreshCraters(material);
+    }
+
+    /// <summary>
+    /// Passes the shading-data statistics the regolith shader needs to the material.
+    /// Mare basalts cover about 16% of the lunar surface, so the 16th percentile of the
+    /// biome distance (shadingData.w, smaller inside a biome blob) becomes the mare edge.
+    /// The detail noise (shadingData.z) is standardised so the shader can apply a fixed
+    /// relative albedo spread regardless of the noise settings.
+    /// </summary>
+    void SetAlbedoStatistics(Material material)
+    {
+        int step = Mathf.Max(1, cachedShadingData.Length / 65536);
+        var biome = new List<float>();
+        double sum = 0, sumSq = 0;
+        for (int i = 0; i < cachedShadingData.Length; i += step)
+        {
+            Vector4 d = cachedShadingData[i];
+            biome.Add(d.w);
+            sum += d.z;
+            sumSq += (double)d.z * d.z;
+        }
+        biome.Sort();
+        float mareThreshold = biome[Mathf.Clamp(Mathf.RoundToInt(biome.Count * mareSurfaceFraction), 0, biome.Count - 1)];
+        double mean = sum / biome.Count;
+        double std = System.Math.Sqrt(System.Math.Max(sumSq / biome.Count - mean * mean, 1e-12));
+
+        material.SetFloat("_MareThreshold", mareThreshold);
+        material.SetVector("_DetailNoiseStats", new Vector4((float)mean, (float)std, 0, 0));
+    }
+
+    /// <summary>
+    /// Lists the craters young enough to still have bright, immature ejecta and rays.
+    /// Space weathering darkens and reddens fresh regolith; optical maturity of crater
+    /// ejecta approaches the background in roughly a billion years (Grier et al. 2001),
+    /// which is why only Copernican craters show rays. Immaturity here is
+    /// exp(-age / maturityTime). Each entry is three float4: centre and angular radius,
+    /// tangent and immaturity, bitangent and a per-crater seed.
+    /// </summary>
+    void SetFreshCraters(Material material)
+    {
+        var entries = new List<Vector4>();
+        var craters = moonShape != null && moonShape.craterSettings.enabled ? moonShape.craterSettings.cachedCraters : null;
+        if (craters != null && craterAges != null)
+        {
+            for (int i = 0; i < craters.Length; i++)
+            {
+                float immaturity = Mathf.Exp(-RockDistribution.CraterAge(craterAges, i) / Mathf.Max(maturityTime, 1f));
+                if (immaturity < minimumImmaturity)
+                    continue;
+                Vector3 centre = craters[i].centre.normalized;
+                Vector3 tangent = Vector3.Cross(centre, Mathf.Abs(centre.y) < 0.99f ? Vector3.up : Vector3.right).normalized;
+                Vector3 bitangent = Vector3.Cross(centre, tangent);
+                entries.Add(new Vector4(centre.x, centre.y, centre.z, craters[i].size));
+                entries.Add(new Vector4(tangent.x, tangent.y, tangent.z, immaturity));
+                entries.Add(new Vector4(bitangent.x, bitangent.y, bitangent.z, i * 0.618034f % 1f * 100f));
+            }
+        }
+        if (entries.Count == 0)
+            entries.Add(Vector4.zero); // a buffer must exist; the count below keeps it unused
+
+        // One buffer is shared by every material this asset shades (the runtime instance
+        // and the preview material), so it is reused rather than replaced.
+        if (freshCraterBuffer == null || !freshCraterBuffer.IsValid() || freshCraterBuffer.count != entries.Count)
+        {
+            freshCraterBuffer?.Release();
+            freshCraterBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, entries.Count, sizeof(float) * 4);
+        }
+        freshCraterBuffer.SetData(entries);
+        material.SetBuffer("_FreshCraters", freshCraterBuffer);
+        material.SetInteger("_FreshCraterCount", entries.Count / 3);
+    }
+
+    void OnDisable()
+    {
+        freshCraterBuffer?.Release();
+        freshCraterBuffer = null;
     }
 
     void SetBiomeSettings(RandomHelper prng, Material material)
@@ -271,6 +362,8 @@ public class MoonShading : CelestialBodyShading
     {
         base.ReleaseBuffers();
         ComputeHelper.Release(craterBuffer, pointBuffer);
+        // freshCraterBuffer is not released here: the generator releases its compute
+        // buffers right after generation, but the terrain material keeps drawing with it.
     }
 
     protected override void OnValidate()

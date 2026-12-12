@@ -6,7 +6,6 @@ public class LoadingManager : MonoBehaviour
 {
     [Header("References")]
     public Light sunLight;
-    public AtmosphereEffect atmosphereEffect;
 
     public TerrainHeightProcessor heightProcessor;
     public MeshLoader terrainLoader;

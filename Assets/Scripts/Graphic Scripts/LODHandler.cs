@@ -21,12 +21,10 @@ public class LODHandler : MonoBehaviour
     {
         if (Application.isPlaying)
         {
-            bodies = FindObjectsOfType<CelestialBody>();
+            bodies = FindObjectsByType<CelestialBody>();
             generators = new CelestialBodyGenerator[bodies.Length];
-            for (int i = 0; i < generators.Length; i++)
-            {
+            for (int i = 0; i < bodies.Length; i++)
                 generators[i] = bodies[i].GetComponentInChildren<CelestialBodyGenerator>();
-            }
         }
     }
 
@@ -45,13 +43,13 @@ public class LODHandler : MonoBehaviour
     {
         for (int i = 0; i < bodies.Length; i++)
         {
+            float screenHeight = CalculateScreenHeight(bodies[i]);
+            int lodIndex = CalculateLODIndex(screenHeight);
+
             if (generators[i] != null)
             {
-                float screenHeight = CalculateScreenHeight(bodies[i]);
-                int lodIndex = CalculateLODIndex(screenHeight);
                 generators[i].SetLOD(lodIndex);
             }
-
         }
     }
 
@@ -85,15 +83,12 @@ public class LODHandler : MonoBehaviour
             cam = Camera.main;
             camT = cam.transform;
         }
-        Quaternion originalRot = camT.rotation;
-        Vector3 bodyCentre = body.transform.position;
-        camT.LookAt(bodyCentre);
 
-        Vector3 viewA = cam.WorldToViewportPoint(bodyCentre - camT.up * body.radius);
-        Vector3 viewB = cam.WorldToViewportPoint(bodyCentre + camT.up * body.radius);
-        float screenHeight = Mathf.Abs(viewA.y - viewB.y);
-        camT.rotation = originalRot;
+        float distance = Vector3.Distance(camT.position, body.transform.position);
+        if (distance <= body.radius)
+            return 1f;
 
-        return screenHeight;
+        float angularDiameter = 2f * Mathf.Atan(body.radius / distance);
+        return angularDiameter / (cam.fieldOfView * Mathf.Deg2Rad);
     }
 }

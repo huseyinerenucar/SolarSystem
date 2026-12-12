@@ -30,9 +30,9 @@ public class FloatingOriginController : MonoBehaviour
     [SerializeField] private bool showDebugInfo = false;
 
     private float nextCheckTime;
-    private CelestialBody[] celestialBodies;
     private int totalShifts = 0;
     private Vector3 lastShiftAmount;
+    private Rigidbody referenceRigidbody;
 
     void Start()
     {
@@ -48,9 +48,10 @@ public class FloatingOriginController : MonoBehaviour
                 Debug.LogWarning("FloatingOrigin: No reference object specified and no Main Camera found!");
         }
 
-        RefreshCelestialBodies();
-
         nextCheckTime = Time.time + checkInterval;
+
+        if (referenceObject != null)
+            referenceRigidbody = referenceObject.GetComponent<Rigidbody>();
     }
 
     void Update()
@@ -91,6 +92,9 @@ public class FloatingOriginController : MonoBehaviour
             Vector3D currentOrigin = CelestialBody.GetWorldOrigin();
             Vector3D newOrigin = currentOrigin + new Vector3D(offset);
             CelestialBody.SetWorldOrigin(newOrigin);
+
+            foreach (CelestialBody body in FindObjectsByType<CelestialBody>())
+                body.SnapRenderPosition();
         }
 
         ShiftRootTransforms(offset);
@@ -98,10 +102,19 @@ public class FloatingOriginController : MonoBehaviour
         if (shiftParticleSystems)
             ShiftParticleSystems(offset);
 
+        if (shiftTrailRenderers)
+            ShiftTrailRenderers(offset);
+
         if (shiftLineRenderers)
             ShiftLineRenderers(offset);
 
-        referenceObject.position = Vector3.zero;
+        if (referenceRigidbody != null)
+        {
+            referenceRigidbody.position = Vector3.zero;
+            referenceObject.position = Vector3.zero;
+        }
+        else
+            referenceObject.position = Vector3.zero;
     }
 
     /// <summary>
@@ -118,6 +131,12 @@ public class FloatingOriginController : MonoBehaviour
             if (t == referenceObject || t == referenceObject.parent)
                 continue;
 
+            // Celestial bodies are placed from their double-precision positions relative to the
+            // world origin. Moving their parent would add a large float offset to them and
+            // round their render positions to tens of metres.
+            if (shiftCelestialBodies && obj.GetComponentInChildren<CelestialBody>() != null)
+                continue;
+
             t.position -= offset;
         }
     }
@@ -127,7 +146,7 @@ public class FloatingOriginController : MonoBehaviour
     /// </summary>
     private void ShiftParticleSystems(Vector3 offset)
     {
-        ParticleSystem[] particleSystems = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
+        ParticleSystem[] particleSystems = FindObjectsByType<ParticleSystem>();
 
         foreach (ParticleSystem ps in particleSystems)
         {
@@ -145,11 +164,33 @@ public class FloatingOriginController : MonoBehaviour
     }
 
     /// <summary>
+    /// Shift all trail renderers in the scene (world-space trail points would otherwise snap).
+    /// </summary>
+    private void ShiftTrailRenderers(Vector3 offset)
+    {
+        TrailRenderer[] trailRenderers = FindObjectsByType<TrailRenderer>();
+
+        foreach (TrailRenderer trail in trailRenderers)
+        {
+            if (trail.positionCount == 0)
+                continue;
+
+            Vector3[] positions = new Vector3[trail.positionCount];
+            trail.GetPositions(positions);
+
+            for (int i = 0; i < positions.Length; i++)
+                positions[i] -= offset;
+
+            trail.SetPositions(positions);
+        }
+    }
+
+    /// <summary>
     /// Shift all line renderers in the scene.
     /// </summary>
     private void ShiftLineRenderers(Vector3 offset)
     {
-        LineRenderer[] lineRenderers = FindObjectsByType<LineRenderer>(FindObjectsSortMode.None);
+        LineRenderer[] lineRenderers = FindObjectsByType<LineRenderer>();
 
         foreach (LineRenderer line in lineRenderers)
         {
@@ -167,15 +208,6 @@ public class FloatingOriginController : MonoBehaviour
                 line.SetPositions(positions);
             }
         }
-    }
-
-    /// <summary>
-    /// Refresh the cached list of celestial bodies.
-    /// Call this if bodies are added or removed at runtime.
-    /// </summary>
-    public void RefreshCelestialBodies()
-    {
-        celestialBodies = FindObjectsByType<CelestialBody>(FindObjectsSortMode.None);
     }
 
     /// <summary>

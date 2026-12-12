@@ -1,14 +1,12 @@
-using Unity.VisualScripting;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 public class UIConverters
 {
 #if UNITY_EDITOR
-    [InitializeOnLoadMethod]
+    [UnityEditor.InitializeOnLoadMethod]
 #else
-    [RuntimeInitializeOnLoad(RuntimeInitializeLoadType.SubsystemRegistration)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 #endif
 
     public static void RegisterConverters()

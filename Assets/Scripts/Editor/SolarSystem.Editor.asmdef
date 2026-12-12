@@ -1,0 +1,5 @@
+{
+    "name": "SolarSystem.Editor",
+    "references": [ "SolarSystem", "NaughtyAttributes.Core" ],
+    "includePlatforms": [ "Editor" ]
+}

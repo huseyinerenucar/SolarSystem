@@ -17,15 +17,14 @@
         _LightMap("Light Map", 2D) = "white" {}
         _LakeMask("Lake Mask", 2D) = "white" {}
         [Header(Lighting)]
-        _NightColor("Night Color", Color) = (0.05, 0.05, 0.1, 1) 
         _FresnelCol("Fresnel Col", Color) = (0,0,0,0)
         _Contrast ("Contrast", Float) = 1
         _BrightnessAdd("Brightness Add", Float) = 0
         _BrightnessMul("Brightness Mul", Float) = 1
-        [Header(City Lights)]
+        [Header(Night Side)]
+        _CityLightLuminance("City light luminance cd per m2", Float) = 1
         _CityLightColor("City Light Color", Color) = (1, 0.85, 0.7, 1)
         _CityLightPower("City Light Power", Range(1, 5)) = 2.0
-        _TerminatorGlowBoost("Terminator Glow Boost", Range(0, 5)) = 1.5
         [Header(Lakes)]
         _LakeShadowColor("Lake Shadow Color", Color) = (0.04, 0.06, 0.1, 1)
         [NoScaleOffset] _WaveNormalA ("Wave Normal A", 2D) = "bump" {}
@@ -81,6 +80,11 @@
             TEXTURE2D(_ColD2);      SAMPLER(sampler_ColD2);
             TEXTURE2D(_NormalMapWest); SAMPLER(sampler_NormalMapWest);
             TEXTURE2D(_NormalMapEast); SAMPLER(sampler_NormalMapEast);
+            float _CameraExposure;
+            // Set by LunarSurfaceLighting: direction to the Moon, moonlight and the
+            // moonless night sky (starlight and airglow), lux.
+            float4 _MoonlightDirection;
+            float _MoonlightIlluminance, _NightSkyIlluminance;
             TEXTURE2D(_LightMap);   SAMPLER(sampler_LightMap);
             TEXTURE2D(_LakeMask);   SAMPLER(sampler_LakeMask);
             TEXTURE2D(_WaveNormalA); SAMPLER(sampler_WaveNormalA);
@@ -89,8 +93,9 @@
                 float4 _ColA1_TexelSize;
                 float _WaveNormalScale, _WaveStrength;
                 float _BrightnessAdd, _BrightnessMul, _Contrast;
-                float4 _NightColor, _CityLightColor, _FresnelCol; 
-                float _CityLightPower, _TerminatorGlowBoost;
+                float4 _CityLightColor, _FresnelCol; 
+                float _CityLightPower;
+                float _CityLightLuminance;
                 float4 _LakeParams;
                 float4 _LakeCol, _LakeShadowColor;
             CBUFFER_END
@@ -165,6 +170,9 @@
                     }
                 }
 
+                // Contrast around linear middle grey; multiplicative, so dark oceans stay positive.
+                landAlbedo = 0.18 * pow(max(landAlbedo, 1e-5) / 0.18, _Contrast);
+
                 float3 packedNormal;
                 if (texCoord.x < 0.5) {
                     float2 tileTexCoord = float2(texCoord.x * 2.0, texCoord.y);
@@ -183,22 +191,27 @@
                 float3 finalNormal = normalize(meshNormalWorld * 2.0 + detailNormal * 1.25);
                 float3 objDirToSun = normalize(TransformWorldToObjectDir(dirToSun));
                 float sunDot = dot(objRadial, objDirToSun);
-                float dayFactor = smoothstep(-0.25, 0.25, sunDot);
-                float nightFactor = 1.0 - dayFactor;
                 float3 objNormal = normalize(i.normalOS);
                 float curvature = pow(saturate(dot(objNormal, objRadial)), 3);
                 
-                float3 nightLandBase = _NightColor.rgb * curvature;
-                
-                float3 nightWaterBase = _LakeShadowColor.rgb * curvature;
-                float3 nightColor = lerp(nightLandBase, nightWaterBase, lakeMask);
-                float terminatorGlow = smoothstep(-0.1, 0.15, sunDot) * smoothstep(0.4, 0.15, sunDot);
+                // Night side, in luminance times the camera exposure like every lit
+                // surface: the ground under moonlight from the Moon's real direction and
+                // phase plus the night sky's glow, and city lights, which come on after
+                // dusk. All vanish next to the day side, as in real photographs. Water
+                // keeps its daytime albedo.
+                float3 nightAlbedo = lerp(landAlbedo, lerp(landAlbedo, _LakeCol.rgb, saturate(_LakeParams.z)), lakeMask);
+                float3 toMoon = _MoonlightDirection.xyz;
+                float moonFacing = saturate(dot(finalNormal, toMoon)) * smoothstep(-0.02, 0.1, dot(meshNormalWorld, toMoon));
+                float nightIlluminance = _MoonlightIlluminance * moonFacing + _NightSkyIlluminance;
+                float3 nightColor = nightAlbedo * (nightIlluminance / PI * _CameraExposure);
+                float dusk = 1.0 - smoothstep(-0.1, 0.05, sunDot);
                 float cityLightIntensity = pow(saturate(SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, texCoord).r), _CityLightPower);
-                float totalLightEmission = cityLightIntensity * (nightFactor + terminatorGlow * _TerminatorGlowBoost);
-                nightColor += totalLightEmission * _CityLightColor.rgb * (1.0 - saturate(lakeMask));
-                float baseFresnel = saturate(1.5 * pow(1.0 + dot(viewDir, finalNormal), 5));
-                nightColor += baseFresnel * _FresnelCol.rgb;
-                float surfaceShading = saturate(saturate(dot(finalNormal, dirToSun) + _BrightnessAdd)) * _BrightnessMul;
+                nightColor += cityLightIntensity * dusk * (_CityLightLuminance * _CameraExposure) * _CityLightColor.rgb * (1.0 - saturate(lakeMask));
+                // The detail normal can tilt a slope towards a Sun that is already below
+                // the geometric horizon; the terminator of the sphere bounds the lighting
+                // so relief does not glow deep on the night side.
+                float terminator = smoothstep(-0.02, 0.1, sunDot);
+                float surfaceShading = saturate(saturate(dot(finalNormal, dirToSun) + _BrightnessAdd)) * _BrightnessMul * terminator;
                 float shadowAttenuation = mainLight.shadowAttenuation;
 
                 // --- MODIFIED SECTION ---
@@ -224,13 +237,14 @@
                 float3 litWater = unlitWaterColor + specular + fresnel * _FresnelCol.rgb;
                 float totalLightness = surfaceShading * castShadowFactor;
                 float3 shadedWater = litWater * totalLightness;
-                float shadowTintAmount = (1.0 - totalLightness) * _LakeShadowColor.a;
-                float3 dayWaterColor = lerp(shadedWater, _LakeShadowColor.rgb, shadowTintAmount);
+                // Water in shadow is only darker. The old blend towards a constant shadow
+                // colour was not scaled by the light, which carries the camera exposure, so
+                // at a star-field exposure the lakes on the night side glowed cyan.
+                float3 dayWaterColor = shadedWater;
 
                 float3 dayColor = lerp(dayLandColor, dayWaterColor, lakeMask);
-                dayColor = lerp(0.5, dayColor, _Contrast);
                 dayColor *= lerp(curvature, 1.0, 0.5);
-                float3 finalColor = lerp(nightColor, dayColor * mainLight.color, dayFactor);
+                float3 finalColor = dayColor * mainLight.color + nightColor;
 
                 return float4(finalColor, 1.0);
             }

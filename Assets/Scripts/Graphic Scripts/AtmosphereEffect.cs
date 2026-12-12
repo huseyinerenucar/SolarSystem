@@ -18,7 +18,7 @@ public class AtmosphereEffect
 
         if (light == null)
         {
-            light = GameObject.FindObjectOfType<SunShadowCaster>()?.GetComponent<Light>();
+            light = GameObject.FindAnyObjectByType<SunShadowCaster>()?.GetComponent<Light>();
         }
 
         //generator.shading.SetAtmosphereProperties (material);

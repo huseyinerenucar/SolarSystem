@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+ï»¿using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -13,7 +13,7 @@ public class CelestialBodyGenerator : MonoBehaviour
 
     public CelestialBodySettings body;
 
-    readonly bool debugDoubleUpdate = true;
+    [SerializeField] bool debugDoubleUpdate = true;
     int debug_numUpdates;
 
     Mesh previewMesh;
@@ -30,6 +30,7 @@ public class CelestialBodyGenerator : MonoBehaviour
 
     int activeLODIndex = -1;
     MeshFilter terrainMeshFilter;
+    MeshCollider terrainCollider;
     Material terrainMatInstance;
 
     static Dictionary<int, MeshData> sphereGenerators;
@@ -51,9 +52,9 @@ public class CelestialBodyGenerator : MonoBehaviour
 
     // Handles creation of celestial body when entering game mode
     // This differs from the edit-mode version in the following ways:
-    // • creates all LOD meshes and stores them in mesh array (to be picked based on player position)
-    // • creates its own instances of materials so multiple bodies can exist with their own shading
-    // • doesn't support updating of shape/shading values once generated
+    // ï¿½ creates all LOD meshes and stores them in mesh array (to be picked based on player position)
+    // ï¿½ creates its own instances of materials so multiple bodies can exist with their own shading
+    // ï¿½ doesn't support updating of shape/shading values once generated
     void HandleGameModeGeneration()
     {
         if (CanGenerateMesh())
@@ -76,12 +77,12 @@ public class CelestialBodyGenerator : MonoBehaviour
             GameObject terrainHolder = GetOrCreateMeshObject("Terrain Mesh", null, terrainMatInstance);
             terrainMeshFilter = terrainHolder.GetComponent<MeshFilter>();
 
-            if (!terrainHolder.TryGetComponent<MeshCollider>(out MeshCollider collider))
-                collider = terrainHolder.AddComponent<MeshCollider>();
+            if (!terrainHolder.TryGetComponent(out terrainCollider))
+                terrainCollider = terrainHolder.AddComponent<MeshCollider>();
 
             var collisionBakeTimer = System.Diagnostics.Stopwatch.StartNew();
             MeshBaker.BakeMeshImmediate(collisionMesh);
-            collider.sharedMesh = collisionMesh;
+            terrainCollider.sharedMesh = collisionMesh;
             LogTimer(collisionBakeTimer, "Mesh collider");
 
         }
@@ -145,6 +146,12 @@ public class CelestialBodyGenerator : MonoBehaviour
 
         ReleaseAllBuffers();
     }
+
+    /// <summary>Most detailed terrain mesh, in the terrain object's local space (play mode only).</summary>
+    public Mesh TerrainLOD0Mesh => lodMeshes != null && lodMeshes.Length > 0 ? lodMeshes[0] : null;
+
+    /// <summary>Object that renders the terrain mesh.</summary>
+    public Transform TerrainTransform => terrainMeshFilter ? terrainMeshFilter.transform : null;
 
     public void SetLOD(int lodIndex)
     {
@@ -269,7 +276,7 @@ public class CelestialBodyGenerator : MonoBehaviour
 
     void CreateMesh(ref Mesh mesh, int numVertices)
     {
-        const int vertexLimit16Bit = 1 << 16 - 1;
+        const int vertexLimit16Bit = (1 << 16) - 1;
         if (mesh == null)
             mesh = new Mesh();
         else

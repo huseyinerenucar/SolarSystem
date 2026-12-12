@@ -6,6 +6,7 @@ public class MeshLoader : MonoBehaviour
     public bool useStaticBatching;
     public bool loadOnStart;
     public bool disableLoading;
+    public bool addCollider;
 
     void Start()
     {
@@ -18,10 +19,10 @@ public class MeshLoader : MonoBehaviour
         if (disableLoading)
             return default;
 
-        return Load(loadFile, mat, transform, useStaticBatching, gameObject.layer);
+        return Load(loadFile, mat, transform, useStaticBatching, gameObject.layer, addCollider);
     }
 
-    public static LoadInfo Load(TextAsset loadFile, Material material, Transform parent, bool useStaticBatching, int layer = 0)
+    public static LoadInfo Load(TextAsset loadFile, Material material, Transform parent, bool useStaticBatching, int layer = 0, bool addCollider = false)
     {
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -36,6 +37,12 @@ public class MeshLoader : MonoBehaviour
             var renderObject = MeshHelper.CreateRendererObject(meshData[i].name, meshData[i], material, parent: parent, layer: layer);
 
             allObjects[i] = renderObject.gameObject;
+
+            if (addCollider)
+            {
+                var collider = allObjects[i].AddComponent<MeshCollider>();
+                collider.sharedMesh = renderObject.meshFilter.sharedMesh;
+            }
 
             if (useStaticBatching)
                 allObjects[i].isStatic = true;

@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 625cdcec57398f74d9b58336799fb743, type: 3}
+  m_Name: RockLibrary
+  m_EditorClassIdentifier: SolarSystem::RockLibrary
+  variants:
+  - name: Rock_001
+    erosion: 0
+    lods:
+    - {fileID: -8976884540148032650, guid: 90ff86a48adfe834c8ce1232b1f551ef, type: 3}
+    - {fileID: 5802987805906244221, guid: 90ff86a48adfe834c8ce1232b1f551ef, type: 3}
+    - {fileID: -896700766121537596, guid: 90ff86a48adfe834c8ce1232b1f551ef, type: 3}
+    material: {fileID: 2100000, guid: 42060b7477df6694e9d74978fdd7c9b2, type: 2}
+  - name: Rock_002
+    erosion: 0.1
+    lods:
+    - {fileID: 4875418859396429128, guid: 871594835f5fca24a84e14b6e3f6e424, type: 3}
+    - {fileID: -8438206579807395946, guid: 871594835f5fca24a84e14b6e3f6e424, type: 3}
+    - {fileID: -4860746587635355251, guid: 871594835f5fca24a84e14b6e3f6e424, type: 3}
+    material: {fileID: 2100000, guid: e6140738deb72e74781868dfcdcf53e5, type: 2}
+  - name: Rock_003
+    erosion: 0
+    lods:
+    - {fileID: -1822390948742269371, guid: a3a6f85186c8d434380ae65fbcce6c0b, type: 3}
+    - {fileID: -7206393031346039803, guid: a3a6f85186c8d434380ae65fbcce6c0b, type: 3}
+    - {fileID: 5668877686649228255, guid: a3a6f85186c8d434380ae65fbcce6c0b, type: 3}
+    material: {fileID: 2100000, guid: 15d355d2bfec9114bb2333e71823b264, type: 2}
+  - name: Rock_004
+    erosion: 0.2
+    lods:
+    - {fileID: 752633019846492385, guid: bf8f95fa062176249bfd805a48ff7f9d, type: 3}
+    - {fileID: 5458425142414320391, guid: bf8f95fa062176249bfd805a48ff7f9d, type: 3}
+    - {fileID: 3573415209160775425, guid: bf8f95fa062176249bfd805a48ff7f9d, type: 3}
+    material: {fileID: 2100000, guid: deb607db3fe740240a6e16b849bca809, type: 2}
+  - name: Rock_005
+    erosion: 0.05
+    lods:
+    - {fileID: 5399494821906447367, guid: 31fb295233cc67544b950862eef964a4, type: 3}
+    - {fileID: -1384388045408763408, guid: 31fb295233cc67544b950862eef964a4, type: 3}
+    - {fileID: 7702330090235256011, guid: 31fb295233cc67544b950862eef964a4, type: 3}
+    material: {fileID: 2100000, guid: 0b06ce953697cec479715443832357fc, type: 2}
+  - name: Rock_006
+    erosion: 0.15
+    lods:
+    - {fileID: 1430515520001040355, guid: e962bb027ad15cc499d44fcca222baed, type: 3}
+    - {fileID: -3097318669082828581, guid: e962bb027ad15cc499d44fcca222baed, type: 3}
+    - {fileID: -6285231250640547446, guid: e962bb027ad15cc499d44fcca222baed, type: 3}
+    material: {fileID: 2100000, guid: 2d00d74e3b4d89b4c8926e99fc4ea88c, type: 2}
+  - name: Rock_007
+    erosion: 0
+    lods:
+    - {fileID: -7784535046767898228, guid: 3e4728a3a765a08419e0258c14290438, type: 3}
+    - {fileID: -7130878845256682732, guid: 3e4728a3a765a08419e0258c14290438, type: 3}
+    - {fileID: 7788095020911141456, guid: 3e4728a3a765a08419e0258c14290438, type: 3}
+    material: {fileID: 2100000, guid: 38df7511aa00a4447a9bd5d1070ee576, type: 2}
+  - name: Rock_008
+    erosion: 0.25
+    lods:
+    - {fileID: 286212060797940374, guid: 952e53f8ed7855f46a95138b519c10b3, type: 3}
+    - {fileID: 4411583133108003350, guid: 952e53f8ed7855f46a95138b519c10b3, type: 3}
+    - {fileID: -5316927591009880523, guid: 952e53f8ed7855f46a95138b519c10b3, type: 3}
+    material: {fileID: 2100000, guid: 1b1e3846b0310bd4c9a817eda1a7452f, type: 2}
+  - name: Rock_009
+    erosion: 0.8
+    lods:
+    - {fileID: -7344492344465757476, guid: bc22fab73b4d9a8429c10dfe7480c309, type: 3}
+    - {fileID: 1900313182286410345, guid: bc22fab73b4d9a8429c10dfe7480c309, type: 3}
+    - {fileID: -5456395800095911975, guid: bc22fab73b4d9a8429c10dfe7480c309, type: 3}
+    material: {fileID: 2100000, guid: 4c2094141e5fabf4dbd6250e3d133284, type: 2}
+  - name: Rock_010
+    erosion: 0.65
+    lods:
+    - {fileID: 4575170590975717605, guid: 89e155615cb489043bd5577d54c3e4f6, type: 3}
+    - {fileID: 7667637551721004144, guid: 89e155615cb489043bd5577d54c3e4f6, type: 3}
+    - {fileID: 6631179796022903570, guid: 89e155615cb489043bd5577d54c3e4f6, type: 3}
+    material: {fileID: 2100000, guid: 2aa4f429b199b4b4b93f7094c1b9acc8, type: 2}
+  - name: Rock_011
+    erosion: 0.9
+    lods:
+    - {fileID: -7024511737303883777, guid: a6acbb8ce37e33b41851ed2e3950e587, type: 3}
+    - {fileID: -2421998114652819932, guid: a6acbb8ce37e33b41851ed2e3950e587, type: 3}
+    - {fileID: -8776368248351728533, guid: a6acbb8ce37e33b41851ed2e3950e587, type: 3}
+    material: {fileID: 2100000, guid: 4684966ca9c672a4db592c2d71ac57e4, type: 2}
+  - name: Rock_012
+    erosion: 0.7
+    lods:
+    - {fileID: -5668133531627674036, guid: 14321a25efa04b449940bfd800bc05ec, type: 3}
+    - {fileID: 4260774768435680352, guid: 14321a25efa04b449940bfd800bc05ec, type: 3}
+    - {fileID: 6926056152220189029, guid: 14321a25efa04b449940bfd800bc05ec, type: 3}
+    material: {fileID: 2100000, guid: f8dc134ab56795b40a87f8b666c76a62, type: 2}

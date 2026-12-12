@@ -1,0 +1,11 @@
+{
+    "name": "SolarSystem",
+    "references": [
+        "NaughtyAttributes.Core",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.InputSystem"
+    ],
+    "allowUnsafeCode": false,
+    "autoReferenced": true
+}
