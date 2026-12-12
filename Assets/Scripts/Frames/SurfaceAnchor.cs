@@ -19,13 +19,40 @@ public class SurfaceAnchor : MonoBehaviour
     [Tooltip("Pivot orientation in the body's axes.")]
     public Quaternion bodyRotation = Quaternion.identity;
 
+    static readonly System.Collections.Generic.List<SurfaceAnchor> active = new();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetOnPlay() => active.Clear();
+
     void OnEnable()
     {
         SceneFrame.Changed += OnFrameChanged;
+        active.Add(this);
         Place();
     }
 
-    void OnDisable() => SceneFrame.Changed -= OnFrameChanged;
+    void OnDisable()
+    {
+        SceneFrame.Changed -= OnFrameChanged;
+        active.Remove(this);
+    }
+
+    /// <summary>
+    /// Re-place the main scene's anchors whose body is not still in <paramref name="frame"/>:
+    /// in a body-centred (orbit) or inertial frame the body turns and moves, so its ground
+    /// must follow every step, not only when the frame changes. Anchors of the body a
+    /// body-fixed frame turns with stay put. Called once per physics step.
+    /// </summary>
+    public static void FollowBodies(in ReferenceFrame frame)
+    {
+        for (int i = 0; i < active.Count; i++)
+        {
+            SurfaceAnchor a = active[i];
+            if (a.body == null || (frame.IsBodyFixed && frame.body == a.body) || PhysicsIsland.IsIsland(a.gameObject.scene))
+                continue;
+            a.Place();
+        }
+    }
 
     // An island places its own anchors when it shifts; the main frame does not move them.
     void OnFrameChanged(ReferenceFrame previous, ReferenceFrame next)

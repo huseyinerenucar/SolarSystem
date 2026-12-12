@@ -22,7 +22,7 @@ using UnityEngine.SceneManagement;
 public static class GameSave
 {
     const int Magic = 0x56415353; // "SSAV"
-    public const int Version = 4;
+    public const int Version = 5;
 
     // ---- Capture ------------------------------------------------------------------------
 
@@ -64,7 +64,8 @@ public static class GameSave
     static void WriteFrame(SaveWriter w)
     {
         ReferenceFrame f = SceneFrame.Current;
-        w.Write(f.IsBodyFixed ? f.body.bodyName : null);
+        w.Write(f.TracksBody ? f.body.bodyName : null);
+        w.Write(f.nonRotating);
         w.Write(f.centre);
         w.Write(f.velocity);
         w.Write(f.acceleration);
@@ -534,8 +535,10 @@ public static class GameSave
     static ReferenceFrame ParseFrame(SaveReader r, SimulationLoop loop)
     {
         string bodyName = r.ReadString();
+        bool nonRotating = r.ReadBool();
         var f = new ReferenceFrame
         {
+            nonRotating = nonRotating,
             centre = r.ReadVector3D(),
             velocity = r.ReadVector3D(),
             acceleration = r.ReadVector3D(),

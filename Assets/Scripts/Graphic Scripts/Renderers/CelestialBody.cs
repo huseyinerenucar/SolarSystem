@@ -90,7 +90,7 @@ public class CelestialBody : MonoBehaviour
     void ScenePose(out Vector3 position, out Quaternion rotation)
     {
         ReferenceFrame frame = SceneFrame.Current;
-        if (frame.body == this)
+        if (frame.IsBodyFixed && frame.body == this)
         {
             // Exact, so the frame body (and its colliders) stays still between origin shifts.
             position = (-frame.anchor).ToVector3();
@@ -108,7 +108,7 @@ public class CelestialBody : MonoBehaviour
     public void UpdateRenderPosition()
     {
         ScenePose(out Vector3 position, out Quaternion rotation);
-        if (SceneFrame.Current.body == this)
+        if (SceneFrame.Current.IsBodyFixed && SceneFrame.Current.body == this)
         {
             if (rb.position != position || rb.rotation != rotation)
                 SnapRenderPosition();

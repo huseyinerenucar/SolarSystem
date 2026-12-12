@@ -30,6 +30,10 @@ public class FloatingOriginController : MonoBehaviour
     [SerializeField] private float enterRadii = 2f;
     [Tooltip("Switch back to the inertial frame farther than this, in body radii.")]
     [SerializeField] private float exitRadii = 3f;
+    [Tooltip("Near the body, turn with it (body-fixed frame) below this altitude above its radius, metres.")]
+    [SerializeField] private float surfaceAltitude = 2000f;
+    [Tooltip("Leave the body-fixed frame for the body-centred, non-rotating orbit frame above this altitude, metres.")]
+    [SerializeField] private float orbitAltitude = 4000f;
 
     [Header("What to Shift")]
     [SerializeField] private bool shiftParticleSystems = true;
@@ -64,6 +68,16 @@ public class FloatingOriginController : MonoBehaviour
 
     public int TotalShifts => totalShifts;
 
+    /// <summary>Altitudes (metres above the body's radius) of the switch into the body-fixed frame and back out to the orbit frame.</summary>
+    public void SetFrameAltitudes(float surface, float orbit)
+    {
+        surfaceAltitude = surface;
+        orbitAltitude = Mathf.Max(orbit, surface);
+    }
+
+    /// <summary>Frame switches since start.</summary>
+    public int TotalSwitches { get; private set; }
+
     void Start()
     {
         if (referenceObject == null)
@@ -95,32 +109,71 @@ public class FloatingOriginController : MonoBehaviour
         if (referenceObject == null)
             return;
 
-        UpdateFrameMode();
+        // Under the simulation loop the frame is chosen in UpdateFrame, before the orbit step.
+        if (!SimulationLoop.Driving)
+            UpdateFrameMode();
 
         Vector3 offset = referenceObject.position;
         if (offset.magnitude > shiftThreshold)
             ShiftOrigin(offset);
+
+        // Ground pinned to a body that turns or moves in this frame moves with it every step.
+        SurfaceAnchor.FollowBodies(SceneFrame.Current);
     }
 
+    /// <summary>
+    /// Switch frames if the reference object asks for it. <see cref="SimulationLoop"/> calls
+    /// this before the orbit step, while the scene and the frame describe the same time: after
+    /// the orbit step the frame has already moved on by one step (and carries the scene with
+    /// it), so a switch from a turning frame there would add that step's turn a second time
+    /// (ω·r·dt, 1.6 m at 2 mrad/s and 40 km).
+    /// </summary>
+    public void UpdateFrame()
+    {
+        if (referenceObject != null)
+            UpdateFrameMode();
+    }
+
+    /// <summary>
+    /// Three regimes around the surface body: far away (beyond the exit radii) the scene is
+    /// inertial; near it and above <see cref="orbitAltitude"/> it is body-centred with world
+    /// axes (orbit frame: the body's spin adds no fictitious forces to a craft in orbit);
+    /// below <see cref="surfaceAltitude"/> it turns with the body, so the ground is static
+    /// for PhysX. The gap between the two altitudes keeps a craft at the boundary from
+    /// switching back and forth. See docs/yol-haritasi.md, stage 1.7.
+    /// </summary>
     void UpdateFrameMode()
     {
         if (surfaceBody == null)
             return;
 
         ReferenceFrame current = SceneFrame.Current;
-        float distanceRadii = Vector3.Distance(referenceObject.position, surfaceBody.Position) / surfaceBody.radius;
+        float distance = Vector3.Distance(referenceObject.position, surfaceBody.Position);
+        float distanceRadii = distance / surfaceBody.radius;
+        float altitude = distance - surfaceBody.radius;
+        bool near = current.body == surfaceBody;
 
-        if (!current.IsBodyFixed && distanceRadii < enterRadii)
+        if (!near)
         {
-            // Put the new scene origin at the reference object, in body axes.
-            ReferenceFrame next = ReferenceFrame.BodyFixed(surfaceBody, Vector3D.zero);
-            next.anchor = next.WorldToScene(current.SceneToWorld(new Vector3D(referenceObject.position)));
-            SwitchFrame(next);
+            if (distanceRadii < enterRadii)
+                SwitchFrame(Around(current, altitude < surfaceAltitude));
         }
-        else if (current.IsBodyFixed && current.body == surfaceBody && distanceRadii > exitRadii)
-        {
+        else if (distanceRadii > exitRadii)
             SwitchFrame(ReferenceFrame.Inertial(current.SceneToWorld(new Vector3D(referenceObject.position))));
-        }
+        else if (current.IsBodyCentred && altitude < surfaceAltitude)
+            SwitchFrame(Around(current, true));
+        else if (current.IsBodyFixed && altitude > orbitAltitude)
+            SwitchFrame(Around(current, false));
+    }
+
+    /// <summary>A frame of the surface body (fixed or centred) with its origin at the reference object.</summary>
+    ReferenceFrame Around(in ReferenceFrame current, bool fixedToBody)
+    {
+        ReferenceFrame next = fixedToBody
+            ? ReferenceFrame.BodyFixed(surfaceBody, Vector3D.zero)
+            : ReferenceFrame.BodyCentred(surfaceBody, Vector3D.zero);
+        next.anchor = next.WorldToScene(current.SceneToWorld(new Vector3D(referenceObject.position)));
+        return next;
     }
 
     /// <summary>
@@ -136,7 +189,8 @@ public class FloatingOriginController : MonoBehaviour
         totalShifts++;
 
         ReferenceFrame next = SceneFrame.Current;
-        if (next.IsBodyFixed)
+        // Body-fixed anchors are in body axes, body-centred ones in world axes: both are scene axes.
+        if (next.TracksBody)
             next.anchor += new Vector3D(offset);
         else
             next.centre += next.SceneToWorldDirection(new Vector3D(offset));
@@ -169,7 +223,8 @@ public class FloatingOriginController : MonoBehaviour
     {
         ReferenceFrame previous = SceneFrame.Current;
         if (logShifts)
-            Debug.Log($"FloatingOrigin: Switching to {(next.IsBodyFixed ? next.body.bodyName + "-fixed" : "inertial")} frame");
+            Debug.Log($"FloatingOrigin: Switching to {Describe(next)} frame");
+        TotalSwitches++;
 
         // World motion of every dynamic rigidbody, before anything moves.
         var states = new List<(Rigidbody rb, Vector3D com, Vector3D velocity, Vector3D angular)>();
@@ -231,6 +286,9 @@ public class FloatingOriginController : MonoBehaviour
                 roots.Add(a);
         return roots;
     }
+
+    static string Describe(in ReferenceFrame f) =>
+        f.IsBodyFixed ? f.body.bodyName + "-fixed" : f.IsBodyCentred ? f.body.bodyName + "-centred" : "inertial";
 
     void Apply(ReferenceFrame next)
     {
@@ -362,7 +420,7 @@ public class FloatingOriginController : MonoBehaviour
 
             ReferenceFrame frame = SceneFrame.Current;
             string info = $"Floating Origin Debug:\n" +
-                         $"Frame: {(frame.IsBodyFixed ? frame.body.bodyName + "-fixed, anchor " + frame.anchor : "inertial, origin " + frame.centre)}\n" +
+                         $"Frame: {Describe(frame)}, {(frame.TracksBody ? "anchor " + frame.anchor : "origin " + frame.centre)}\n" +
                          $"Distance from origin: {referenceObject.position.magnitude:F1} / {shiftThreshold:F1}\n" +
                          $"Total origin shifts: {totalShifts}\n" +
                          $"Reference position: {referenceObject.position}";
