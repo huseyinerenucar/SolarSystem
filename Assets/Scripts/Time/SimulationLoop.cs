@@ -19,6 +19,10 @@ using Debug = UnityEngine.Debug;
 /// Scripts that used FixedUpdate for forces or controls subscribe to
 /// <see cref="BeforePhysicsStep"/> while <see cref="Driving"/> is true; Unity still calls
 /// FixedUpdate on its own timer, unrelated to these steps.
+///
+/// Rigidbody interpolation does not work in Script mode: bodies move at the step rate. An
+/// <see cref="InterpolatedBody"/> draws its body between the last two steps at
+/// <see cref="InterpolationAlpha"/>.
 /// </summary>
 [DefaultExecutionOrder(-100)]
 public class SimulationLoop : MonoBehaviour
@@ -129,38 +133,55 @@ public class SimulationLoop : MonoBehaviour
     /// <summary>Does anything in the scene need PhysX steps, or only the orbits?</summary>
     public static bool PhysicsActive => GravityBody.ActiveCount > 0;
 
-    void Update()
+    void Update() => Advance(Time.unscaledDeltaTime);
+
+    /// <summary>
+    /// Where rendering stands between the last two physics steps, 0 (previous step) to 1
+    /// (latest step): the real-time accumulator over the step. 1 in fast-forward, where the
+    /// latest step is shown; unchanged while paused, so a paused scene does not jump.
+    /// </summary>
+    public float InterpolationAlpha { get; private set; } = 1f;
+
+    /// <summary>
+    /// One frame of <paramref name="realDeltaTime"/> real seconds: the steps the clock's mode
+    /// asks for, then <see cref="InterpolationAlpha"/>. Called from Update; tests call it to
+    /// run frames of a chosen length within one Unity frame.
+    /// </summary>
+    public int Advance(double realDeltaTime)
     {
         watch.Restart();
         int steps = 0;
         switch (Clock.Mode)
         {
             case ClockMode.Paused:
-                accumulator = 0;
+                // The part step stays, so the drawn pose holds and resumes from where it was.
                 break;
 
             case ClockMode.RealTime:
-                accumulator += Math.Min(Time.unscaledDeltaTime, maxCatchUp);
+                accumulator += Math.Min(realDeltaTime, maxCatchUp);
                 while (accumulator >= physicsStep && Clock.Mode == ClockMode.RealTime)
                 {
                     accumulator -= physicsStep;
                     Step(true);
                     steps++;
                 }
+                if (Clock.Mode == ClockMode.RealTime)
+                    InterpolationAlpha = (float)Math.Clamp(accumulator / physicsStep, 0, 1);
                 break;
 
             case ClockMode.FastForward:
-                steps = FastForward(Time.unscaledDeltaTime);
+                steps = FastForward(realDeltaTime);
+                InterpolationAlpha = 1f;
                 break;
         }
         StepsLastFrame = steps;
         MillisecondsLastFrame = watch.Elapsed.TotalMilliseconds;
-        double realDeltaTime = Time.unscaledDeltaTime;
         if (realDeltaTime > 0)
         {
             double rate = steps * Clock.Step / realDeltaTime;
             ActualRate += (rate - ActualRate) * (1 - Math.Exp(-realDeltaTime / 0.5));
         }
+        return steps;
     }
 
     /// <summary>
@@ -211,6 +232,7 @@ public class SimulationLoop : MonoBehaviour
             GravityBody.ApplyAll();
             BeforePhysicsStep?.Invoke(dt);
             Physics.Simulate(dt);
+            InterpolatedBody.CaptureAll();
             AfterPhysicsStep?.Invoke(dt);
         }
         Clock.Tick();
