@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -62,7 +63,8 @@ public class SimulationLoop : MonoBehaviour
 
     public static void RemoveGate(IStepGate gate) => gates.Remove(gate);
 
-    static bool GatesOpen()
+    /// <summary>Ask every step gate whether the next step may run (tests that step by hand use it).</summary>
+    public static bool GatesOpen()
     {
         bool open = true;
         // Ask every gate, so each starts the work that will open it.
@@ -263,7 +265,8 @@ public class SimulationLoop : MonoBehaviour
                 HeldLastFrame = true;
                 break;
             }
-            Step(physics || last);
+            // Only the last step of the frame is drawn: the poses between need no capture.
+            StepCore(physics || last, last);
             steps++;
             if (last)
                 break;
@@ -278,18 +281,40 @@ public class SimulationLoop : MonoBehaviour
     /// One step of <see cref="PhysicsStep"/> seconds. A full step publishes the orbits to the
     /// scene, keeps the origin, and runs PhysX; an orbit-only step advances the orbits alone.
     /// </summary>
-    public void Step(bool full)
+    public void Step(bool full) => StepCore(full, true);
+
+    /// <summary>
+    /// Wall-clock time spent in each part of the full steps since <see cref="ResetTimings"/>,
+    /// in <see cref="Stopwatch"/> ticks.
+    /// </summary>
+    public struct StepTimes
     {
-        Stepping = true;
-        try
-        {
-            StepCore(full);
-        }
-        finally
-        {
-            Stepping = false;
-        }
+        public long steps;
+        public long orbit, origin, gravity, before, physics, islands, after;
+
+        public readonly long Total => orbit + origin + gravity + before + physics + islands + after;
+
+        /// <summary>Microseconds per step of a part given in ticks.</summary>
+        public readonly double PerStep(long ticks) => steps > 0 ? ticks * 1e6 / Stopwatch.Frequency / steps : 0;
+
+        public override readonly string ToString() =>
+            $"{steps} steps, µs/step: orbit {PerStep(orbit):F1}, origin {PerStep(origin):F1}, gravity {PerStep(gravity):F1}, " +
+            $"before {PerStep(before):F1}, PhysX {PerStep(physics):F1}, islands {PerStep(islands):F1}, after {PerStep(after):F1}, " +
+            $"total {PerStep(Total):F1}";
     }
+
+    /// <summary>
+    /// Skip the PhysX step of a scene whose gravity bodies all sleep (main scene or island).
+    /// Other bodies there (kinematic movers, triggers) do not move in such a step.
+    /// </summary>
+    public bool SkipIdlePhysics { get; set; } = true;
+
+    /// <summary>Full steps in which the main PhysX scene was skipped as idle.</summary>
+    public long IdleSteps { get; private set; }
+
+    StepTimes timings;
+    public StepTimes Timings => timings;
+    public void ResetTimings() => timings = default;
 
     /// <summary>
     /// After a load: forget the part step and the rate average, so the loaded state is the
@@ -304,22 +329,59 @@ public class SimulationLoop : MonoBehaviour
         Time.fixedDeltaTime = physicsStep;
     }
 
-    void StepCore(bool full)
+    void StepCore(bool full, bool capture)
     {
-        float dt = physicsStep;
-        if (nBody != null)
-            nBody.Step(Clock.Step, full);
-        if (full)
+        Stepping = true;
+        try
         {
-            if (floatingOrigin != null)
-                floatingOrigin.Tick();
-            GravityBody.ApplyAll();
-            BeforePhysicsStep?.Invoke(dt);
-            Physics.Simulate(dt);
-            InterpolatedBody.CaptureAll();
-            AfterPhysicsStep?.Invoke(dt);
+            float dt = physicsStep;
+            long t0 = Stopwatch.GetTimestamp();
+            if (nBody != null)
+                nBody.Step(Clock.Step, full);
+            if (full)
+            {
+                long t1 = Stopwatch.GetTimestamp();
+                if (floatingOrigin != null)
+                    floatingOrigin.Tick();
+                IReadOnlyList<PhysicsIsland> islands = PhysicsIsland.All;
+                for (int i = 0; i < islands.Count; i++)
+                    islands[i].Tick();
+                long t2 = Stopwatch.GetTimestamp();
+                GravityBody.ApplyAll();
+                long t3 = Stopwatch.GetTimestamp();
+                BeforePhysicsStep?.Invoke(dt);
+                long t4 = Stopwatch.GetTimestamp();
+                // A PhysX scene whose gravity bodies all sleep has nothing to move: skip it.
+                // The step callbacks still run, so a driver can wake its vehicle.
+                bool mainAwake = !SkipIdlePhysics || GravityBody.MarkAwakeScenes(islands);
+                if (mainAwake)
+                    Physics.Simulate(dt);
+                else
+                    IdleSteps++;
+                long t5 = Stopwatch.GetTimestamp();
+                for (int i = 0; i < islands.Count; i++)
+                    if (!SkipIdlePhysics || islands[i].Awake)
+                        islands[i].Simulate(dt);
+                long t6 = Stopwatch.GetTimestamp();
+                if (capture)
+                    InterpolatedBody.CaptureAll();
+                AfterPhysicsStep?.Invoke(dt);
+                long t7 = Stopwatch.GetTimestamp();
+                timings.steps++;
+                timings.orbit += t1 - t0;
+                timings.origin += t2 - t1;
+                timings.gravity += t3 - t2;
+                timings.before += t4 - t3;
+                timings.physics += t5 - t4;
+                timings.islands += t6 - t5;
+                timings.after += t7 - t6;
+            }
+            Clock.Tick();
         }
-        Clock.Tick();
+        finally
+        {
+            Stepping = false;
+        }
     }
 
     void OnEventsFired(System.Collections.Generic.IReadOnlyList<ClockEvent> events)

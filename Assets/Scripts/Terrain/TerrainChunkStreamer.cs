@@ -124,7 +124,15 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
     {
         public Rigidbody body;
         public float radius;
+        // The gate's last check: every tile within checkedReach of checkedAt (body axes) was
+        // ready. Until the vehicle's own reach leaves that disc, the gate need not look again.
+        public bool verified;
+        public double3 checkedAt;
+        public double checkedReach;
     }
+
+    [Tooltip("Extra radius the step gate checks, metres, so it need not check again every step.")]
+    public float gateSlack = 10f;
 
     readonly Dictionary<TileKey, TerrainTile> tiles = new();
     readonly List<Vehicle> vehicles = new();
@@ -178,6 +186,12 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
 
     public void Untrack(Rigidbody vehicle) => vehicles.RemoveAll(v => v.body == vehicle);
 
+    void Unverify()
+    {
+        foreach (Vehicle v in vehicles)
+            v.verified = false;
+    }
+
     public static bool IsTerrain(Collider collider) =>
         collider != null && collider.GetComponent<TerrainChunk>() != null;
 
@@ -212,6 +226,7 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
             Release(tile);
         tiles.Clear();
         jobsInFlight = 0;
+        Unverify();
     }
 
     void Release(TerrainTile tile)
@@ -463,6 +478,8 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
             Release(tiles[key]);
             tiles.Remove(key);
         }
+        if (scratchKeys.Count > 0)
+            Unverify();
     }
 
     /// <summary>
@@ -478,15 +495,25 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
         {
             if (v.body == null)
                 continue;
+            Vector3 position = v.body.position;
+            float need = v.radius + v.body.linearVelocity.magnitude * Time.fixedDeltaTime + 1f;
+            double3 at = SceneToBody(position);
+            if (v.verified && math.distance(at, v.checkedAt) + need <= v.checkedReach)
+                continue;
             scratchKeys.Clear();
-            float reach = v.radius + v.body.linearVelocity.magnitude * Time.fixedDeltaTime + 1f;
-            TilesAround(v.body.position, reach, scratchKeys);
+            float reach = need + gateSlack;
+            TilesAround(position, reach, scratchKeys);
+            bool vehicleReady = true;
             foreach (TileKey key in scratchKeys)
             {
                 TerrainTile tile = tiles.TryGetValue(key, out TerrainTile t) ? t : Require(key);
                 if (tile.state != TerrainTile.State.Ready)
-                    ready = false;
+                    vehicleReady = false;
             }
+            v.verified = vehicleReady;
+            v.checkedAt = at;
+            v.checkedReach = reach;
+            ready &= vehicleReady;
         }
         if (!ready)
             HeldSteps++;
@@ -496,7 +523,7 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
     /// <summary>A scene position in the body's axes, metres from its centre.</summary>
     public double3 SceneToBody(Vector3 scenePoint)
     {
-        ReferenceFrame frame = SceneFrame.Current;
+        ReferenceFrame frame = PhysicsIsland.FrameOf(gameObject.scene);
         Vector3D p = new(scenePoint);
         if (frame.IsBodyFixed && frame.body == body)
             return TerrainTileGrid.ToDouble3(p + frame.anchor);
@@ -507,7 +534,7 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
     /// <summary>A body-space point in the scene, as SurfaceAnchor places it.</summary>
     public Vector3D BodyToScene(double3 bodyPoint)
     {
-        ReferenceFrame frame = SceneFrame.Current;
+        ReferenceFrame frame = PhysicsIsland.FrameOf(gameObject.scene);
         Vector3D p = TerrainTileGrid.ToVector3D(bodyPoint);
         if (frame.IsBodyFixed && frame.body == body)
             return p - frame.anchor;

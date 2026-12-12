@@ -20,6 +20,64 @@ public class GravityBody : MonoBehaviour
     /// <summary>Enabled gravity bodies: while there are any, fast-forward runs PhysX steps.</summary>
     public static int ActiveCount => active.Count;
 
+    /// <summary>Enabled gravity bodies that are awake, counted now.</summary>
+    public static int AwakeCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < active.Count; i++)
+                if (!active[i].rb.IsSleeping())
+                    n++;
+            return n;
+        }
+    }
+
+    /// <summary>
+    /// Which scenes have an awake gravity body: sets <see cref="PhysicsIsland.Awake"/> on every
+    /// island, and returns false only when the main scene has gravity bodies and all of them
+    /// sleep (a main scene without any may hold other moving bodies, so it counts as awake).
+    /// Called after <see cref="SimulationLoop.BeforePhysicsStep"/>, so a body woken there counts.
+    /// </summary>
+    public static bool MarkAwakeScenes(IReadOnlyList<PhysicsIsland> islands)
+    {
+        for (int i = 0; i < islands.Count; i++)
+            islands[i].Awake = false;
+        bool mainAwake = false, mainAny = false;
+        for (int i = 0; i < active.Count; i++)
+        {
+            GravityBody g = active[i];
+            PhysicsIsland island = g.Island;
+            if (island == null)
+                mainAny = true;
+            if (g.rb.isKinematic || g.rb.IsSleeping())
+                continue;
+            if (island != null)
+                island.Awake = true;
+            else
+                mainAwake = true;
+        }
+        return mainAwake || !mainAny;
+    }
+
+    UnityEngine.SceneManagement.Scene cachedScene;
+    PhysicsIsland cachedIsland;
+
+    /// <summary>The island this body is in, or null in the main scene.</summary>
+    PhysicsIsland Island
+    {
+        get
+        {
+            UnityEngine.SceneManagement.Scene scene = gameObject.scene;
+            if (scene != cachedScene || (cachedIsland != null && cachedIsland.Scene != scene))
+            {
+                cachedScene = scene;
+                cachedIsland = PhysicsIsland.Of(scene);
+            }
+            return cachedIsland;
+        }
+    }
+
     /// <summary>Bodies that attract; the N-body simulation's bodies unless set (tests set their own).</summary>
     public static IReadOnlyList<CelestialBody> Sources
     {
@@ -62,7 +120,11 @@ public class GravityBody : MonoBehaviour
             active[i].Apply();
     }
 
-    void Apply()
+    /// <summary>
+    /// Apply gravity now, for the coming step: for a body woken after <see cref="ApplyAll"/>
+    /// ran in this step (a parked vehicle that drives off).
+    /// </summary>
+    public void Apply()
     {
         IReadOnlyList<CelestialBody> bodies = Sources;
         if (rb.isKinematic || bodies == null)
@@ -71,7 +133,7 @@ public class GravityBody : MonoBehaviour
         // woken by contacts, a joint or a script, and gets gravity again from that step.
         if (rb.IsSleeping())
             return;
-        Acceleration = SceneFrame.SceneGravity(rb.worldCenterOfMass, rb.linearVelocity, bodies);
+        Acceleration = SceneFrame.SceneGravity(PhysicsIsland.FrameOf(gameObject.scene), rb.worldCenterOfMass, rb.linearVelocity, bodies);
         rb.AddForce(Acceleration, ForceMode.Acceleration);
     }
 }

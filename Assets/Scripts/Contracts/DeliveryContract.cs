@@ -72,7 +72,7 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         }
 
         // Position and velocity in the body's own axes, whatever frame the scene is in.
-        ReferenceFrame scene = SceneFrame.Current;
+        ReferenceFrame scene = PhysicsIsland.FrameOf(rb.gameObject.scene);
         Vector3D world = scene.SceneToWorld(new Vector3D(rb.worldCenterOfMass));
         Vector3D worldVelocity = scene.SceneToWorldVelocity(new Vector3D(rb.worldCenterOfMass), new Vector3D(rb.linearVelocity));
         ReferenceFrame fixedFrame = ReferenceFrame.BodyFixed(body, Vector3D.zero);

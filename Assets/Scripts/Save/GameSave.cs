@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Saves and loads the game at a physics step boundary (stage 1.5): the clock and its
@@ -21,7 +22,7 @@ using UnityEngine;
 public static class GameSave
 {
     const int Magic = 0x56415353; // "SSAV"
-    public const int Version = 2;
+    public const int Version = 4;
 
     // ---- Capture ------------------------------------------------------------------------
 
@@ -41,6 +42,7 @@ public static class GameSave
             w.Block(loop.Random.Write);
             w.Block(b => WriteOrbits(b, loop));
             w.Block(WriteFrame);
+            w.Block(WriteIslands);
             w.Block(WriteEntities);
             w.Block(b => b.Write(ReferenceId(loop.FloatingOrigin)));
         }
@@ -72,6 +74,30 @@ public static class GameSave
         w.Write(f.anchor);
     }
 
+    // Physics islands: each one's body and origin; entities name theirs by index.
+    static void WriteIslands(SaveWriter w)
+    {
+        IReadOnlyList<PhysicsIsland> islands = PhysicsIsland.All;
+        w.Write(islands.Count);
+        foreach (PhysicsIsland island in islands)
+        {
+            w.Write(island.Scene.name);
+            w.Write(island.Body != null ? island.Body.bodyName : null);
+            w.Write(island.Frame.anchor);
+            w.Write(island.ShiftThreshold);
+            w.Write(island.Reference != null && island.Reference.TryGetComponent(out SaveId id) ? id.id : null);
+        }
+    }
+
+    static int IslandIndex(SaveId e)
+    {
+        IReadOnlyList<PhysicsIsland> islands = PhysicsIsland.All;
+        for (int i = 0; i < islands.Count; i++)
+            if (islands[i].Scene == e.gameObject.scene)
+                return i;
+        return -1;
+    }
+
     static void WriteEntities(SaveWriter w)
     {
         List<SaveId> entities = SortedEntities();
@@ -80,6 +106,7 @@ public static class GameSave
         {
             w.Write(e.id);
             w.Write(e.Spawned ? e.kind : null);
+            w.Write(IslandIndex(e));
             w.Block(b => WriteEntity(b, e));
         }
     }
@@ -226,6 +253,7 @@ public static class GameSave
     sealed class Entity
     {
         public string id, kind;
+        public int island;
         public Vector3 position;
         public Quaternion rotation;
         public readonly List<Body> bodies = new();
@@ -256,12 +284,21 @@ public static class GameSave
         public float[] jointPositions, jointVelocities, driveTargets, driveTargetVelocities;
     }
 
+    sealed class IslandState
+    {
+        public string name, referenceId;
+        public CelestialBody body;
+        public Vector3D anchor;
+        public float shiftThreshold;
+    }
+
     sealed class Parsed
     {
         public byte[] clock, random;
         public double nBodyTime;
         public readonly List<(CelestialBody body, byte[] state)> bodies = new();
         public ReferenceFrame frame;
+        public readonly List<IslandState> islands = new();
         public readonly List<Entity> entities = new();
         public string referenceId;
     }
@@ -320,6 +357,20 @@ public static class GameSave
             else
                 e = SaveId.Find(state.id);
             restored.Add((e, state));
+        }
+
+        // Islands: rebuild them at their saved origins and put each entity in its scene.
+        List<Scene> scenes = RestoreIslands(loop, p);
+        foreach ((SaveId e, Entity s) in restored)
+        {
+            Scene target = s.island < 0 ? loop.gameObject.scene : scenes[s.island];
+            GameObject root = e.transform.root.gameObject;
+            if (root.scene != target)
+            {
+                if (e.transform.parent != null)
+                    e.transform.SetParent(null, true);
+                SceneManager.MoveGameObjectToScene(e.gameObject, target);
+            }
         }
 
         // Poses, mass and joint drives, then each component's own state.
@@ -409,6 +460,15 @@ public static class GameSave
                 drawn.Snap();
         }
 
+        for (int i = 0; i < p.islands.Count; i++)
+        {
+            PhysicsIsland island = PhysicsIsland.Of(scenes[i]);
+            SaveId reference = p.islands[i].referenceId != null ? SaveId.Find(p.islands[i].referenceId) : null;
+            island.Reference = reference != null ? reference.transform : null;
+        }
+        if (IslandDirector.Instance != null)
+            IslandDirector.Instance.AfterLoad();
+
         if (p.referenceId != null && loop.FloatingOrigin != null)
         {
             SaveId reference = SaveId.Find(p.referenceId);
@@ -437,6 +497,7 @@ public static class GameSave
             p.random = r.ReadBlockBytes();
             r.Block(b => ParseOrbits(b, loop, p));
             r.Block(b => p.frame = ParseFrame(b, loop));
+            r.Block(b => ParseIslands(b, loop, p));
             r.Block(b => ParseEntities(b, p));
             r.Block(b => p.referenceId = b.ReadString());
             if (buffer.Position != buffer.Length)
@@ -492,13 +553,66 @@ public static class GameSave
         return f;
     }
 
+    static void ParseIslands(SaveReader r, SimulationLoop loop, Parsed p)
+    {
+        int count = r.ReadInt();
+        if (count < 0 || count > 4096)
+            throw new InvalidDataException($"Bad island count {count}.");
+        for (int i = 0; i < count; i++)
+        {
+            var island = new IslandState { name = r.ReadString() };
+            string bodyName = r.ReadString();
+            island.anchor = r.ReadVector3D();
+            island.shiftThreshold = r.ReadFloat();
+            island.referenceId = r.ReadString();
+            island.body = Bodies(loop).Find(b => b.bodyName == bodyName);
+            if (island.body == null)
+                throw new InvalidDataException($"Island '{island.name}' is fixed to '{bodyName}', which the scene does not have.");
+            p.islands.Add(island);
+        }
+    }
+
+    /// <summary>
+    /// Make the scene's islands those of the save: an island with the same name takes its saved
+    /// origin, a missing one is made (by the island director, if there is one, with its
+    /// streamer), and a director's island the save does not have is closed. Returns the scene
+    /// of each saved island, in save order.
+    /// </summary>
+    static List<Scene> RestoreIslands(SimulationLoop loop, Parsed p)
+    {
+        IslandDirector director = IslandDirector.Instance;
+        var scenes = new List<Scene>(p.islands.Count);
+        var kept = new HashSet<PhysicsIsland>();
+        foreach (IslandState state in p.islands)
+        {
+            PhysicsIsland island = null;
+            foreach (PhysicsIsland existing in PhysicsIsland.All)
+                if (existing.Scene.name == state.name && !kept.Contains(existing))
+                    island = existing;
+            if (island != null)
+                island.Reanchor(state.anchor);
+            else if (director != null && director.body == state.body)
+                island = director.CreateIsland(state.anchor, state.name);
+            else
+                island = PhysicsIsland.Create(state.name, state.body, state.anchor);
+            island.ShiftThreshold = state.shiftThreshold;
+            kept.Add(island);
+            scenes.Add(island.Scene);
+        }
+        if (director != null)
+            director.CloseIslandsExcept(kept, loop.gameObject.scene);
+        return scenes;
+    }
+
     static void ParseEntities(SaveReader r, Parsed p)
     {
         int count = r.ReadInt();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < count; i++)
         {
-            var e = new Entity { id = r.ReadString(), kind = r.ReadString() };
+            var e = new Entity { id = r.ReadString(), kind = r.ReadString(), island = r.ReadInt() };
+            if (e.island < -1 || e.island >= p.islands.Count)
+                throw new InvalidDataException($"Entity {e.id} is in island {e.island}, which the save does not have.");
             if (string.IsNullOrEmpty(e.id) || !seen.Add(e.id))
                 throw new InvalidDataException($"Empty or repeated entity id '{e.id}'.");
             if (e.kind != null && !SaveRegistry.Has(e.kind))

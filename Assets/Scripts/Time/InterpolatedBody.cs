@@ -102,8 +102,18 @@ public class InterpolatedBody : MonoBehaviour
         currentRotation = previousRotation = rb.rotation;
     }
 
+    /// <summary>The island this body is in moved its origin by <paramref name="offset"/> (scene axes).</summary>
+    public void Shift(Vector3 offset)
+    {
+        previousPosition -= offset;
+        currentPosition -= offset;
+    }
+
     void OnFrameChanged(ReferenceFrame from, ReferenceFrame to)
     {
+        // The main scene's frame: bodies in a physics island keep their island's frame.
+        if (PhysicsIsland.IsIsland(gameObject.scene))
+            return;
         previousPosition = Carry(from, to, previousPosition);
         currentPosition = Carry(from, to, currentPosition);
         QuaternionD turn = to.WorldToSceneRotation(from.SceneToWorldRotation(QuaternionD.identity));

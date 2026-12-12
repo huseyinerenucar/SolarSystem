@@ -90948,6 +90948,7 @@ MonoBehaviour:
   nBody: {fileID: 381010590}
   floatingOrigin: {fileID: 1147170468}
   logEvents: 1
+  randomSeed: 1
 --- !u!1 &402767629
 GameObject:
   m_ObjectHideFlags: 0
@@ -92301,6 +92302,61 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1 &1455271993
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1455271995}
+  - component: {fileID: 1455271994}
+  m_Layer: 0
+  m_Name: Rival Fleet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1455271994
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1455271993}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747812fa934a094fb34165069df8445, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::RivalFleet
+  bodyName: Moon
+  shape: {fileID: 11400000, guid: ea5d40d96afb95142bca0d6a345bc50e, type: 2}
+  rovers: 4
+  latitude: 0.7
+  longitude: 23.5
+  spacing: 150
+  circleRadius: 50
+  cruiseSpeed: 4
+  roverSag: 0.12
+  maxSlope: 6
+  searchRadius: 4000
+--- !u!4 &1455271995
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1455271993}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1578066551
 GameObject:
   m_ObjectHideFlags: 0
@@ -138076,3 +138132,4 @@ SceneRoots:
   - {fileID: 1310988862}
   - {fileID: 1281481872}
   - {fileID: 272480472}
+  - {fileID: 1455271995}

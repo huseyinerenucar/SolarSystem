@@ -59,9 +59,12 @@ public static class SceneFrame
     /// at <paramref name="v"/>: gravity of all bodies minus the frame's own acceleration,
     /// plus the Coriolis and centrifugal terms of a turning frame.
     /// </summary>
-    public static Vector3 SceneGravity(Vector3 p, Vector3 v, IReadOnlyList<CelestialBody> bodies)
+    public static Vector3 SceneGravity(Vector3 p, Vector3 v, IReadOnlyList<CelestialBody> bodies) =>
+        SceneGravity(Current, p, v, bodies);
+
+    /// <summary>As <see cref="SceneGravity(Vector3,Vector3,IReadOnlyList{CelestialBody})"/>, in a given frame (a physics island's).</summary>
+    public static Vector3 SceneGravity(in ReferenceFrame f, Vector3 p, Vector3 v, IReadOnlyList<CelestialBody> bodies)
     {
-        ReferenceFrame f = Current;
         Vector3D g = GravityAt(f.SceneToWorld(new Vector3D(p)), bodies);
         return f.SceneAcceleration(new Vector3D(p), new Vector3D(v), g).ToVector3();
     }

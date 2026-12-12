@@ -46,7 +46,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         internal Vector3 forward, side, arm;
         internal float invMassForward, invMassSide;
         internal float jForward, jSide, jForwardLo, jForwardHi, limit;
-        internal float lastCompression;
+        internal float lastCompression, compressionRate;
     }
 
     public Wheel[] wheels = Array.Empty<Wheel>();
@@ -81,9 +81,28 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     public float steerAngle;
     public bool parkingBrake;
 
+    [Header("Sleep")]
+    [Tooltip("Put the body to sleep once it has stood parked and still for sleepSteps steps.")]
+    public bool canSleep = true;
+    [Tooltip("Largest speed, m/s, and angular speed, rad/s, that count as standing still.")]
+    public float sleepSpeed = 0.02f;
+    [Tooltip("Largest suspension speed that counts as settled, m/s.")]
+    public float sleepSuspensionSpeed = 0.005f;
+    public int sleepSteps = 50;
+
     Rigidbody rb;
+    GravityBody gravity;
     SimulationLoop loop;
+    PhysicsScene physicsScene;
     readonly RaycastHit[] hits = new RaycastHit[16];
+    bool[] clamped = Array.Empty<bool>();
+    int stillSteps;
+
+    /// <summary>Steps the vehicle has stood parked and still; it sleeps at <see cref="sleepSteps"/>.</summary>
+    public int StillSteps => stillSteps;
+
+    /// <summary>Parked: the brakes hold and nothing drives.</summary>
+    public bool Parked => (parkingBrake || brake >= 0.5f) && Mathf.Abs(throttle) < 1e-3f;
 
     public Rigidbody Body => rb != null ? rb : rb = GetComponent<Rigidbody>();
 
@@ -102,7 +121,11 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         damperRate = dampingRatio * 2f * Mathf.Sqrt(springRate * corner);
     }
 
-    void Awake() => rb = GetComponent<Rigidbody>();
+    void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+        gravity = GetComponent<GravityBody>();
+    }
 
     void OnEnable() => Subscribe();
 
@@ -111,7 +134,10 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     void OnDisable()
     {
         if (loop != null)
+        {
             loop.BeforePhysicsStep -= Step;
+            loop.AfterPhysicsStep -= Settle;
+        }
         loop = null;
     }
 
@@ -121,12 +147,29 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             return;
         loop = SimulationLoop.Instance;
         loop.BeforePhysicsStep += Step;
+        loop.AfterPhysicsStep += Settle;
     }
 
     void Step(float dt)
     {
         if (rb.isKinematic || wheels.Length == 0)
             return;
+        if (rb.IsSleeping())
+        {
+            // Asleep: no suspension or gravity, so nothing moves and PhysX skips the body.
+            // Controls that drive off wake it; gravity missed this step's pass, so it goes in now.
+            if (Parked)
+                return;
+            rb.WakeUp();
+            if (gravity != null)
+                gravity.Apply();
+            stillSteps = 0;
+        }
+        else if (stillSteps >= sleepSteps)
+            stillSteps = 0; // woken by a contact or a script: count again from here
+        physicsScene = PhysicsIsland.PhysicsOf(gameObject.scene);
+        if (clamped.Length != wheels.Length)
+            clamped = new bool[wheels.Length];
         Vector3 up = transform.up;
         bool any = false;
         for (int i = 0; i < wheels.Length; i++)
@@ -145,7 +188,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     bool Suspend(Wheel w, Vector3 up, float dt)
     {
         Vector3 origin = transform.TransformPoint(w.mount);
-        int count = Physics.SphereCastNonAlloc(origin, wheelRadius, -up, hits, restLength, groundMask, QueryTriggerInteraction.Ignore);
+        int count = physicsScene.SphereCast(origin, wheelRadius, -up, hits, restLength, groundMask, QueryTriggerInteraction.Ignore);
         int best = -1;
         float bestDistance = float.MaxValue;
         for (int h = 0; h < count; h++)
@@ -167,6 +210,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.Sliding = false;
             w.Ground = null;
             w.lastCompression = 0f;
+            w.compressionRate = 0f;
             return false;
         }
 
@@ -199,6 +243,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         w.Grounded = true;
         w.Compression = compression;
         w.lastCompression = compression;
+        w.compressionRate = rate;
         w.Load = force * Mathf.Max(0f, Vector3.Dot(up, normal));
         w.ContactPoint = point;
         w.ContactNormal = normal;
@@ -251,7 +296,6 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.jSide = 0f;
         }
 
-        bool[] clamped = null;
         for (int iteration = 0; iteration < solverIterations; iteration++)
         {
             for (int i = 0; i < wheels.Length; i++)
@@ -274,10 +318,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
                     slide = true;
                 }
                 if (iteration == solverIterations - 1)
-                {
-                    clamped ??= new bool[wheels.Length];
                     clamped[i] = slide;
-                }
 
                 Vector3 impulse = w.forward * (forward - w.jForward) + w.side * (side - w.jSide);
                 w.jForward = forward;
@@ -294,10 +335,32 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
                 continue;
             // A wheel on the static limit starts sliding; a sliding wheel sticks again once
             // the impulse it needs fits inside kinetic friction.
-            w.Sliding = clamped != null && clamped[i];
+            w.Sliding = clamped[i];
             Vector3 impulse = w.forward * w.jForward + w.side * w.jSide;
             rb.AddForceAtPosition(impulse / dt, w.ContactPoint, ForceMode.Force);
         }
+    }
+
+    /// <summary>
+    /// After the step: count the steps the vehicle has stood parked and still, every wheel on
+    /// the ground and settled, and put it to sleep after <see cref="sleepSteps"/>. A body at rest
+    /// gets gravity and suspension forces every step, so PhysX never puts it to sleep itself.
+    /// </summary>
+    void Settle(float dt)
+    {
+        if (!canSleep || rb.isKinematic || rb.IsSleeping())
+            return;
+        bool still = Parked
+                     && rb.linearVelocity.sqrMagnitude < sleepSpeed * sleepSpeed
+                     && rb.angularVelocity.sqrMagnitude < sleepSpeed * sleepSpeed;
+        for (int i = 0; still && i < wheels.Length; i++)
+        {
+            Wheel w = wheels[i];
+            still = w.Grounded && !w.Sliding && Mathf.Abs(w.compressionRate) < sleepSuspensionSpeed;
+        }
+        stillSteps = still ? stillSteps + 1 : 0;
+        if (stillSteps >= sleepSteps)
+            rb.Sleep();
     }
 
     /// <summary>
@@ -311,12 +374,14 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         w.Write(brake);
         w.Write(steerAngle);
         w.Write(parkingBrake);
+        w.Write(stillSteps);
         w.Write(wheels.Length);
         foreach (Wheel wheel in wheels)
         {
             w.Write(wheel.Grounded);
             w.Write(wheel.Compression);
             w.Write(wheel.lastCompression);
+            w.Write(wheel.compressionRate);
             w.Write(wheel.Load);
             w.Write(wheel.Sliding);
         }
@@ -328,6 +393,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         brake = r.ReadFloat();
         steerAngle = r.ReadFloat();
         parkingBrake = r.ReadBool();
+        stillSteps = r.ReadInt();
         int count = r.ReadInt();
         if (count != wheels.Length)
             throw new InvalidOperationException($"{name}: saved with {count} wheels, built with {wheels.Length}");
@@ -336,6 +402,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             wheel.Grounded = r.ReadBool();
             wheel.Compression = r.ReadFloat();
             wheel.lastCompression = r.ReadFloat();
+            wheel.compressionRate = r.ReadFloat();
             wheel.Load = r.ReadFloat();
             wheel.Sliding = r.ReadBool();
         }

@@ -27,14 +27,19 @@ public class SurfaceAnchor : MonoBehaviour
 
     void OnDisable() => SceneFrame.Changed -= OnFrameChanged;
 
-    void OnFrameChanged(ReferenceFrame previous, ReferenceFrame next) => Place();
+    // An island places its own anchors when it shifts; the main frame does not move them.
+    void OnFrameChanged(ReferenceFrame previous, ReferenceFrame next)
+    {
+        if (!PhysicsIsland.IsIsland(gameObject.scene))
+            Place();
+    }
 
-    /// <summary>Put the transform at its body-fixed pose in the current scene frame.</summary>
+    /// <summary>Put the transform at its body-fixed pose in its scene's frame.</summary>
     public void Place()
     {
         if (body == null)
             return;
-        ReferenceFrame frame = SceneFrame.Current;
+        ReferenceFrame frame = PhysicsIsland.FrameOf(gameObject.scene);
         Vector3D position;
         QuaternionD rotation;
         if (frame.IsBodyFixed && frame.body == body)

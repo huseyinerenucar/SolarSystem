@@ -14,6 +14,8 @@ public class CelestialBody : MonoBehaviour
     public string bodyName = "Unnamed";
     public float radius = 1f;
     [SerializeField] private float surfaceGravity = 9.8f;
+    /// <summary>Gravity at the surface, m/s².</summary>
+    public float SurfaceGravity => surfaceGravity;
     public bool skipGeneration = false;
 
     [Header("Initial Conditions")]

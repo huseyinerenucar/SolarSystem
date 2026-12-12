@@ -175,7 +175,7 @@ public class FloatingOriginController : MonoBehaviour
         var states = new List<(Rigidbody rb, Vector3D com, Vector3D velocity, Vector3D angular)>();
         foreach (Rigidbody rb in FindObjectsByType<Rigidbody>())
         {
-            if (rb.isKinematic || rb.GetComponentInParent<CelestialBody>() != null)
+            if (rb.isKinematic || rb.GetComponentInParent<CelestialBody>() != null || PhysicsIsland.IsIsland(rb.gameObject.scene))
                 continue;
             Vector3D com = previous.SceneToWorld(new Vector3D(rb.worldCenterOfMass));
             Vector3D velocity = previous.SceneToWorldVelocity(new Vector3D(rb.worldCenterOfMass), new Vector3D(rb.linearVelocity));
@@ -226,7 +226,8 @@ public class FloatingOriginController : MonoBehaviour
     {
         var roots = new List<ArticulationBody>();
         foreach (ArticulationBody a in FindObjectsByType<ArticulationBody>())
-            if (a.isRoot && a.GetComponentInParent<CelestialBody>() == null && a.GetComponentInParent<SurfaceAnchor>() == null)
+            if (a.isRoot && a.GetComponentInParent<CelestialBody>() == null && a.GetComponentInParent<SurfaceAnchor>() == null
+                && !PhysicsIsland.IsIsland(a.gameObject.scene))
                 roots.Add(a);
         return roots;
     }
@@ -242,18 +243,21 @@ public class FloatingOriginController : MonoBehaviour
     /// <summary>
     /// Scene roots that move with the frame. Celestial bodies and <see cref="SurfaceAnchor"/>
     /// roots are placed from their double-precision state instead: moving them in float would
-    /// round their positions by up to millimetres (anchors) or tens of metres (bodies).
+    /// round their positions by up to millimetres (anchors) or tens of metres (bodies). A
+    /// terrain streamer's tiles are anchors; the streamer itself stays put, or its children's
+    /// local positions would grow with every shift. Physics islands keep their own origin.
     /// </summary>
     IEnumerable<Transform> SceneRoots()
     {
         for (int s = 0; s < UnityEngine.SceneManagement.SceneManager.sceneCount; s++)
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
-            if (!scene.isLoaded)
+            if (!scene.isLoaded || PhysicsIsland.IsIsland(scene))
                 continue;
             foreach (GameObject obj in scene.GetRootGameObjects())
             {
-                if (obj.GetComponentInChildren<CelestialBody>(true) != null || obj.TryGetComponent<SurfaceAnchor>(out _))
+                if (obj.GetComponentInChildren<CelestialBody>(true) != null || obj.TryGetComponent<SurfaceAnchor>(out _)
+                    || obj.TryGetComponent<TerrainChunkStreamer>(out _))
                     continue;
                 yield return obj.transform;
             }
