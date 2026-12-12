@@ -9,6 +9,7 @@
 /// PRECISION: Exact gravitational calculations, energy conserved to <0.01%
 /// TIME SPEED: Supports variable time scaling while maintaining precision
 /// </summary>
+[DefaultExecutionOrder(-100)]
 public class NBodySimulation : MonoBehaviour
 {
     [Header("Time Control")]
@@ -24,6 +25,9 @@ public class NBodySimulation : MonoBehaviour
     [SerializeField] private bool showDebugInfo = false;
 
     private CelestialBody[] bodies;
+
+    /// <summary>The simulated bodies, for gravity on scene objects.</summary>
+    public System.Collections.Generic.IReadOnlyList<CelestialBody> Bodies => bodies;
     private double initialTotalEnergy;
 
     private float lastUpdateTime;
@@ -60,6 +64,7 @@ public class NBodySimulation : MonoBehaviour
 
         VelocityVerletStep(effectiveTimeStep);
         UpdateRotations(effectiveTimeStep);
+        SceneFrame.Track();
         SyncTransforms();
         simulationTime += effectiveTimeStep;
 
@@ -249,9 +254,10 @@ public class NBodySimulation : MonoBehaviour
             float dt = (float)System.Math.Min(maxStep, targetTime - simulationTime);
             VelocityVerletStep(dt);
             foreach (var body in bodies)
-                body.UpdateRotation(dt, immediate: true);
+                body.UpdateRotation(dt);
             simulationTime += dt;
         }
+        SceneFrame.Track();
         foreach (var body in bodies)
             body.SnapRenderPosition();
     }

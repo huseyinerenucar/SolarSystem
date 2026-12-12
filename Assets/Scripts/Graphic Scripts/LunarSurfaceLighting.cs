@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// Physically based ambient light and exposure near the lunar surface.
@@ -56,6 +57,7 @@ public class LunarSurfaceLighting : MonoBehaviour
     static readonly int NightSkyIlluminanceId = Shader.PropertyToID("_NightSkyIlluminance");
 
     Light sunLight;
+    UniversalAdditionalLightData sunLightData;
     Transform moonCentre;
     float moonRadius;
     CelestialBody moonBody, earthBody;
@@ -66,7 +68,10 @@ public class LunarSurfaceLighting : MonoBehaviour
         if (!sun)
             sun = FindAnyObjectByType<SunShadowCaster>();
         if (sun)
+        {
             sunLight = sun.GetComponent<Light>();
+            sunLightData = sunLight ? sunLight.GetUniversalAdditionalLightData() : null;
+        }
         CalibrateSphericalHarmonics();
     }
 
@@ -105,8 +110,11 @@ public class LunarSurfaceLighting : MonoBehaviour
 
         // Below the horizon the sun cannot reach the rocks around the camera, but its
         // shadow map is far too coarse to stop it lighting their sun-facing sides.
+        // URP reads the light's layers from its additional data, not from the Light.
         bool sunUp = surface <= 0f || mu0 > -0.01f;
-        sunLight.renderingLayerMask = (int)(sunUp ? 1u | RockField.RenderingLayer : 1u);
+        uint sunLayers = sunUp ? 1u | RockField.RenderingLayer : 1u;
+        if (sunLightData && sunLightData.renderingLayers.value != sunLayers)
+            sunLightData.renderingLayers = sunLayers;
 
         Vector3 toEarth = UpdateEarthshine(out float earthLux);
         sun.SurfaceBody = surface > 0f ? moonBody : null;

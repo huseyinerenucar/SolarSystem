@@ -388,6 +388,64 @@ public class CelestialBodyGenerator : MonoBehaviour
         ReleaseAllBuffers();
     }
 
+    static readonly int DetailOriginWSId = Shader.PropertyToID("_DetailOriginWS");
+    static readonly int DetailOriginTilesId = Shader.PropertyToID("_DetailOriginTiles");
+    static readonly int DetailNormalTilesId = Shader.PropertyToID("_DetailNormalTiles");
+    readonly Vector4[] detailOriginTiles = new Vector4[2];
+
+    /// <summary>Spacing in metres of the lattice that the detail normal origin snaps to.</summary>
+    const double DetailOriginSpacing = 1024;
+
+    void OnEnable()
+    {
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += SetDetailOrigin;
+    }
+
+    void OnDisable()
+    {
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= SetDetailOrigin;
+    }
+
+    // The regolith shader samples its small-crater normal map with coordinates measured
+    // from a point near the camera, so they stay small enough for float precision. The
+    // point is a lattice point in the terrain's object space (in metres), so it only
+    // moves when the camera crosses a lattice cell; its fractional tile position comes
+    // from double arithmetic and keeps the pattern continuous across that jump.
+    void SetDetailOrigin(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
+    {
+        if (!InGameMode || !terrainMatInstance || !terrainMeshFilter || !terrainMatInstance.HasVector(DetailNormalTilesId))
+            return;
+
+        Transform t = terrainMeshFilter.transform;
+        double scale = terrainMatInstance.GetFloat("bodyScale");
+        if (scale <= 0)
+            return;
+
+        Vector3 cameraOS = t.InverseTransformPoint(camera.transform.position) * (float)scale;
+        double ox = System.Math.Round(cameraOS.x / DetailOriginSpacing) * DetailOriginSpacing;
+        double oy = System.Math.Round(cameraOS.y / DetailOriginSpacing) * DetailOriginSpacing;
+        double oz = System.Math.Round(cameraOS.z / DetailOriginSpacing) * DetailOriginSpacing;
+
+        // World position of the lattice point with the same float matrix the GPU uses.
+        Matrix4x4 m = t.localToWorldMatrix;
+        double lx = ox / scale, ly = oy / scale, lz = oz / scale;
+        var originWS = new Vector3(
+            (float)(m.m03 + m.m00 * lx + m.m01 * ly + m.m02 * lz),
+            (float)(m.m13 + m.m10 * lx + m.m11 * ly + m.m12 * lz),
+            (float)(m.m23 + m.m20 * lx + m.m21 * ly + m.m22 * lz));
+
+        Vector4 tiles = terrainMatInstance.GetVector(DetailNormalTilesId);
+        for (int i = 0; i < 2; i++)
+        {
+            double tile = tiles[i] > 0 ? tiles[i] : 1;
+            detailOriginTiles[i] = new Vector4((float)Frac(ox / tile), (float)Frac(oy / tile), (float)Frac(oz / tile), 0);
+        }
+        Shader.SetGlobalVector(DetailOriginWSId, originWS);
+        Shader.SetGlobalVectorArray(DetailOriginTilesId, detailOriginTiles);
+    }
+
+    static double Frac(double x) => x - System.Math.Floor(x);
+
     bool CanGenerateMesh()
     {
         return ComputeHelper.CanRunEditModeCompute && body.shape && body.shape.heightMapCompute;

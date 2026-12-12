@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -74,7 +74,7 @@ public class RockAssetPipeline : AssetPostprocessor
         if (!AssetDatabase.IsValidFolder(MaterialFolder))
             AssetDatabase.CreateFolder(RockFolder, "Materials");
 
-        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+        Shader rockShader = Shader.Find("SolarSystem/Lunar Rock");
         var variants = new System.Collections.Generic.List<RockLibrary.Variant>();
 
         foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { RockFolder }).OrderBy(g => AssetDatabase.GUIDToAssetPath(g)))
@@ -101,19 +101,18 @@ public class RockAssetPipeline : AssetPostprocessor
             var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
             if (!material)
             {
-                material = new Material(lit);
+                material = new Material(rockShader);
                 AssetDatabase.CreateAsset(material, materialPath);
             }
-            material.shader = lit;
-            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{name}_albedo.png"));
+            material.shader = rockShader;
+            var albedoMap = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{name}_albedo.png");
+            material.SetTexture("_BaseMap", albedoMap);
             material.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{name}_normal.png"));
             material.SetTexture("_OcclusionMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{name}_ao.png"));
-            material.SetColor("_BaseColor", Color.white);
-            material.SetFloat("_Smoothness", 0.08f);
-            material.SetFloat("_Metallic", 0f);
-            material.SetFloat("_OcclusionStrength", 1f);
-            material.EnableKeyword("_NORMALMAP");
-            material.EnableKeyword("_OCCLUSIONMAP");
+            material.SetFloat("_AlbedoTextureMean", MeanLinearLuminance(albedoMap));
+            material.SetFloat("_RockAlbedo", LunarPhotometry.RockAlbedo(erosion));
+            material.SetFloat("_TintLoss", LunarPhotometry.RockTintLoss(erosion));
+            material.shaderKeywords = new string[0];
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
 
@@ -130,5 +129,27 @@ public class RockAssetPipeline : AssetPostprocessor
         EditorUtility.SetDirty(library);
         AssetDatabase.SaveAssets();
         Debug.Log($"Rock library: {variants.Count} variants, {variants.Count(v => v.erosion >= 0.5f)} eroded.");
+    }
+
+    /// <summary>Mean linear luminance of an sRGB texture, read through the GPU.</summary>
+    static float MeanLinearLuminance(Texture2D texture)
+    {
+        if (!texture)
+            return 1f;
+        const int size = 256;
+        var target = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+        Graphics.Blit(texture, target);
+        var previous = RenderTexture.active;
+        RenderTexture.active = target;
+        var readback = new Texture2D(size, size, TextureFormat.RGBAFloat, false, true);
+        readback.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+        RenderTexture.active = previous;
+        RenderTexture.ReleaseTemporary(target);
+
+        double sum = 0;
+        foreach (Color c in readback.GetPixels())
+            sum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        Object.DestroyImmediate(readback);
+        return (float)(sum / (size * size));
     }
 }

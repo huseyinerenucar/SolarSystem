@@ -5,6 +5,7 @@
   <Project Path="Unified.Universal.Blur.csproj" />
   <Project Path="SolarSystem.csproj" />
   <Project Path="NaughtyAttributes.Editor.csproj" />
+  <Project Path="SolarSystem.Tests.PlayMode.csproj" />
   <Project Path="Unified.Universal.Blur.Editor.csproj" />
   <Project Path="SolarSystem.Editor.csproj" />
 </Solution>

@@ -15,6 +15,12 @@ public class RockField : MonoBehaviour
     /// </summary>
     public const uint RenderingLayer = 1u << 1;
 
+    /// <summary>
+    /// Steps of the mare-to-highland ground albedo the rocks are drawn with. Mare edges
+    /// span kilometres, so neighbouring rocks never differ by more than one step.
+    /// </summary>
+    const int GroundLevels = 5;
+
     public RockLibrary library;
     public RockFieldSettings settings;
 
@@ -30,6 +36,7 @@ public class RockField : MonoBehaviour
         public int sizeClass;
         public long key;
         public RockInstance[] rocks;
+        public byte[] groundLevel;
         public Bounds localBounds;
     }
 
@@ -47,8 +54,13 @@ public class RockField : MonoBehaviour
     readonly List<(int, long)> toRemove = new();
     readonly List<RockInstance> scratch = new();
 
-    // Instance matrices per variant, LOD and shadow mode.
-    List<Matrix4x4>[,,] batches;
+    // Mare weight from the terrain's biome value (uv0.w), as Moon.shader computes it.
+    float mareThreshold, mareEdgeWidth;
+    bool hasMare;
+    MaterialPropertyBlock[] groundProperties;
+
+    // Instance matrices per variant, LOD, shadow mode and ground albedo step.
+    List<Matrix4x4>[,,,] batches;
     readonly Plane[] frustum = new Plane[6];
     Vector3 lastStreamPosition = new(float.MaxValue, 0, 0);
 
@@ -86,8 +98,23 @@ public class RockField : MonoBehaviour
         var timer = System.Diagnostics.Stopwatch.StartNew();
         terrain = generator.TerrainTransform;
         bodyRadius = generator.BodyScale;
-        sampler = new MeshSurfaceSampler(generator.TerrainLOD0Mesh);
+        sampler = new MeshSurfaceSampler(generator.TerrainLOD0Mesh, valueChannel: 3);
         surfaceQuery = sampler.Raycast;
+
+        var terrainMaterial = terrain.TryGetComponent(out MeshRenderer terrainRenderer) ? terrainRenderer.sharedMaterial : null;
+        hasMare = terrainMaterial && terrainMaterial.HasFloat("_MareThreshold");
+        if (hasMare)
+        {
+            mareThreshold = terrainMaterial.GetFloat("_MareThreshold");
+            mareEdgeWidth = terrainMaterial.GetFloat("_MareEdgeWidth");
+        }
+        groundProperties = new MaterialPropertyBlock[GroundLevels];
+        for (int g = 0; g < GroundLevels; g++)
+        {
+            groundProperties[g] = new MaterialPropertyBlock();
+            float mare = g / (GroundLevels - 1f);
+            groundProperties[g].SetFloat("_GroundAlbedoScale", LunarPhotometry.RockGroundScale(mare));
+        }
 
         var moonShape = (MoonShape)generator.body.shape;
         var craters = moonShape.craterSettings.enabled ? moonShape.craterSettings.cachedCraters : null;
@@ -105,11 +132,12 @@ public class RockField : MonoBehaviour
         variantInfo = library.GetVariantInfo();
         distribution = new RockDistribution(settings, bodyRadius, centres, radii, variantInfo);
 
-        batches = new List<Matrix4x4>[library.variants.Length, 3, 2];
+        batches = new List<Matrix4x4>[library.variants.Length, 3, 2, GroundLevels];
         for (int v = 0; v < library.variants.Length; v++)
             for (int l = 0; l < 3; l++)
                 for (int s = 0; s < 2; s++)
-                    batches[v, l, s] = new List<Matrix4x4>(256);
+                    for (int g = 0; g < GroundLevels; g++)
+                        batches[v, l, s, g] = new List<Matrix4x4>(64);
 
         Debug.Log($"RockField ready in {timer.ElapsedMilliseconds} ms: {distribution.Craters.Length} of " +
                   $"{centres.Count} craters still have rocky ejecta, {library.variants.Length} rock variants.");
@@ -197,6 +225,13 @@ public class RockField : MonoBehaviour
             distribution.GenerateCell(key.Item1, key.Item2, surfaceQuery, scratch);
 
             var cell = new Cell { sizeClass = key.Item1, key = key.Item2, rocks = scratch.ToArray() };
+            cell.groundLevel = new byte[cell.rocks.Length];
+            for (int r = 0; r < cell.rocks.Length && hasMare; r++)
+            {
+                sampler.Raycast(cell.rocks[r].position, out _, out _, out float biome);
+                float mare = LunarPhotometry.MareWeight(biome, mareThreshold, mareEdgeWidth);
+                cell.groundLevel[r] = (byte)Mathf.RoundToInt(mare * (GroundLevels - 1));
+            }
             if (cell.rocks.Length > 0)
             {
                 var bounds = new Bounds(cell.rocks[0].position, Vector3.zero);
@@ -239,15 +274,16 @@ public class RockField : MonoBehaviour
             if (!GeometryUtility.TestPlanesAABB(frustum, wb))
                 continue;
 
-            foreach (var rock in cell.rocks)
+            for (int r = 0; r < cell.rocks.Length; r++)
             {
+                RockInstance rock = cell.rocks[r];
                 float distance = (rock.position - camLocal).magnitude * bodyRadius;
                 if (distance > viewPerD * rock.diameter)
                     continue;
                 int lod = distance < lod1 * rock.diameter ? 0 : distance < lod2 * rock.diameter ? 1 : 2;
                 int shadow = rock.diameter >= settings.shadowMinDiameter ? 1 : 0;
                 Matrix4x4 local = Matrix4x4.TRS(rock.position, rock.rotation, Vector3.one * rock.scale);
-                batches[rock.variant, lod, shadow].Add(localToWorld * local);
+                batches[rock.variant, lod, shadow, cell.groundLevel[r]].Add(localToWorld * local);
                 rocksDrawn++;
             }
 
@@ -270,18 +306,22 @@ public class RockField : MonoBehaviour
                 Mesh mesh = variant.lods[Mathf.Min(l, variant.lods.Length - 1)];
                 for (int s = 0; s < 2; s++)
                 {
-                    var list = batches[v, l, s];
-                    if (list.Count == 0)
-                        continue;
-                    var rp = new RenderParams(variant.material)
+                    for (int g = 0; g < GroundLevels; g++)
                     {
-                        layer = layer,
-                        worldBounds = worldBounds,
-                        shadowCastingMode = s == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off,
-                        receiveShadows = true,
-                        renderingLayerMask = RenderingLayer,
-                    };
-                    Graphics.RenderMeshInstanced(rp, mesh, 0, list);
+                        var list = batches[v, l, s, g];
+                        if (list.Count == 0)
+                            continue;
+                        var rp = new RenderParams(variant.material)
+                        {
+                            layer = layer,
+                            worldBounds = worldBounds,
+                            shadowCastingMode = s == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                            receiveShadows = true,
+                            renderingLayerMask = RenderingLayer,
+                            matProps = groundProperties[g],
+                        };
+                        Graphics.RenderMeshInstanced(rp, mesh, 0, list);
+                    }
                 }
             }
         }

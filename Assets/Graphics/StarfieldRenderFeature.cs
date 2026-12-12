@@ -50,8 +50,9 @@ public class StarfieldRenderFeature : ScriptableRendererFeature
                     {
                         if (starfield.StarMesh != null && starfield.StarMaterial != null)
                         {
-                            // Positions are directions at infinity: no model transform.
-                            ctx.cmd.DrawMesh(starfield.StarMesh, Matrix4x4.identity, starfield.StarMaterial, 0, 0);
+                            // Positions are directions at infinity: the model matrix only turns
+                            // them from world into scene axes.
+                            ctx.cmd.DrawMesh(starfield.StarMesh, StarFieldRenderer.SkyRotation, starfield.StarMaterial, 0, 0);
                         }
                     }
                 });

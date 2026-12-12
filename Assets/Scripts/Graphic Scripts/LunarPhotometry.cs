@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// Lunar surface reflectance, the same model as the "SolarSystem/Lunar Regolith" shader
@@ -33,6 +33,53 @@ public static class LunarPhotometry
         float phaseFunction = surge / (1f + OppositionAmplitude) * Mathf.Exp(-PhaseDecay * phase);
         return phaseFunction * (l * lommelSeeliger + (1f - l) * mu0);
     }
+
+    /// <summary>Normal albedo of mature highland regolith (the shader's _HighlandAlbedo).</summary>
+    public const float HighlandAlbedo = 0.14f;
+
+    /// <summary>Normal albedo of mature mare regolith (the shader's _MareAlbedo).</summary>
+    public const float MareAlbedo = 0.075f;
+
+    /// <summary>
+    /// How much of a point is mare (1) rather than highland (0), from the terrain's
+    /// biome value (uv0.w of the terrain mesh) and the shader's _MareThreshold and
+    /// _MareEdgeWidth. Mirrors RegolithAlbedo in Moon.shader.
+    /// </summary>
+    public static float MareWeight(float biome, float threshold, float edgeWidth)
+    {
+        float a = threshold * (1f - edgeWidth), b = threshold * (1f + edgeWidth);
+        float t = Mathf.Clamp01((biome - a) / Mathf.Max(b - a, 1e-9f));
+        return 1f - t * t * (3f - 2f * t);
+    }
+
+    /// <summary>
+    /// Rock albedo relative to the highland value, by how much of the ground is mare.
+    /// Mare boulders are basalt from the same flows as the dark soil around them, so
+    /// they keep the rock-to-soil contrast of the highlands rather than its albedo.
+    /// </summary>
+    public static float RockGroundScale(float mare) =>
+        Mathf.Lerp(1f, MareAlbedo / HighlandAlbedo, Mathf.Clamp01(mare));
+
+    /// <summary>Normal albedo of a fresh, angular boulder: some 1.8 times mature highland soil.</summary>
+    public const float FreshRockAlbedo = 0.25f;
+
+    /// <summary>Normal albedo of a boulder rounded and darkened by micrometeorites.</summary>
+    public const float WeatheredRockAlbedo = 0.17f;
+
+    /// <summary>Loss of the regolith's red slope on fresh material (the shader's _FreshTintLoss).</summary>
+    public const float FreshTintLoss = 0.4f;
+
+    /// <summary>
+    /// Normal albedo of a rock with the given erosion (0 fresh, 1 rounded). Boulders
+    /// weather more slowly than soil, so even old ones stay a little brighter than the
+    /// mature ground; fresh blocks around young craters are bright points on LROC images.
+    /// Used by "SolarSystem/Lunar Rock" through the rock library builder.
+    /// </summary>
+    public static float RockAlbedo(float erosion) =>
+        Mathf.Lerp(FreshRockAlbedo, WeatheredRockAlbedo, Mathf.Clamp01(erosion));
+
+    /// <summary>How much of the regolith's red slope a rock loses: fresh rock is less red.</summary>
+    public static float RockTintLoss(float erosion) => FreshTintLoss * (1f - Mathf.Clamp01(erosion));
 }
 
 /// <summary>

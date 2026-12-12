@@ -1,11 +1,17 @@
-using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine;
 
 /// <summary>
-/// Floating Origin Controller prevents floating-point precision loss by keeping 
-/// the camera/player near the world origin and shifting everything else.
-/// Essential for large-scale space simulations.
+/// Keeps the scene near its origin and, close to a surface body (the Moon), expresses the
+/// scene in a frame fixed to that body, so its terrain is static for PhysX and vehicles
+/// drive on it in metres.
+///
+/// Runs in FixedUpdate after the N-body step and before every other script and the PhysX
+/// step, so a shift or frame switch moves bodies, joints and colliders together between two
+/// physics steps. Far from the surface body the scene is inertial with a floating origin,
+/// as before. See docs/yol-haritasi.md, stage 1.1.
 /// </summary>
+[DefaultExecutionOrder(-90)]
 public class FloatingOriginController : MonoBehaviour
 {
     [Header("Reference Object")]
@@ -16,11 +22,15 @@ public class FloatingOriginController : MonoBehaviour
     [Tooltip("Distance from origin before triggering a shift (in Unity units)")]
     [SerializeField] private float shiftThreshold = 1000f;
 
-    [Tooltip("How often to check if shift is needed (in seconds)")]
-    [SerializeField] private float checkInterval = 0.5f;
+    [Header("Surface Frame")]
+    [Tooltip("Body whose surface frame the scene switches to near it. None keeps the scene inertial.")]
+    [SerializeField] private CelestialBody surfaceBody;
+    [Tooltip("Switch to the surface frame closer than this, in body radii.")]
+    [SerializeField] private float enterRadii = 2f;
+    [Tooltip("Switch back to the inertial frame farther than this, in body radii.")]
+    [SerializeField] private float exitRadii = 3f;
 
     [Header("What to Shift")]
-    [SerializeField] private bool shiftCelestialBodies = true;
     [SerializeField] private bool shiftParticleSystems = true;
     [SerializeField] private bool shiftTrailRenderers = true;
     [SerializeField] private bool shiftLineRenderers = true;
@@ -29,10 +39,29 @@ public class FloatingOriginController : MonoBehaviour
     [SerializeField] private bool logShifts = true;
     [SerializeField] private bool showDebugInfo = false;
 
-    private float nextCheckTime;
     private int totalShifts = 0;
     private Vector3 lastShiftAmount;
-    private Rigidbody referenceRigidbody;
+
+    /// <summary>The object kept near the origin. Set it to a driven vehicle so its motion, not the camera's, triggers shifts.</summary>
+    public Transform Reference
+    {
+        get => referenceObject;
+        set => referenceObject = value;
+    }
+
+    public CelestialBody SurfaceBody
+    {
+        get => surfaceBody;
+        set => surfaceBody = value;
+    }
+
+    public float ShiftThreshold
+    {
+        get => shiftThreshold;
+        set => shiftThreshold = value;
+    }
+
+    public int TotalShifts => totalShifts;
 
     void Start()
     {
@@ -47,39 +76,46 @@ public class FloatingOriginController : MonoBehaviour
             else
                 Debug.LogWarning("FloatingOrigin: No reference object specified and no Main Camera found!");
         }
-
-        nextCheckTime = Time.time + checkInterval;
-
-        if (referenceObject != null)
-            referenceRigidbody = referenceObject.GetComponent<Rigidbody>();
     }
 
-    void Update()
+    void FixedUpdate()
     {
-        if (referenceObject == null) return;
+        if (referenceObject == null)
+            return;
 
-        if (Time.time >= nextCheckTime)
+        UpdateFrameMode();
+
+        Vector3 offset = referenceObject.position;
+        if (offset.magnitude > shiftThreshold)
+            ShiftOrigin(offset);
+    }
+
+    void UpdateFrameMode()
+    {
+        if (surfaceBody == null)
+            return;
+
+        ReferenceFrame current = SceneFrame.Current;
+        float distanceRadii = Vector3.Distance(referenceObject.position, surfaceBody.Position) / surfaceBody.radius;
+
+        if (!current.IsBodyFixed && distanceRadii < enterRadii)
         {
-            nextCheckTime = Time.time + checkInterval;
-            CheckAndShiftOrigin();
+            // Put the new scene origin at the reference object, in body axes.
+            ReferenceFrame next = ReferenceFrame.BodyFixed(surfaceBody, Vector3D.zero);
+            next.anchor = next.WorldToScene(current.SceneToWorld(new Vector3D(referenceObject.position)));
+            SwitchFrame(next);
+        }
+        else if (current.IsBodyFixed && current.body == surfaceBody && distanceRadii > exitRadii)
+        {
+            SwitchFrame(ReferenceFrame.Inertial(current.SceneToWorld(new Vector3D(referenceObject.position))));
         }
     }
 
     /// <summary>
-    /// Check if origin shift is needed and perform it if necessary.
+    /// Move the scene origin by <paramref name="offset"/> (scene axes). A pure translation:
+    /// velocities, rotations and joints are unchanged.
     /// </summary>
-    private void CheckAndShiftOrigin()
-    {
-        float distanceFromOrigin = referenceObject.position.magnitude;
-
-        if (distanceFromOrigin > shiftThreshold)
-            ShiftOrigin(referenceObject.position);
-    }
-
-    /// <summary>
-    /// Perform the origin shift operation.
-    /// </summary>
-    private void ShiftOrigin(Vector3 offset)
+    public void ShiftOrigin(Vector3 offset)
     {
         if (logShifts)
             Debug.Log($"FloatingOrigin: Shifting by {offset.magnitude:F1} units. Total shifts: {totalShifts + 1}");
@@ -87,57 +123,90 @@ public class FloatingOriginController : MonoBehaviour
         lastShiftAmount = offset;
         totalShifts++;
 
-        if (shiftCelestialBodies)
-        {
-            Vector3D currentOrigin = CelestialBody.GetWorldOrigin();
-            Vector3D newOrigin = currentOrigin + new Vector3D(offset);
-            CelestialBody.SetWorldOrigin(newOrigin);
+        ReferenceFrame next = SceneFrame.Current;
+        if (next.IsBodyFixed)
+            next.anchor += new Vector3D(offset);
+        else
+            next.centre += next.SceneToWorldDirection(new Vector3D(offset));
 
-            foreach (CelestialBody body in FindObjectsByType<CelestialBody>())
-                body.SnapRenderPosition();
-        }
-
-        ShiftRootTransforms(offset);
+        foreach (Transform root in SceneRoots())
+            root.position -= offset;
 
         if (shiftParticleSystems)
             ShiftParticleSystems(offset);
-
         if (shiftTrailRenderers)
             ShiftTrailRenderers(offset);
-
         if (shiftLineRenderers)
             ShiftLineRenderers(offset);
 
-        if (referenceRigidbody != null)
-        {
-            referenceRigidbody.position = Vector3.zero;
-            referenceObject.position = Vector3.zero;
-        }
-        else
-            referenceObject.position = Vector3.zero;
+        Apply(next);
     }
 
     /// <summary>
-    /// Shift all root transforms in the scene (except reference object).
+    /// Re-express the scene in another frame: every object keeps its world position,
+    /// orientation and velocity; rigidbody velocities get the frames' relative motion,
+    /// including the turning of a body-fixed frame.
     /// </summary>
-    private void ShiftRootTransforms(Vector3 offset)
+    public void SwitchFrame(ReferenceFrame next)
     {
-        GameObject[] rootObjects = UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects();
+        ReferenceFrame previous = SceneFrame.Current;
+        if (logShifts)
+            Debug.Log($"FloatingOrigin: Switching to {(next.IsBodyFixed ? next.body.bodyName + "-fixed" : "inertial")} frame");
 
-        foreach (GameObject obj in rootObjects)
+        // World motion of every dynamic rigidbody, before anything moves.
+        var states = new List<(Rigidbody rb, Vector3D com, Vector3D velocity, Vector3D angular)>();
+        foreach (Rigidbody rb in FindObjectsByType<Rigidbody>())
         {
-            Transform t = obj.transform;
-
-            if (t == referenceObject || t == referenceObject.parent)
+            if (rb.isKinematic || rb.GetComponentInParent<CelestialBody>() != null)
                 continue;
+            Vector3D com = previous.SceneToWorld(new Vector3D(rb.worldCenterOfMass));
+            Vector3D velocity = previous.SceneToWorldVelocity(new Vector3D(rb.worldCenterOfMass), new Vector3D(rb.linearVelocity));
+            Vector3D angular = previous.SceneToWorldDirection(new Vector3D(rb.angularVelocity)) + previous.angularVelocity;
+            states.Add((rb, com, velocity, angular));
+        }
 
-            // Celestial bodies are placed from their double-precision positions relative to the
-            // world origin. Moving their parent would add a large float offset to them and
-            // round their render positions to tens of metres.
-            if (shiftCelestialBodies && obj.GetComponentInChildren<CelestialBody>() != null)
+        foreach (Transform root in SceneRoots())
+        {
+            Vector3D position = previous.SceneToWorld(new Vector3D(root.position));
+            QuaternionD rotation = previous.SceneToWorldRotation(new QuaternionD(root.rotation));
+            root.SetPositionAndRotation(next.WorldToScene(position).ToVector3(), next.WorldToSceneRotation(rotation).ToQuaternion());
+        }
+
+        Apply(next);
+
+        foreach (var (rb, com, velocity, angular) in states)
+        {
+            rb.linearVelocity = next.WorldToSceneVelocity(com, velocity).ToVector3();
+            rb.angularVelocity = next.WorldToSceneDirection(angular - next.angularVelocity).ToVector3();
+        }
+    }
+
+    void Apply(ReferenceFrame next)
+    {
+        SceneFrame.Set(next);
+        foreach (CelestialBody body in FindObjectsByType<CelestialBody>())
+            body.SnapRenderPosition();
+        Physics.SyncTransforms();
+    }
+
+    /// <summary>
+    /// Scene roots that move with the frame. Celestial bodies and <see cref="SurfaceAnchor"/>
+    /// roots are placed from their double-precision state instead: moving them in float would
+    /// round their positions by up to millimetres (anchors) or tens of metres (bodies).
+    /// </summary>
+    IEnumerable<Transform> SceneRoots()
+    {
+        for (int s = 0; s < UnityEngine.SceneManagement.SceneManager.sceneCount; s++)
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
+            if (!scene.isLoaded)
                 continue;
-
-            t.position -= offset;
+            foreach (GameObject obj in scene.GetRootGameObjects())
+            {
+                if (obj.GetComponentInChildren<CelestialBody>(true) != null || obj.TryGetComponent<SurfaceAnchor>(out _))
+                    continue;
+                yield return obj.transform;
+            }
         }
     }
 
@@ -237,13 +306,14 @@ public class FloatingOriginController : MonoBehaviour
             style.fontSize = 14;
             style.padding = new RectOffset(10, 10, 10, 10);
 
+            ReferenceFrame frame = SceneFrame.Current;
             string info = $"Floating Origin Debug:\n" +
+                         $"Frame: {(frame.IsBodyFixed ? frame.body.bodyName + "-fixed, anchor " + frame.anchor : "inertial, origin " + frame.centre)}\n" +
                          $"Distance from origin: {referenceObject.position.magnitude:F1} / {shiftThreshold:F1}\n" +
                          $"Total origin shifts: {totalShifts}\n" +
-                         $"World origin: {CelestialBody.GetWorldOrigin()}\n" +
                          $"Reference position: {referenceObject.position}";
 
-            GUI.Label(new Rect(10, 10, 400, 120), info, style);
+            GUI.Label(new Rect(10, 10, 600, 120), info, style);
         }
     }
 
@@ -251,8 +321,7 @@ public class FloatingOriginController : MonoBehaviour
     {
         if (shiftThreshold <= 0)
             shiftThreshold = 1000f;
-
-        if (checkInterval <= 0)
-            checkInterval = 0.1f;
+        if (exitRadii < enterRadii)
+            exitRadii = enterRadii;
     }
 }

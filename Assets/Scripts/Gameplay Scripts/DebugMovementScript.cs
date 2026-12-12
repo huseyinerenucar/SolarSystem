@@ -15,6 +15,8 @@ public class DebugMovementScript : MonoBehaviour
 
     private InputAction moveAction, lookAction, sprintAction, slowAction, toggleUIAction;
     private float yaw, pitch;
+    // Scene orientation of the yaw axis; turns when the scene frame changes so the view keeps its world direction.
+    private Quaternion basis = Quaternion.identity;
     private Vector3 pendingMove;
 
     void Awake()
@@ -47,6 +49,12 @@ public class DebugMovementScript : MonoBehaviour
         sprintAction.Enable();
         slowAction.Enable();
         toggleUIAction.Enable();
+        SceneFrame.Changed += OnFrameChanged;
+    }
+
+    void OnFrameChanged(ReferenceFrame previous, ReferenceFrame next)
+    {
+        basis = next.WorldToSceneRotation(previous.SceneToWorldRotation(new QuaternionD(basis))).ToQuaternion();
     }
 
     void OnDisable()
@@ -56,6 +64,7 @@ public class DebugMovementScript : MonoBehaviour
         sprintAction.Disable();
         slowAction.Disable();
         toggleUIAction.Disable();
+        SceneFrame.Changed -= OnFrameChanged;
     }
 
     void Update()
@@ -97,7 +106,7 @@ public class DebugMovementScript : MonoBehaviour
         yaw += look.x * mouseSensitivity;
         pitch += look.y * mouseSensitivity * (invertY ? 1f : -1f);
         pitch = Mathf.Clamp(pitch, pitchMin, pitchMax);
-        transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        transform.rotation = basis * Quaternion.Euler(0f, yaw, 0f);
         playerCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
     }
 

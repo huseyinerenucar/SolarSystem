@@ -22,6 +22,8 @@ public class StarFieldRenderer : MonoBehaviour
     // Public accessors for the render feature
     public Mesh StarMesh { get; private set; }
     public Material StarMaterial => starMaterial;
+    /// <summary>Turns world directions into scene directions, so the stars stay fixed in the sky when the scene frame turns with a body.</summary>
+    public static Matrix4x4 SkyRotation => Matrix4x4.Rotate(SceneFrame.Current.rotation.inverse.ToQuaternion());
 
     private OceanMaskRenderer oceanMaskRenderer;
     private Texture2D gradientTexture;

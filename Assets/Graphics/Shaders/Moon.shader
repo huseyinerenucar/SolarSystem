@@ -95,6 +95,7 @@ Shader "SolarSystem/Lunar Regolith"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "LunarLighting.hlsl"
 
             struct Attributes
             {
@@ -115,6 +116,49 @@ Shader "SolarSystem/Lunar Regolith"
             StructuredBuffer<float4> _FreshCraters;
             TEXTURE2D(_DetailNormalMap);
             SAMPLER(sampler_DetailNormalMap);
+
+            // Origin of the detail normal coordinates, set by CelestialBodyGenerator for
+            // each camera: a lattice point near the camera in world space, and the
+            // fractional tile position of that point for each scale. Measuring from the
+            // Moon's centre put the coordinates near 5e4 tiles, where a float step is
+            // several texels and the map turned into blocks.
+            float3 _DetailOriginWS;
+            float4 _DetailOriginTiles[2];
+            float4 _DetailNormalMap_TexelSize;
+
+            // Cubic B-spline filtering from four bilinear taps (Sigg and Hadwiger 2005).
+            // Near the camera the large-scale map is magnified to tens of pixels per texel;
+            // bilinear normals have kinks at texel edges, so where the slope turns away from
+            // a low Sun the shadowed area came out as square-edged black blocks.
+            float3 SampleDetailNormal(float2 uv)
+            {
+                float2 texel = uv * _DetailNormalMap_TexelSize.zw - 0.5;
+                float2 f = frac(texel);
+                float2 f2 = f * f;
+                float2 f3 = f2 * f;
+                float2 w0 = (1 - 3 * f + 3 * f2 - f3) / 6;
+                float2 w1 = (4 - 6 * f2 + 3 * f3) / 6;
+                float2 w2 = (1 + 3 * f + 3 * f2 - 3 * f3) / 6;
+                float2 w3 = f3 / 6;
+                float2 g0 = w0 + w1;
+                float2 g1 = w2 + w3;
+                float2 h0 = w1 / g0 - 1 - f;
+                float2 h1 = (w3 / g1 + 1 - f);
+                // The tap offsets jump at texel edges: take the mip level from uv itself.
+                float2 dx = ddx(uv), dy = ddy(uv);
+                float2 base = uv;
+                float2 size = _DetailNormalMap_TexelSize.xy;
+                float2 uv00 = base + float2(h0.x, h0.y) * size;
+                float2 uv10 = base + float2(h1.x, h0.y) * size;
+                float2 uv01 = base + float2(h0.x, h1.y) * size;
+                float2 uv11 = base + float2(h1.x, h1.y) * size;
+                float4 t00 = SAMPLE_TEXTURE2D_GRAD(_DetailNormalMap, sampler_DetailNormalMap, uv00, dx, dy);
+                float4 t10 = SAMPLE_TEXTURE2D_GRAD(_DetailNormalMap, sampler_DetailNormalMap, uv10, dx, dy);
+                float4 t01 = SAMPLE_TEXTURE2D_GRAD(_DetailNormalMap, sampler_DetailNormalMap, uv01, dx, dy);
+                float4 t11 = SAMPLE_TEXTURE2D_GRAD(_DetailNormalMap, sampler_DetailNormalMap, uv11, dx, dy);
+                float4 t = g0.y * (g0.x * t00 + g1.x * t10) + g1.y * (g0.x * t01 + g1.x * t11);
+                return UnpackNormal(t);
+            }
 
             Varyings vert(Attributes input)
             {
@@ -201,7 +245,8 @@ Shader "SolarSystem/Lunar Regolith"
             }
 
             // Two-scale triplanar crater normals with whiteout blending (object space).
-            float3 DetailNormal(float3 positionMetres, float3 n)
+            // offsetMetres: object-space metres from _DetailOriginWS.
+            float3 DetailNormal(float3 offsetMetres, float3 n)
             {
                 float3 blend = pow(abs(n), 4);
                 blend /= dot(blend, 1);
@@ -210,7 +255,7 @@ Shader "SolarSystem/Lunar Regolith"
                 float3 result = 0;
                 [unroll] for (int s = 0; s < 2; s++)
                 {
-                    float3 p = positionMetres / _DetailNormalTiles[s];
+                    float3 p = offsetMetres / _DetailNormalTiles[s] + _DetailOriginTiles[s].xyz;
                     float strength = _DetailNormalStrength[s];
                     float2 uvX = p.zy + 0.37 * s;
                     float2 uvY = p.xz + 0.61 * s;
@@ -218,9 +263,9 @@ Shader "SolarSystem/Lunar Regolith"
                     uvX.x *= axisSign.x;
                     uvY.x *= axisSign.y;
                     uvZ.x *= -axisSign.z;
-                    float3 tX = UnpackNormal(SAMPLE_TEXTURE2D(_DetailNormalMap, sampler_DetailNormalMap, uvX));
-                    float3 tY = UnpackNormal(SAMPLE_TEXTURE2D(_DetailNormalMap, sampler_DetailNormalMap, uvY));
-                    float3 tZ = UnpackNormal(SAMPLE_TEXTURE2D(_DetailNormalMap, sampler_DetailNormalMap, uvZ));
+                    float3 tX = SampleDetailNormal(uvX);
+                    float3 tY = SampleDetailNormal(uvY);
+                    float3 tZ = SampleDetailNormal(uvZ);
                     tX.x *= axisSign.x;
                     tY.x *= axisSign.y;
                     tZ.x *= -axisSign.z;
@@ -245,26 +290,6 @@ Shader "SolarSystem/Lunar Regolith"
                 return albedo * tint;
             }
 
-            // Lunar-Lambert reflectance relative to a Lambert surface of the same albedo
-            // lit at normal incidence: multiply by albedo and light colour.
-            // Earthshine, set by LunarSurfaceLighting: direction to the Earth, its light
-            // in the same units as the main light, and how much of it the ambient probe
-            // already holds (as the two-band fit 1/4 + n.d/2), which is replaced here by
-            // the lunar-Lambert response.
-            float3 _EarthshineDirection;
-            float3 _EarthshineColor;
-            float _EarthshineInSH;
-
-            float LunarLambert(float mu0, float mu, float phase)
-            {
-                float g = degrees(phase);
-                float L = saturate(1 + g * (-0.019 + g * (2.42e-4 - g * 1.46e-6)));
-                float lommelSeeliger = 2 * mu0 / max(mu0 + mu, 1e-4);
-                float surge = 1 + _OppositionAmplitude / (1 + tan(phase * 0.5) / _OppositionWidth);
-                float phaseFunction = surge / (1 + _OppositionAmplitude) * exp(-_PhaseDecay * phase);
-                return phaseFunction * (L * lommelSeeliger + (1 - L) * mu0);
-            }
-
             half4 frag(Varyings i) : SV_Target
             {
                 float3 direction = normalize(i.positionOS);
@@ -273,29 +298,10 @@ Shader "SolarSystem/Lunar Regolith"
                 float fresh = FreshEjecta(direction, footprint);
                 float3 albedo = RegolithAlbedo(i.albedoData, fresh, dot(meshNormal, direction));
 
-                float3 n = TransformObjectToWorldNormal(DetailNormal(i.positionOS * bodyScale, meshNormal));
-                float3 v = normalize(_WorldSpaceCameraPos.xyz - i.positionWS);
-
-                float4 shadowCoord = TransformWorldToShadowCoord(i.positionWS);
-                Light mainLight = GetMainLight(shadowCoord);
-                float3 l = mainLight.direction;
-
-                float mu0 = saturate(dot(n, l));
-                float mu = saturate(dot(n, v));
-                float phase = acos(clamp(dot(l, v), -1, 1));
-
-                float3 direct = mainLight.color * (LunarLambert(mu0, mu, phase) * mainLight.shadowAttenuation);
-
-                float3 e = _EarthshineDirection;
-                float earthMu0 = saturate(dot(n, e));
-                float earthPhase = acos(clamp(dot(e, v), -1, 1));
-                float3 earthshine = _EarthshineColor * LunarLambert(earthMu0, mu, earthPhase);
-
-                // Ground bounce light, set by LunarSurfaceLighting, without its earthshine part.
-                float3 ambient = SampleSH(n) - _EarthshineColor * (_EarthshineInSH * (0.25 + 0.5 * dot(n, e)));
-                ambient = max(ambient, 0) + earthshine;
-
-                return half4(albedo * (direct + ambient), 1);
+                float3 offsetMetres = mul((float3x3)GetWorldToObjectMatrix(), i.positionWS - _DetailOriginWS) * bodyScale;
+                float3 n = TransformObjectToWorldNormal(DetailNormal(offsetMetres, meshNormal));
+                float3 light = LunarLight(i.positionWS, n, 1, _OppositionAmplitude, _OppositionWidth, _PhaseDecay);
+                return half4(albedo * light, 1);
             }
             ENDHLSL
         }

@@ -22,20 +22,22 @@ public class CelestialBody : MonoBehaviour
 
     [Tooltip("When set, the body keeps the same face toward this body (tidal lock) and initialRotationVector is ignored.")]
     public CelestialBody tidalLockTarget;
-    private Vector3 lastLockDirection;
+    private Vector3D lastLockDirection;
     private bool hasLockDirection;
 
     [System.NonSerialized] public Vector3D worldPosition;
     [System.NonSerialized] public Vector3D worldVelocity;
     [System.NonSerialized] public Vector3D worldAcceleration;
+    /// <summary>Orientation in world axes, kept apart from the scene rotation, which depends on the scene frame.</summary>
+    [System.NonSerialized] public QuaternionD worldRotation = QuaternionD.identity;
+    /// <summary>Angular velocity in world axes, radians per simulated second.</summary>
+    [System.NonSerialized] public Vector3D worldAngularVelocity;
 
     private double _mass;
     public double mass => _mass;
 
     private Rigidbody rb;
     private Transform cachedTransform;
-
-    private static Vector3D s_worldOrigin = Vector3D.zero;
 
     void Awake()
     {
@@ -48,6 +50,8 @@ public class CelestialBody : MonoBehaviour
         worldPosition = new Vector3D(cachedTransform.position);
         worldVelocity = new Vector3D(initialVelocityVector);
         worldAcceleration = Vector3D.zero;
+        worldRotation = new QuaternionD(cachedTransform.rotation);
+        worldAngularVelocity = Vector3D.zero;
 
         RecalculateMass();
     }
@@ -72,74 +76,75 @@ public class CelestialBody : MonoBehaviour
         rb.mass = (float)_mass;
     }
 
+    /// <summary>Scene pose of the body in the current <see cref="SceneFrame"/>.</summary>
+    void ScenePose(out Vector3 position, out Quaternion rotation)
+    {
+        ReferenceFrame frame = SceneFrame.Current;
+        if (frame.body == this)
+        {
+            // Exact, so the frame body (and its colliders) stays still between origin shifts.
+            position = (-frame.anchor).ToVector3();
+            rotation = Quaternion.identity;
+            return;
+        }
+        position = frame.WorldToScene(worldPosition).ToVector3();
+        rotation = frame.WorldToSceneRotation(worldRotation).ToQuaternion();
+    }
+
     /// <summary>
-    /// Update Unity transform from double precision world position.
-    /// Converts to float relative to current world origin.
+    /// Move the body to its scene pose at the next physics step. The frame body is not moved
+    /// kinematically: it is static in its own frame and only teleported when the frame changes.
     /// </summary>
     public void UpdateRenderPosition()
     {
-        Vector3D relativePosition = worldPosition - s_worldOrigin;
-        rb.MovePosition(relativePosition.ToVector3());
+        ScenePose(out Vector3 position, out Quaternion rotation);
+        if (SceneFrame.Current.body == this)
+        {
+            if (rb.position != position || rb.rotation != rotation)
+                SnapRenderPosition();
+            return;
+        }
+        rb.MovePosition(position);
+        rb.MoveRotation(rotation);
     }
 
     /// <summary>
-    /// Move the body to its render position at once, without waiting for the next physics step.
-    /// Used after the floating origin moves, so the body and the camera move in the same frame.
+    /// Move the body to its scene pose at once, without waiting for the next physics step.
+    /// Used after the scene frame changes, so the body and the camera move in the same frame.
     /// </summary>
     public void SnapRenderPosition()
     {
-        Vector3 position = (worldPosition - s_worldOrigin).ToVector3();
+        ScenePose(out Vector3 position, out Quaternion rotation);
         rb.position = position;
-        transform.position = position;
+        rb.rotation = rotation;
+        transform.SetPositionAndRotation(position, rotation);
     }
 
     /// <summary>
-    /// Apply rotation based on initial rotation vector. With immediate, the rotation is set
-    /// at once instead of at the next physics step, so many steps can run in one frame.
+    /// Advance the world rotation by one step. Spinning bodies turn by initialRotationVector
+    /// (degrees per second); tidally locked bodies turn by exactly the angle their target
+    /// moved around them, so the same face keeps pointing at it. The scene rotation follows
+    /// in <see cref="UpdateRenderPosition"/> or, with immediate, at once.
     /// </summary>
     public void UpdateRotation(float deltaTime, bool immediate = false)
     {
+        QuaternionD previous = worldRotation;
         if (tidalLockTarget != null)
         {
-            // Turn by exactly the angle the target moved around this body, so the same face keeps pointing at it.
-            Vector3 direction = (tidalLockTarget.worldPosition - worldPosition).ToVector3().normalized;
+            Vector3D direction = (tidalLockTarget.worldPosition - worldPosition).normalized;
             if (hasLockDirection)
-                Rotate(Quaternion.FromToRotation(lastLockDirection, direction) * rb.rotation, immediate);
+                worldRotation = QuaternionD.Normalized(QuaternionD.FromToRotation(lastLockDirection, direction) * worldRotation);
             lastLockDirection = direction;
             hasLockDirection = true;
-            return;
         }
-
-        Quaternion delta = Quaternion.Euler(deltaTime * initialRotationVector);
-        Rotate(rb.rotation * delta, immediate);
-    }
-
-    void Rotate(Quaternion rotation, bool immediate)
-    {
-        if (!immediate)
+        else
         {
-            rb.MoveRotation(rotation);
-            return;
+            worldRotation = QuaternionD.Normalized(worldRotation * new QuaternionD(Quaternion.Euler(deltaTime * initialRotationVector)));
         }
-        rb.rotation = rotation;
-        transform.rotation = rotation;
-    }
+        worldAngularVelocity = QuaternionD.AngularVelocity(previous, worldRotation, deltaTime);
 
-    /// <summary>
-    /// Set the world origin for all celestial bodies.
-    /// Used by floating origin system.
-    /// </summary>
-    public static void SetWorldOrigin(Vector3D newOrigin)
-    {
-        s_worldOrigin = newOrigin;
-    }
-
-    /// <summary>
-    /// Get the current world origin.
-    /// </summary>
-    public static Vector3D GetWorldOrigin()
-    {
-        return s_worldOrigin;
+        if (immediate)
+            SnapRenderPosition();
     }
 
     /// <summary>

@@ -63,7 +63,8 @@ Shader "Celestial/StarURP"
             {
                 Varyings output;
                 // A direction (w = 0) projects to a point at infinity: no camera translation.
-                float4 clip = mul(UNITY_MATRIX_VP, float4(input.direction, 0));
+                float3 direction = mul((float3x3)UNITY_MATRIX_M, input.direction); // world to scene axes
+                float4 clip = mul(UNITY_MATRIX_VP, float4(direction, 0));
                 if (clip.w <= 0)
                 {
                     output.positionCS = float4(0, 0, -1, 1); // behind the camera: clipped

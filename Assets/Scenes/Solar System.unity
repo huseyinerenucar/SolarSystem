@@ -91963,8 +91963,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   referenceObject: {fileID: 1310988862}
   shiftThreshold: 1000
-  checkInterval: 0.5
-  shiftCelestialBodies: 1
+  surfaceBody: {fileID: 141782675}
+  enterRadii: 2
+  exitRadii: 3
   shiftParticleSystems: 1
   shiftTrailRenderers: 1
   shiftLineRenderers: 1

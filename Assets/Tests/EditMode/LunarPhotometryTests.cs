@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using UnityEngine;
 
 public class LunarPhotometryTests
@@ -83,5 +83,32 @@ public class LunarPhotometryTests
         // 0.026 * 90 + 4e-9 * 90^4 = 2.60 magnitudes: 0.091 of full.
         Assert.AreEqual(0.091f, Moonlight.Phase(Mathf.PI / 2f), 0.003f);
         Assert.Less(Moonlight.Phase(2.8f), 0.005f);
+    }
+
+    [Test]
+    public void RocksAreBrighterThanMatureHighlandSoil()
+    {
+        float fresh = LunarPhotometry.RockAlbedo(0f);
+        float weathered = LunarPhotometry.RockAlbedo(1f);
+        Assert.Greater(weathered, LunarPhotometry.HighlandAlbedo);
+        Assert.Greater(fresh, weathered);
+        Assert.That(fresh / LunarPhotometry.HighlandAlbedo, Is.InRange(1.5f, 2.1f));
+        Assert.AreEqual(LunarPhotometry.FreshTintLoss, LunarPhotometry.RockTintLoss(0f), 1e-6f);
+        Assert.AreEqual(0f, LunarPhotometry.RockTintLoss(1f), 1e-6f);
+    }
+
+    [Test]
+    public void MareRocksKeepTheirContrastWithTheDarkerGround()
+    {
+        Assert.AreEqual(1f, LunarPhotometry.MareWeight(0.1f, 0.5f, 0.08f), 1e-6f);
+        Assert.AreEqual(0f, LunarPhotometry.MareWeight(0.9f, 0.5f, 0.08f), 1e-6f);
+        Assert.AreEqual(0.5f, LunarPhotometry.MareWeight(0.5f, 0.5f, 0.08f), 1e-6f);
+
+        Assert.AreEqual(1f, LunarPhotometry.RockGroundScale(0f), 1e-6f);
+        float mareRock = LunarPhotometry.RockAlbedo(1f) * LunarPhotometry.RockGroundScale(1f);
+        Assert.AreEqual(LunarPhotometry.RockAlbedo(1f) / LunarPhotometry.HighlandAlbedo,
+            mareRock / LunarPhotometry.MareAlbedo, 1e-5f);
+        Assert.Greater(mareRock, LunarPhotometry.MareAlbedo);
+        Assert.Less(mareRock, LunarPhotometry.HighlandAlbedo);
     }
 }

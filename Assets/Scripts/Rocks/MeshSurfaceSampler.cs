@@ -10,15 +10,29 @@ public sealed class MeshSurfaceSampler
 {
     readonly Vector3[] vertices;
     readonly int[] triangles;
+    readonly float[] vertexValues;
     readonly int resolution;
     readonly int[] bucketStart;
     readonly int[] bucketItems;
     readonly int[] visited = new int[25];
 
-    public MeshSurfaceSampler(Mesh mesh, int resolution = 96)
+    /// <param name="valueChannel">Component (0 to 3) of the mesh's uv0 to interpolate at
+    /// hits, or -1 for none.</param>
+    public MeshSurfaceSampler(Mesh mesh, int resolution = 96, int valueChannel = -1)
     {
         vertices = mesh.vertices;
         triangles = mesh.triangles;
+        if (valueChannel >= 0)
+        {
+            var uvs = new System.Collections.Generic.List<Vector4>(vertices.Length);
+            mesh.GetUVs(0, uvs);
+            if (uvs.Count == vertices.Length)
+            {
+                vertexValues = new float[uvs.Count];
+                for (int v = 0; v < uvs.Count; v++)
+                    vertexValues[v] = uvs[v][valueChannel];
+            }
+        }
         this.resolution = resolution;
 
         int bucketCount = 6 * resolution * resolution;
@@ -60,8 +74,16 @@ public sealed class MeshSurfaceSampler
     /// <summary>
     /// Surface point and outward face normal along dir, in the mesh's local space.
     /// </summary>
-    public bool Raycast(Vector3 dir, out Vector3 point, out Vector3 normal)
+    public bool Raycast(Vector3 dir, out Vector3 point, out Vector3 normal) =>
+        Raycast(dir, out point, out normal, out _);
+
+    /// <summary>
+    /// Surface point and outward face normal along dir, in the mesh's local space, with
+    /// the uv0 channel chosen at construction interpolated there (0 without one).
+    /// </summary>
+    public bool Raycast(Vector3 dir, out Vector3 point, out Vector3 normal, out float value)
     {
+        value = 0f;
         dir.Normalize();
         CubeSphereGrid.Tangents(dir, out Vector3 t1, out Vector3 t2);
         // Sample a 5x5 neighbourhood at half the bucket size, so no bucket that holds
@@ -69,6 +91,8 @@ public sealed class MeshSurfaceSampler
         float step = Mathf.PI * 0.25f / resolution;
 
         float best = float.MaxValue;
+        int bestTriangle = -1;
+        float bestU = 0f, bestW = 0f;
         point = default;
         normal = dir;
         int visitedCount = 0;
@@ -89,10 +113,13 @@ public sealed class MeshSurfaceSampler
                 {
                     int tri = bucketItems[k] * 3;
                     if (IntersectFromOrigin(dir, vertices[triangles[tri]], vertices[triangles[tri + 1]],
-                            vertices[triangles[tri + 2]], out float t, out Vector3 n) && t < best)
+                            vertices[triangles[tri + 2]], out float t, out float u, out float w, out Vector3 n) && t < best)
                     {
                         best = t;
                         normal = n;
+                        bestTriangle = tri;
+                        bestU = u;
+                        bestW = w;
                     }
                 }
             }
@@ -102,16 +129,25 @@ public sealed class MeshSurfaceSampler
             return false;
 
         point = dir * best;
+        if (vertexValues != null)
+        {
+            value = vertexValues[triangles[bestTriangle]] * (1f - bestU - bestW)
+                  + vertexValues[triangles[bestTriangle + 1]] * bestU
+                  + vertexValues[triangles[bestTriangle + 2]] * bestW;
+        }
         if (Vector3.Dot(normal, dir) < 0f)
             normal = -normal;
         return true;
     }
 
     // Moller-Trumbore with the ray starting at the planet centre.
-    static bool IntersectFromOrigin(Vector3 dir, Vector3 v0, Vector3 v1, Vector3 v2, out float t, out Vector3 normal)
+    static bool IntersectFromOrigin(Vector3 dir, Vector3 v0, Vector3 v1, Vector3 v2,
+        out float t, out float u, out float w, out Vector3 normal)
     {
         const float tolerance = 1e-5f;
         t = 0f;
+        u = 0f;
+        w = 0f;
         normal = default;
         Vector3 e1 = v1 - v0;
         Vector3 e2 = v2 - v0;
@@ -121,11 +157,11 @@ public sealed class MeshSurfaceSampler
             return false;
         float inv = 1f / det;
         Vector3 s = -v0;
-        float u = Vector3.Dot(s, p) * inv;
+        u = Vector3.Dot(s, p) * inv;
         if (u < -tolerance || u > 1f + tolerance)
             return false;
         Vector3 q = Vector3.Cross(s, e1);
-        float w = Vector3.Dot(dir, q) * inv;
+        w = Vector3.Dot(dir, q) * inv;
         if (w < -tolerance || u + w > 1f + tolerance)
             return false;
         t = Vector3.Dot(e2, q) * inv;
