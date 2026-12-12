@@ -96,6 +96,13 @@ public class SimulationLoop : MonoBehaviour
     /// <summary>Raised after each PhysX step, before the clock tests its events.</summary>
     public event Action<float> AfterPhysicsStep;
 
+    /// <summary>
+    /// After the N-body step of every step, full or orbit-only, before the origin and PhysX:
+    /// the step length in seconds and whether the step is full (the scene frame has followed
+    /// its body and PhysX will run).
+    /// </summary>
+    public event Action<double, bool> OrbitStepped;
+
     /// <summary>Steps run in the last frame, and their wall-clock time in milliseconds.</summary>
     public int StepsLastFrame { get; private set; }
     public double MillisecondsLastFrame { get; private set; }
@@ -336,8 +343,13 @@ public class SimulationLoop : MonoBehaviour
         {
             float dt = physicsStep;
             long t0 = Stopwatch.GetTimestamp();
+            // Frame switches happen while the frame and the scene are at the same time.
+            if (full && floatingOrigin != null)
+                floatingOrigin.UpdateFrame();
             if (nBody != null)
                 nBody.Step(Clock.Step, full);
+            // Craft on rails (OrbitRails) advance with the orbits, also in orbit-only steps.
+            OrbitStepped?.Invoke(Clock.Step, full);
             if (full)
             {
                 long t1 = Stopwatch.GetTimestamp();

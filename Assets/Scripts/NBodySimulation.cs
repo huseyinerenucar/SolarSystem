@@ -361,7 +361,7 @@ public class NBodySimulation : MonoBehaviour
 
             System.Threading.Thread.CurrentThread.CurrentCulture = culture;
 
-            if (scriptableVariables.currentTimeSpeed > 50f)
+            if (loop == null && scriptableVariables.currentTimeSpeed > 50f)
                 info += $"\n⚠ High time speed - watch for instability";
 
             GUI.Label(new Rect(10, 10, 520, 400), info, style);

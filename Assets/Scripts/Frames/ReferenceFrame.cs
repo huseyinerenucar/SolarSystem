@@ -8,7 +8,9 @@ using UnityEngine;
 /// Q the body's orientation and L the scene origin in body axes (the anchor). An inertial
 /// frame is a plain floating origin (Q = identity, no motion). A body-fixed frame moves and
 /// turns with a body, so that body and everything resting on it stay still in the scene,
-/// and the anchor keeps the scene origin near the camera, in metres.
+/// and the anchor keeps the scene origin near the camera, in metres. A body-centred frame
+/// moves with a body but keeps world axes (Q = identity): for flight in orbit around it,
+/// where the body's spin would only add Coriolis and centrifugal terms.
 /// </summary>
 public struct ReferenceFrame
 {
@@ -24,10 +26,19 @@ public struct ReferenceFrame
     public Vector3D angularAcceleration;
     /// <summary>Scene origin relative to <see cref="centre"/>, in scene (body) axes.</summary>
     public Vector3D anchor;
-    /// <summary>The body the frame turns with; null for an inertial frame.</summary>
+    /// <summary>The body the frame moves (and, unless <see cref="nonRotating"/>, turns) with; null for an inertial frame.</summary>
     public CelestialBody body;
+    /// <summary>With a body: follow its centre but keep world axes (body-centred, not body-fixed).</summary>
+    public bool nonRotating;
 
-    public readonly bool IsBodyFixed => body != null;
+    /// <summary>Moves and turns with <see cref="body"/>: the body is still in the scene.</summary>
+    public readonly bool IsBodyFixed => body != null && !nonRotating;
+
+    /// <summary>Moves with <see cref="body"/>'s centre, world axes: the body turns in the scene.</summary>
+    public readonly bool IsBodyCentred => body != null && nonRotating;
+
+    /// <summary>Tracks a body (fixed or centred): origin shifts move <see cref="anchor"/>, not <see cref="centre"/>.</summary>
+    public readonly bool TracksBody => body != null;
 
     public static ReferenceFrame Inertial(Vector3D origin) => new()
     {
@@ -47,6 +58,21 @@ public struct ReferenceFrame
         angularAcceleration = body.worldAngularAcceleration,
     };
 
+    /// <summary>
+    /// Follows a body's centre with world axes; <paramref name="anchor"/> is the scene origin
+    /// relative to the centre, in world axes.
+    /// </summary>
+    public static ReferenceFrame BodyCentred(CelestialBody body, Vector3D anchor) => new()
+    {
+        body = body,
+        nonRotating = true,
+        anchor = anchor,
+        centre = body.worldPosition,
+        velocity = body.worldVelocity,
+        acceleration = body.worldAcceleration,
+        rotation = QuaternionD.identity,
+    };
+
     /// <summary>Follow the frame body to its current state. An inertial frame does not move.</summary>
     public void Track()
     {
@@ -55,6 +81,8 @@ public struct ReferenceFrame
         centre = body.worldPosition;
         velocity = body.worldVelocity;
         acceleration = body.worldAcceleration;
+        if (nonRotating)
+            return;
         rotation = body.worldRotation;
         angularVelocity = body.worldAngularVelocity;
         angularAcceleration = body.worldAngularAcceleration;

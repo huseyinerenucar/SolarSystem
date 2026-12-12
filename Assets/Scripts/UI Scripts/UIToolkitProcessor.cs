@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using System.Collections.Generic;
-using Unity.Properties;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(UIDocument))]
 public class UIToolkitProcessor : MonoBehaviour
@@ -16,7 +16,7 @@ public class UIToolkitProcessor : MonoBehaviour
     [Tooltip("Foreground color overlaid on the blurred background.")]
     [SerializeField] private Color foregroundColor = new(1f, 1f, 1f, 0.3f);
 
-    [Tooltip("Foreground color for the active button.")]
+    [Tooltip("Foreground color for the selected button.")]
     [SerializeField] private Color activeForegroundColor = new(0.7f, 1f, 0.7f, 0.5f);
 
     [SerializeField] private ScriptableVariables scriptableVariables;
@@ -28,7 +28,6 @@ public class UIToolkitProcessor : MonoBehaviour
         public VisualElement element;
         public RenderTexture croppedRT;
         public Material material;
-        public Color customForegroundColor;
     }
 
     private readonly List<BlurElement> m_BlurElements = new();
@@ -37,94 +36,51 @@ public class UIToolkitProcessor : MonoBehaviour
     private static readonly int CropViewportRect = Shader.PropertyToID("_CropViewportRect");
     private static readonly int MainTex = Shader.PropertyToID("_MainTex");
     private static readonly int ForegroundColor = Shader.PropertyToID("_ForegroundColor");
-    private Button currentActiveTimeSpeedButton;
-    private readonly DataBinding buttonDisplayBinding = new()
-    {
-        dataSourcePath = new PropertyPath("isUIMode"),
-        bindingMode = BindingMode.ToTarget
-    };
+    private TimeControl timeControl;
+    private TimeControlView timeView;
+    private InputAction pauseAction, fasterAction, slowerAction;
 
-    private readonly float[] customTimeSpeeds = { 7.5f, 10, 20, 30, 40, 50, 75, 100, 200, 300, 400, 500, 750, 1000 };
-    private int customTimeSpeedIndex = 1;
+    [Tooltip("Custom fast-forward ceiling at start, simulated seconds per real second.")]
+    [SerializeField] private float startCustomRate = 10;
 
     void Start()
     {
-        scriptableVariables.customTimeSpeed = 10;
-
         var root = uiDocument.rootVisualElement;
+        SimulationLoop loop = SimulationLoop.Instance;
+        // Without the loop (older test scenes) the clock below only feeds the fallback speed.
+        GameClock clock = loop != null ? loop.Clock : new GameClock(Time.fixedDeltaTime);
+        timeControl = new TimeControl(clock, startCustomRate);
+        timeView = new TimeControlView(root, timeControl);
 
-        buttonDisplayBinding.sourceToUiConverters.AddConverter<bool, StyleEnum<DisplayStyle>>(UIConverters.BoolToDisplayStyleEnum);
-
-        Button TimeSpeedButton1x = root.Q<Button>("1xTimeSpeed_Button");
-        Button TimeSpeedButton2x = root.Q<Button>("2xTimeSpeed_Button");
-        Button TimeSpeedButton5x = root.Q<Button>("5xTimeSpeed_Button");
-        Button DecreaseCustomTimeSpeedButton = root.Q<Button>("DecreaseCustomTimeSpeed_Button");
-        Button TimeSpeedButtonCustom = root.Q<Button>("CustomTimeSpeed_Button");
-        Button IncreaseCustomTimeSpeedButton = root.Q<Button>("IncreaseCustomTimeSpeed_Button");
-
-        //SetButtonForegroundColor(UIModePanel, new(0.6f, 0.6f, 1f, 0.5f));
-
-        TimeSpeedButton1x.clicked += () => SetActiveTimeSpeedButton(TimeSpeedButton1x, 1);
-        TimeSpeedButton2x.clicked += () => SetActiveTimeSpeedButton(TimeSpeedButton2x, 2);
-        TimeSpeedButton5x.clicked += () => SetActiveTimeSpeedButton(TimeSpeedButton5x, 5);
-        DecreaseCustomTimeSpeedButton.clicked += () => ChangeCustomTimeSpeed(DecreaseCustomTimeSpeedButton, false);
-        TimeSpeedButtonCustom.clicked += () => SetActiveTimeSpeedButton(TimeSpeedButtonCustom, scriptableVariables.customTimeSpeed);
-        IncreaseCustomTimeSpeedButton.clicked += () => ChangeCustomTimeSpeed(IncreaseCustomTimeSpeedButton, true);
-
-        SetActiveTimeSpeedButton(TimeSpeedButton1x, 1);
+        pauseAction = new InputAction("TogglePause", binding: "<Keyboard>/space");
+        fasterAction = new InputAction("Faster", binding: "<Keyboard>/period");
+        slowerAction = new InputAction("Slower", binding: "<Keyboard>/comma");
+        pauseAction.performed += _ => timeControl.TogglePause();
+        fasterAction.performed += _ => timeControl.Faster();
+        slowerAction.performed += _ => timeControl.Slower();
+        pauseAction.Enable();
+        fasterAction.Enable();
+        slowerAction.Enable();
     }
 
-    private void SetActiveTimeSpeedButton(Button clickedButton, float speed)
+    void Update()
     {
-        if (currentActiveTimeSpeedButton != null)
-        {
-            currentActiveTimeSpeedButton.RemoveFromClassList("active");
-            currentActiveTimeSpeedButton.SetBinding("style.display", buttonDisplayBinding);
-
-            //SetButtonForegroundColor(currentActiveTimeSpeedButton, foregroundColor);
-        }
-
-        clickedButton.AddToClassList("active");
-        currentActiveTimeSpeedButton = clickedButton;
-        currentActiveTimeSpeedButton.ClearBinding("style.display");
-
-        //SetButtonForegroundColor(clickedButton, activeForegroundColor);
-
-        SetTimeSpeed(speed);
+        if (timeControl == null)
+            return;
+        SimulationLoop loop = SimulationLoop.Instance;
+        timeControl.Update(Time.unscaledDeltaTime, loop != null ? loop.ActualRate : timeControl.RequestedRate,
+            loop != null && loop.HeldLastFrame);
+        scriptableVariables.currentTimeSpeed = (float)timeControl.RequestedRate;
+        timeView.Refresh(scriptableVariables.isUIMode);
     }
 
-    private void SetTimeSpeed(float speed)
+    void OnDestroy()
     {
-        //Time.timeScale = speed;
-        scriptableVariables.currentTimeSpeed = speed;
-        if (SimulationLoop.Instance != null)
-            SimulationLoop.Instance.SetSpeed(speed);
-    }
-
-    private void ChangeCustomTimeSpeed(Button clickedButton, bool isIncreasing)
-    {
-        clickedButton.AddToClassList("active");
-
-        if (isIncreasing)
-            customTimeSpeedIndex++;
-        else
-            customTimeSpeedIndex--;
-
-        customTimeSpeedIndex = Mathf.Clamp(customTimeSpeedIndex, 0, customTimeSpeeds.Length - 1);
-
-        scriptableVariables.customTimeSpeed = customTimeSpeeds[customTimeSpeedIndex];
-
-        if (currentActiveTimeSpeedButton.name == "CustomTimeSpeed_Button")
-            SetTimeSpeed(scriptableVariables.customTimeSpeed);
-
-        clickedButton.RemoveFromClassList("active");
-    }
-
-    private void SetButtonForegroundColor(VisualElement button, Color color)
-    {
-        var blurElement = m_BlurElements.Find(be => be.element == button);
-        if (blurElement != null)
-            blurElement.customForegroundColor = color;
+        timeView?.Dispose();
+        timeControl?.Dispose();
+        pauseAction?.Dispose();
+        fasterAction?.Dispose();
+        slowerAction?.Dispose();
     }
 
     void OnEnable()
@@ -139,7 +95,6 @@ public class UIToolkitProcessor : MonoBehaviour
             {
                 element = element,
                 material = new Material(Shader.Find("Hidden/UI Toolkit Crop")),
-                customForegroundColor = foregroundColor
             };
             m_BlurElements.Add(blurElement);
             element.RegisterCallback<GeometryChangedEvent>(evt => OnElementGeometryChanged(blurElement));
@@ -197,6 +152,9 @@ public class UIToolkitProcessor : MonoBehaviour
         {
             if (blurElement.croppedRT == null || blurElement.element == null || blurElement.material == null)
                 continue;
+            VisualElement element = blurElement.element;
+            if (element.resolvedStyle.display == DisplayStyle.None || element.panel == null)
+                continue;
 
             Rect bounds = blurElement.element.worldBound;
             float normalizedX = bounds.xMin / Screen.width;
@@ -213,7 +171,8 @@ public class UIToolkitProcessor : MonoBehaviour
 
             blurElement.material.SetVector(CropViewportRect, viewportRect);
             blurElement.material.SetTexture(MainTex, sourceBlurTexture);
-            blurElement.material.SetColor(ForegroundColor, blurElement.customForegroundColor);
+            blurElement.material.SetColor(ForegroundColor,
+                element.ClassListContains("active") ? activeForegroundColor : foregroundColor);
 
             m_CommandBuffer.SetRenderTarget(blurElement.croppedRT);
             m_CommandBuffer.SetViewport(new Rect(0, 0, blurElement.croppedRT.width, blurElement.croppedRT.height));
@@ -222,4 +181,5 @@ public class UIToolkitProcessor : MonoBehaviour
 
         Graphics.ExecuteCommandBuffer(m_CommandBuffer);
     }
+
 }
