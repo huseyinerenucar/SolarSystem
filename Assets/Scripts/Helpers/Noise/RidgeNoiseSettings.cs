@@ -15,13 +15,13 @@ public class RidgeNoiseSettings
     public Vector3 offset;
 
     // Set values using exposed settings
-    public void SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix)
+    public float[] SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix)
     {
-        SetComputeValues(cs, prng, varSuffix, scale, elevation, power);
+        return SetComputeValues(cs, prng, varSuffix, scale, elevation, power);
     }
 
     // Set values using custom scale and elevation
-    public void SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix, float scale, float elevation, float power)
+    public float[] SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix, float scale, float elevation, float power)
     {
         Vector3 seededOffset = new Vector3(prng.Value(), prng.Value(), prng.Value()) * prng.Value() * 10000;
 
@@ -44,5 +44,6 @@ public class RidgeNoiseSettings
         };
 
         cs.SetFloats("noiseParams" + varSuffix, noiseParams);
+        return noiseParams;
     }
 }

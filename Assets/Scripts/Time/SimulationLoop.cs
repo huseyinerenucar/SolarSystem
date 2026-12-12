@@ -23,6 +23,10 @@ using Debug = UnityEngine.Debug;
 /// Rigidbody interpolation does not work in Script mode: bodies move at the step rate. An
 /// <see cref="InterpolatedBody"/> draws its body between the last two steps at
 /// <see cref="InterpolationAlpha"/>.
+///
+/// Step gates (<see cref="IStepGate"/>) hold physics steps until something they need is
+/// ready, such as the terrain tiles under a vehicle (<see cref="TerrainChunkStreamer"/>);
+/// the held time is dropped.
 /// </summary>
 [DefaultExecutionOrder(-100)]
 public class SimulationLoop : MonoBehaviour
@@ -38,6 +42,37 @@ public class SimulationLoop : MonoBehaviour
     [SerializeField] bool logEvents = true;
 
     public static SimulationLoop Instance { get; private set; }
+
+    /// <summary>
+    /// Something a physics step must wait for, such as the ground under a vehicle. While any
+    /// gate is closed the loop runs no physics steps and tries again next frame.
+    /// </summary>
+    public interface IStepGate
+    {
+        bool ReadyForStep();
+    }
+
+    static readonly System.Collections.Generic.List<IStepGate> gates = new();
+
+    public static void AddGate(IStepGate gate)
+    {
+        if (!gates.Contains(gate))
+            gates.Add(gate);
+    }
+
+    public static void RemoveGate(IStepGate gate) => gates.Remove(gate);
+
+    static bool GatesOpen()
+    {
+        bool open = true;
+        // Ask every gate, so each starts the work that will open it.
+        foreach (IStepGate gate in gates)
+            open &= gate.ReadyForStep();
+        return open;
+    }
+
+    /// <summary>True if a step gate held back steps in the last frame.</summary>
+    public bool HeldLastFrame { get; private set; }
 
     /// <summary>True while a loop steps the scene; FixedUpdate-based fallbacks stand down.</summary>
     public static bool Driving => Instance != null && Instance.isActiveAndEnabled;
@@ -150,6 +185,7 @@ public class SimulationLoop : MonoBehaviour
     public int Advance(double realDeltaTime)
     {
         watch.Restart();
+        HeldLastFrame = false;
         int steps = 0;
         switch (Clock.Mode)
         {
@@ -161,6 +197,13 @@ public class SimulationLoop : MonoBehaviour
                 accumulator += Math.Min(realDeltaTime, maxCatchUp);
                 while (accumulator >= physicsStep && Clock.Mode == ClockMode.RealTime)
                 {
+                    if (!GatesOpen())
+                    {
+                        // Held time is not owed: the scene waits, then goes on at 1×.
+                        HeldLastFrame = true;
+                        accumulator = physicsStep;
+                        break;
+                    }
                     accumulator -= physicsStep;
                     Step(true);
                     steps++;
@@ -205,6 +248,11 @@ public class SimulationLoop : MonoBehaviour
         while (steps < wanted && Clock.Mode == ClockMode.FastForward)
         {
             bool last = steps == wanted - 1 || watch.Elapsed.TotalMilliseconds > frameBudgetMs;
+            if ((physics || last) && !GatesOpen())
+            {
+                HeldLastFrame = true;
+                break;
+            }
             Step(physics || last);
             steps++;
             if (last)

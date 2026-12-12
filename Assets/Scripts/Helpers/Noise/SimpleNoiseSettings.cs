@@ -11,17 +11,17 @@ public class SimpleNoiseSettings
     public float verticalShift = 0;
     public Vector3 offset;
 
-    public void SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix)
+    public float[] SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix)
     {
-        SetComputeValues(cs, prng, varSuffix, scale, elevation, persistence);
+        return SetComputeValues(cs, prng, varSuffix, scale, elevation, persistence);
     }
 
-    public void SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix, float scale, float elevation)
+    public float[] SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix, float scale, float elevation)
     {
-        SetComputeValues(cs, prng, varSuffix, scale, elevation, persistence);
+        return SetComputeValues(cs, prng, varSuffix, scale, elevation, persistence);
     }
 
-    public void SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix, float scale, float elevation, float persistence)
+    public float[] SetComputeValues(ComputeShader cs, RandomHelper prng, string varSuffix, float scale, float elevation, float persistence)
     {
         Vector3 seededOffset = 10000 * prng.Value() * new Vector3(prng.Value(), prng.Value(), prng.Value());
 
@@ -38,5 +38,6 @@ public class SimpleNoiseSettings
         };
 
         cs.SetFloats("noiseParams" + varSuffix, noiseParams);
+        return noiseParams;
     }
 }

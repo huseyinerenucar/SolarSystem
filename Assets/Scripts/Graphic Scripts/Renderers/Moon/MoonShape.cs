@@ -11,6 +11,20 @@ public class MoonShape : CelestialBodyShape
 
     public Vector4 testParams;
 
+    // Noise parameters as last sent to the height shader, for the CPU height field.
+    float[] shapeParams, ridgeParams, ridge2Params;
+
+    /// <summary>
+    /// A CPU copy of the height function with the parameters the shader gets, for terrain
+    /// chunks and surface queries (see <see cref="MoonHeightField"/>). Dispose it when done.
+    /// </summary>
+    public MoonHeightField CreateHeightField()
+    {
+        SetShapeData();
+        return new MoonHeightField(craterSettings.cachedCraters, craterSettings.rimSteepness,
+            craterSettings.rimWidth, shapeParams, ridgeParams, ridge2Params);
+    }
+
     protected override void SetShapeData()
     {
         var prng = new RandomHelper(seed);
@@ -62,12 +76,34 @@ public class MoonShape : CelestialBodyShape
                 randomizedShapeNoise.scale = prng.Range(0.3f, 1);
             }
 
-            randomizedShapeNoise.SetComputeValues(heightMapCompute, prng, suffix);
+            shapeParams = WrapOffset(randomizedShapeNoise.SetComputeValues(heightMapCompute, prng, suffix), suffix);
 
         }
         else
-            shapeNoise.SetComputeValues(heightMapCompute, prng, suffix);
+            shapeParams = WrapOffset(shapeNoise.SetComputeValues(heightMapCompute, prng, suffix), suffix);
     }
+
+    /// <summary>
+    /// Move a noise offset (the first three parameters) by a period of the simplex noise
+    /// lattice to near the origin, and send the result to the height shader again. The noise
+    /// is the same, but its input loses far less precision: seeded offsets of several
+    /// thousand left steps of up to half a metre in the surface between neighbouring floats.
+    /// Simplex noise repeats when the skewed point v + (vx + vy + vz) / 3 moves by multiples
+    /// of 289 on each axis (its permutation is taken modulo 289).
+    /// </summary>
+    float[] WrapOffset(float[] noiseParams, string suffix)
+    {
+        double k = ((double)noiseParams[0] + noiseParams[1] + noiseParams[2]) / 3.0;
+        double sx = Wrap289(noiseParams[0] + k), sy = Wrap289(noiseParams[1] + k), sz = Wrap289(noiseParams[2] + k);
+        double unskew = (sx + sy + sz) / 6.0;
+        noiseParams[0] = (float)(sx - unskew);
+        noiseParams[1] = (float)(sy - unskew);
+        noiseParams[2] = (float)(sz - unskew);
+        heightMapCompute.SetFloats("noiseParams" + suffix, noiseParams);
+        return noiseParams;
+    }
+
+    static double Wrap289(double x) => x - 289.0 * System.Math.Floor(x / 289.0);
 
     void SetRidgeNoiseSettings(RandomHelper prng, bool randomizeValues)
     {
@@ -99,13 +135,13 @@ public class MoonShape : CelestialBodyShape
             randomizedRidgeNoise.persistence = 0.42f;
             randomizedRidgeNoise.power = prng.Range(1.5f, 3.5f);
 
-            randomizedRidgeNoise.SetComputeValues(heightMapCompute, prng, ridgeSuffix);
-            randomizedMaskNoise.SetComputeValues(heightMapCompute, prng, detailSuffix);
+            ridgeParams = WrapOffset(randomizedRidgeNoise.SetComputeValues(heightMapCompute, prng, ridgeSuffix), ridgeSuffix);
+            ridge2Params = WrapOffset(randomizedMaskNoise.SetComputeValues(heightMapCompute, prng, detailSuffix), detailSuffix);
         }
         else
         {
-            ridgeNoise.SetComputeValues(heightMapCompute, prng, ridgeSuffix);
-            ridgeNoise2.SetComputeValues(heightMapCompute, prng, detailSuffix);
+            ridgeParams = WrapOffset(ridgeNoise.SetComputeValues(heightMapCompute, prng, ridgeSuffix), ridgeSuffix);
+            ridge2Params = WrapOffset(ridgeNoise2.SetComputeValues(heightMapCompute, prng, detailSuffix), detailSuffix);
         }
     }
 
