@@ -18,7 +18,7 @@ Ay, N-cisim çerçevesinde başlangıç noktasından yaklaşık 3 milyar metre u
 ## Aşama 0 — Temizlik ve kararlar
 
 1. Bekleyen yerel değişiklikleri gözden geçirip commit etmek. _Yapıldı (`3c25442`):_ `.mcp.json` erişim anahtarı içerdiği için `.gitignore`’a eklendi. Sahnenin Play Mode’dan sonra kirli görünmesi içerik değişikliği bırakmıyordu.
-2. Konsoldaki mevcut hataları gidermek. _Yapıldı:_ `LODHandler` ve `CelestialBodyGenerator` artık 362 bin köşeli arazi çarpışma ağını convex yapmıyor (kinematik gövdede gerek yoktu). Çalışmayan `CustomPostProcessing` devre dışı; yerine URP Global Volume (Bloom, ACES tonemapping) eklendi. `UIConverters` içindeki, sürüm derlemesini bozan editör kodu düzeltildi. Kalan: kameranın yakın/uzak düzlem oranından gelen “Screen position out of view frustum” hatası (Aşama 1.8) ve Unity AI paketinin abonelik uyarısı.
+2. Konsoldaki mevcut hataları gidermek. _Yapıldı:_ `LODHandler` ve `CelestialBodyGenerator` artık 362 bin köşeli arazi çarpışma ağını convex yapmıyor (kinematik gövdede gerek yoktu). Çalışmayan `CustomPostProcessing` devre dışı; yerine URP Global Volume (Bloom, ACES tonemapping) eklendi. `UIConverters` içindeki, sürüm derlemesini bozan editör kodu düzeltildi. Kalan: Unity AI paketinin abonelik uyarısı. “Screen position out of view frustum” hatası Aşama 1.8’de giderildi (kaynağı yakın/uzak oranı değil, başlangıçtan uzaktaki kameradan atılan fare olayı ışınıydı).
 3. Açık kalan ölçek kararları: Ay yörüngesinin dışmerkezliği. _Karar:_ Dünya’nın 30 dakikalık günü korunur; oyuncu oturum içinde gün geçişlerini görür (tasarım belgesi, “Dünya’nın günü”). Kilit, Dünya’nın yönünü her adımda izlediği için dışmerkezlik Dünya’yı gökte oynatmaz.
 4. Assembly yapısı. _Yapıldı:_ `SolarSystem`, `SolarSystem.Editor`, `SolarSystem.Tests.EditMode`; ilk testler `Vector3D` için. Yörünge, yüzey fiziği, oyun ve arayüz için ayrı assembly’ler, ilgili kod yazılırken açılır.
 
@@ -193,7 +193,21 @@ Tam sistemleri kurmadan önce en riskli varsayımlar küçük prototiplerle dene
    - Kayıtta ray durumu var ama kaydet–yükle testi yok.
    - Testte itki ideal (yakıt, motor, yönelim sınırı yok) ve iniş zemini düz bir pisttir, akışlı arazi değil.
    - Ana sahnede yörünge aracı yok; çerçeve eşikleri sahnede yalnız kamera ile denenebilir.
+
 8. **Kamera ve derinlik hassasiyeti.** Kamera şu an 0,1 m ile 1,9×10¹¹ m arasını tek bir derinlik aralığında çiziyor. Araç ölçeğindeki yakın sahne ile gökcisimleri ayrı çizilir (kamera yığını veya ölçekli uzay), kamera her zaman başlangıç noktasına yakın tutulur.
+
+   _Karar: tek kamera kalır; kamera yığını ve ölçekli uzay gerekmez._ Ölçülen sahne: araç ve kayalar 0,1–1000 m, Dünya 5–8×10⁵ m, Ay arazisi 7,5×10⁶ m’ye kadar, Güneş 3,06×10⁹ m. D3D11’de derinlik tamponu ters (reversed-Z) ve kayan noktalıdır. Böyle bir tamponda ayırt edilebilen en küçük aralık uzaklığın sabit bir payıdır, çünkü derinlik değeri yaklaşık n/d’dir ve `float` göreli hassasiyeti her büyüklükte aynıdır.
+   - **Ölçüm.** Ana kameranın düzlemleriyle (0,1 m / 1,9×10¹¹ m) d uzaklığında ve d + g’de iki opak dörtgen çizildi; yakın olan önce çizilince uzaktakinin sızdığı piksellere bakıldı. Sızıntısız en küçük g, 0,3 m’den 3×10⁹ m’ye kadar her uzaklıkta d’nin 1–3×10⁻⁷’si çıktı (75° eğik yüzeyde de): 10 m’de 1–3 µm, 1 km’de 0,1–0,3 mm, Ay’da (7,5×10⁶ m) yaklaşık 1–2 m, Güneş’te yaklaşık 900 m. Hepsi o uzaklıkta bir pikselden çok küçüktür.
+   - **Köşe hassasiyeti.** Kayan orijin kamerayı 1 km içinde tutar (kaydırma eşiği); orada `float` adımı 0,06 mm’dir. Uzak cisimlerin köşeleri Ay’da 0,5 m, Güneş’te 256 m adımla yuvarlanır; bu da açı olarak 10⁻⁷ rad düzeyindedir, görünmez.
+   - **Konsoldaki hata.** “Screen position out of view frustum” derinlikten değil, eski `OnMouse*` olaylarından (`SendMouseEvents`) geliyordu. Sahne kamerayı 3,06×10⁹ m’de kaydeder; ilk fizik adımındaki kaydırmadan önce fare olayı ekrandan bir ışın atar. Kamera başlangıçtan yaklaşık 10⁷ m’den uzaktayken yakın düzlem `float` yuvarlamasında kaybolur ve ışın hesabı bu hatayı verir (1 km ve 10⁵ m’de vermez, 10⁷ m’de verir). Projede `OnMouse*` kullanan kod yoktur; `FloatingOriginController.Awake` ana kameranın `eventMask`’ini sıfırlar. Play Mode’da hata artık çıkmıyor.
+   - **Testler** (`DepthPrecisionTests`): `DepthBufferResolvesAFixedShareOfTheDistance` 0,3 m’den 3×10⁹ m’ye kadar, iki çizim sırasında ve iki eğimde d’nin 10⁻⁶’sı kadar aralığın çözüldüğünü, 10⁻⁹’unun çözülmediğini (yöntemin z-çakışmasını görebildiğini) dener. 24 bitlik ya da ters olmayan bir tampon uzakta bu testi geçemez. `CameraFarFromTheOriginSendsNoMouseEvents` 3×10⁹ m’deki ana kamerada olayların kapandığını dener. Tüm testler: EditMode 68/68, PlayMode 34/34.
+
+   _Görüşler:_ Gemini’nin haftalık kotası bittiği için (2026-12-16’da yenilenecek) yalnız Codex (gpt-6.2-sol, medium) danışıldı. Codex ters ve `float` derinlikle tek kameranın yeterli olduğunu, hatanın ayrı ele alınıp `eventMask = 0` ile kapatılmasını önerdi; analitik derinlik adımlarını (100 m’de 12 µm, Güneş’te 312 m) ve uzak cisimlerde köşe yuvarlamasını hesapladı. Ölçüm testini (iki çizim sırasında dörtgen çifti) ve şu tuzakları gösterdi: derinlikten dünya konumu çıkaran efektlerde doğru ters izdüşüm ve gökyüzü eşiği, gölge mesafesinin yerel kalması, ters derinliği olmayan platformlar.
+
+   _Sınırlar:_
+   - Ölçüm yalnız D3D11’de yapıldı. Ters derinliği olmayan bir grafik arayüzünde (OpenGL) uzak hassasiyet çöker; test böyle bir platformda başarısız olur. O zaman ayrı derinlik aralıkları gerekir.
+   - Kullanılmayan `Atmosphere.shader` derinliği `LinearEyeDepth` ile okur; yeniden açılırsa bu uzaklıklarda doğrulanmalıdır.
+   - Sahnenin ilk karesinde, ilk kaydırmadan önce kamera hâlâ 3×10⁹ m’dedir; o kare çizilmeden kaydırma yapılır, ama fizik adımından önce çalışan ve kameradan ışın atan yeni kod bu karede aynı hatayı alır.
 
 ## Aşama 2 — Teknik temel
 

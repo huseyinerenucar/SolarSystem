@@ -78,6 +78,18 @@ public class FloatingOriginController : MonoBehaviour
     /// <summary>Frame switches since start.</summary>
     public int TotalSwitches { get; private set; }
 
+    void Awake()
+    {
+        // The legacy OnMouse* events (SendMouseEvents) cast a ray from the main camera before
+        // the first physics step, while the camera is still where the scene saved it, some
+        // 3×10⁹ m from the origin. More than about 10⁷ m out, the near plane is lost in float
+        // rounding and Unity logs "Screen position out of view frustum". Nothing uses those
+        // events, so the camera does not send them. See docs/yol-haritasi.md, stage 1.8.
+        Camera mainCam = Camera.main;
+        if (mainCam != null)
+            mainCam.eventMask = 0;
+    }
+
     void Start()
     {
         if (referenceObject == null)
