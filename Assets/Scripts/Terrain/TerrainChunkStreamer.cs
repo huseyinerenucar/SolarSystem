@@ -129,6 +129,11 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
         public bool verified;
         public double3 checkedAt;
         public double checkedReach;
+        // Height above the ground under it (minus its radius) at clearAt, body axes; a vehicle
+        // cannot come closer to the ground than that minus the distance it moved since.
+        public bool hasClearance;
+        public double3 clearAt;
+        public double clearance;
     }
 
     [Tooltip("Extra radius the step gate checks, metres, so it need not check again every step.")]
@@ -417,6 +422,11 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
                 continue;
             Vector3 position = v.body.position;
             Vector3 velocity = v.body.linearVelocity;
+            // High above the ground (orbit, a descent still far off) a vehicle needs no tiles yet.
+            double3 at = SceneToBody(position);
+            double descent = Math.Max(0, -math.dot(SceneToBody(position + velocity) - at, math.normalize(at)));
+            if (Clearance(v, at) - descent * leadTime * rate > 2 * (v.radius + margin) + 10)
+                continue;
             float lead = Mathf.Min(velocity.magnitude * leadTime * rate, 5000f);
             Vector3 heading = velocity.sqrMagnitude > 1e-6f ? velocity.normalized : Vector3.zero;
             float stride = (float)tile * 0.5f;
@@ -500,8 +510,12 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
             double3 at = SceneToBody(position);
             if (v.verified && math.distance(at, v.checkedAt) + need <= v.checkedReach)
                 continue;
-            scratchKeys.Clear();
             float reach = need + gateSlack;
+            // Clear of the ground by more than twice the reach (slopes up to 45° under it): no
+            // tile can be touched this step.
+            if (Clearance(v, at) > 2 * reach + 10)
+                continue;
+            scratchKeys.Clear();
             TilesAround(position, reach, scratchKeys);
             bool vehicleReady = true;
             foreach (TileKey key in scratchKeys)
@@ -518,6 +532,25 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
         if (!ready)
             HeldSteps++;
         return ready;
+    }
+
+    /// <summary>
+    /// A lower bound on the vehicle's height above the ground straight under it, minus its
+    /// radius, at <paramref name="at"/> (body axes). The height field is read again only once
+    /// the vehicle has moved half its last clearance, so a vehicle high up costs no height
+    /// sample per step and one on the ground costs one.
+    /// </summary>
+    double Clearance(Vehicle v, double3 at)
+    {
+        double moved = v.hasClearance ? math.distance(at, v.clearAt) : double.MaxValue;
+        if (moved < 0.5 * v.clearance)
+            return v.clearance - moved;
+        double length = math.length(at);
+        double ground = Radius * (1.0 + field.Offset((float3)(at / length)));
+        v.clearance = length - ground - v.radius;
+        v.clearAt = at;
+        v.hasClearance = true;
+        return v.clearance;
     }
 
     /// <summary>A scene position in the body's axes, metres from its centre.</summary>

@@ -78,6 +78,13 @@ public class FloatingOriginController : MonoBehaviour
     /// <summary>Frame switches since start.</summary>
     public int TotalSwitches { get; private set; }
 
+    /// <summary>
+    /// Raised at the start of <see cref="SwitchFrame"/>, with the current and the next frame,
+    /// before anything moves: the island director hands surface vehicles to islands here
+    /// when the main scene is about to stop turning with their body.
+    /// </summary>
+    public event System.Action<ReferenceFrame, ReferenceFrame> Switching;
+
     void Awake()
     {
         // The legacy OnMouse* events (SendMouseEvents) cast a ray from the main camera before
@@ -233,6 +240,7 @@ public class FloatingOriginController : MonoBehaviour
     /// </summary>
     public void SwitchFrame(ReferenceFrame next)
     {
+        Switching?.Invoke(SceneFrame.Current, next);
         ReferenceFrame previous = SceneFrame.Current;
         if (logShifts)
             Debug.Log($"FloatingOrigin: Switching to {Describe(next)} frame");

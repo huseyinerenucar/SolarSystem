@@ -383,13 +383,15 @@ public static class GameSave
                 if (!Find(e, b.path, out Rigidbody rb))
                     continue;
                 rb.isKinematic = b.kinematic;
-                rb.transform.SetPositionAndRotation(b.position, b.rotation);
-                rb.position = b.position;
-                rb.rotation = b.rotation;
+                // Mass properties first: setting the centre of mass recomputes the body's pose
+                // in PhysX from its centre-of-mass frame, which can move the pose by an ulp.
                 rb.mass = b.mass;
                 rb.centerOfMass = b.centerOfMass;
                 rb.inertiaTensor = b.inertiaTensor;
                 rb.inertiaTensorRotation = b.inertiaTensorRotation;
+                rb.transform.SetPositionAndRotation(b.position, b.rotation);
+                rb.position = b.position;
+                rb.rotation = b.rotation;
             }
             foreach ((string path, int index, byte[] drive) in s.joints)
             {

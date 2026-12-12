@@ -116,6 +116,9 @@ public class FleetBudgetTests
         rig.controller = Make("Frame Controller").AddComponent<FloatingOriginController>();
         rig.controller.SurfaceBody = rig.moon;
         rig.controller.ShiftThreshold = 1e7f;
+        // Vehicles on the ground run in a scene that turns with the body (stage 2.2): the main
+        // scene is Moon-fixed, its origin on the surface above the centre, as the islands are.
+        rig.controller.SwitchFrame(ReferenceFrame.BodyFixed(rig.moon, new Vector3D(0, surface, 0)));
 
         GameObject loopObject = Make("Simulation Loop");
         loopObject.SetActive(false);

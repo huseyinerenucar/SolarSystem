@@ -69,7 +69,11 @@ public class CelestialBodyGenerator : MonoBehaviour
                     heightMinMax = lodTerrainHeightMinMax;
             }
 
-            GenerateCollisionMesh(resolutionSettings.collider);
+            // A MoonSurface streams triangle-exact collision tiles for this body: the whole-body
+            // mesh collider (4 mm float rounding, 362k vertices) is then not built.
+            bool ownCollider = !MoonSurface.ClaimsCollision(body.shape);
+            if (ownCollider)
+                GenerateCollisionMesh(resolutionSettings.collider);
 
             terrainMatInstance = new Material(body.shading.terrainMaterial);
             body.shading.Initialize(body.shape);
@@ -77,13 +81,18 @@ public class CelestialBodyGenerator : MonoBehaviour
             GameObject terrainHolder = GetOrCreateMeshObject("Terrain Mesh", null, terrainMatInstance);
             terrainMeshFilter = terrainHolder.GetComponent<MeshFilter>();
 
-            if (!terrainHolder.TryGetComponent(out terrainCollider))
-                terrainCollider = terrainHolder.AddComponent<MeshCollider>();
+            if (ownCollider)
+            {
+                if (!terrainHolder.TryGetComponent(out terrainCollider))
+                    terrainCollider = terrainHolder.AddComponent<MeshCollider>();
 
-            var collisionBakeTimer = System.Diagnostics.Stopwatch.StartNew();
-            MeshBaker.BakeMeshImmediate(collisionMesh);
-            terrainCollider.sharedMesh = collisionMesh;
-            LogTimer(collisionBakeTimer, "Mesh collider");
+                var collisionBakeTimer = System.Diagnostics.Stopwatch.StartNew();
+                MeshBaker.BakeMeshImmediate(collisionMesh);
+                terrainCollider.sharedMesh = collisionMesh;
+                LogTimer(collisionBakeTimer, "Mesh collider");
+            }
+            else if (terrainHolder.TryGetComponent(out terrainCollider))
+                Destroy(terrainCollider);
 
         }
         else

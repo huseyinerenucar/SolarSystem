@@ -10,8 +10,8 @@ using UnityEngine;
 /// island on streamed collision tiles, near it in the main scene. Rovers are procedural boxes
 /// (the test vehicle: 800 kg, four driven wheels) until there is a rover model.
 ///
-/// The main scene also gets a streamer, so a rover that comes near drives on the same
-/// triangle-exact ground; the Moon's own collider mesh is still there under it.
+/// Ground, streamers and the director come from the body's <see cref="MoonSurface"/>; a scene
+/// without one gets one on this object, with <see cref="shape"/>.
 /// </summary>
 public class RivalFleet : MonoBehaviour
 {
@@ -31,6 +31,7 @@ public class RivalFleet : MonoBehaviour
     public float searchRadius = 4000f;
 
     CelestialBody body;
+    MoonSurface surface;
     MoonHeightField field;
     IslandDirector director;
     readonly List<SuspensionVehicle> fleet = new();
@@ -40,56 +41,26 @@ public class RivalFleet : MonoBehaviour
 
     IEnumerator Start()
     {
-        // The body and the loop exist after the spawner and loader have run.
-        while ((body = FindBody()) == null || SimulationLoop.Instance == null)
-            yield return null;
-        if (shape == null)
+        surface = MoonSurface.Of(bodyName);
+        if (surface == null)
         {
-            Debug.LogWarning("RivalFleet: no MoonShape set; no rivals spawned.", this);
-            yield break;
+            if (shape == null)
+            {
+                Debug.LogWarning("RivalFleet: no MoonSurface and no MoonShape set; no rivals spawned.", this);
+                yield break;
+            }
+            surface = gameObject.AddComponent<MoonSurface>();
+            surface.bodyName = bodyName;
+            surface.shape = shape;
         }
-        field = shape.CreateHeightField();
-        director = BuildDirector();
+        while (surface != null && !surface.Ready)
+            yield return null;
+        if (surface == null)
+            yield break;
+        body = surface.Body;
+        field = surface.HeightField;
+        director = surface.Director;
         Spawn();
-    }
-
-    void OnDestroy()
-    {
-        if (director != null)
-            director.CloseAll();
-        // Streamers finish their jobs on disable; the field goes after them.
-        if (director != null && director.mainStreamer != null)
-            director.mainStreamer.gameObject.SetActive(false);
-        field?.Dispose();
-        field = null;
-    }
-
-    CelestialBody FindBody()
-    {
-        foreach (CelestialBody b in FindObjectsByType<CelestialBody>(FindObjectsSortMode.None))
-            if (b.bodyName == bodyName)
-                return b;
-        return null;
-    }
-
-    IslandDirector BuildDirector()
-    {
-        var streamerObject = new GameObject("Rival Fleet Terrain");
-        streamerObject.SetActive(false);
-        var streamer = streamerObject.AddComponent<TerrainChunkStreamer>();
-        streamer.body = body;
-        streamer.maxActivationsPerFrame = 8;
-        streamerObject.SetActive(true);
-        streamer.HeightField = field;
-
-        var directorObject = new GameObject("Rival Fleet Islands");
-        directorObject.SetActive(false);
-        var d = directorObject.AddComponent<IslandDirector>();
-        d.body = body;
-        d.mainStreamer = streamer;
-        d.HeightField = field;
-        directorObject.SetActive(true);
-        return d;
     }
 
     /// <summary>A unit direction on the body (body axes) from latitude and longitude in degrees.</summary>
