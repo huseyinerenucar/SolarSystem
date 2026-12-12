@@ -6,9 +6,10 @@ using UnityEngine;
 /// scene in a frame fixed to that body, so its terrain is static for PhysX and vehicles
 /// drive on it in metres.
 ///
-/// Runs in FixedUpdate after the N-body step and before every other script and the PhysX
-/// step, so a shift or frame switch moves bodies, joints and colliders together between two
-/// physics steps. Far from the surface body the scene is inertial with a floating origin,
+/// Runs once per physics step after the N-body step and before every other script and the
+/// PhysX step (driven by <see cref="SimulationLoop"/>, or in FixedUpdate without one), so
+/// a shift or frame switch moves bodies, joints and colliders together between two physics
+/// steps. Far from the surface body the scene is inertial with a floating origin,
 /// as before. See docs/yol-haritasi.md, stage 1.1.
 /// </summary>
 [DefaultExecutionOrder(-90)]
@@ -79,6 +80,17 @@ public class FloatingOriginController : MonoBehaviour
     }
 
     void FixedUpdate()
+    {
+        if (!SimulationLoop.Driving)
+            Tick();
+    }
+
+    /// <summary>
+    /// Switch frames and shift the origin if the reference object asks for it. Called once per
+    /// physics step, after the orbit step and before PhysX: by <see cref="SimulationLoop"/>,
+    /// or from FixedUpdate without one.
+    /// </summary>
+    public void Tick()
     {
         if (referenceObject == null)
             return;

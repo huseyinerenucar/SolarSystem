@@ -97,4 +97,18 @@ public class ReferenceFrameTests
         Vector3D scene = frame.SceneAcceleration(Vector3D.zero, v, Vector3D.zero);
         AssertClose(-2.0 * Vector3D.Cross(omega, v), scene, 1e-12);
     }
+
+    [Test]
+    public void SceneAcceleration_AddsEuler()
+    {
+        // A frame whose turn speeds up: a point at rest at r is left behind by -dΩ/dt × r.
+        var frame = Frame(Vector3D.zero, new QuaternionD(Quaternion.Euler(0, 30, 0)), new Vector3D(36000, 0, 0),
+                          Vector3D.zero, Vector3D.zero);
+        frame.angularAcceleration = new Vector3D(0, 4e-11, 0);
+        Vector3D r = new Vector3D(36000, 0, 0);
+        Vector3D expected = -Vector3D.Cross(frame.rotation.inverse * frame.angularAcceleration, r);
+        Vector3D scene = frame.SceneAcceleration(Vector3D.zero, Vector3D.zero, Vector3D.zero);
+        AssertClose(expected, scene, 1e-18);
+        Assert.Greater(scene.magnitude, 1e-6);
+    }
 }

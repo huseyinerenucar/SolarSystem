@@ -20,6 +20,8 @@ public struct ReferenceFrame
     public QuaternionD rotation;
     /// <summary>World angular velocity of the scene axes, radians per second.</summary>
     public Vector3D angularVelocity;
+    /// <summary>World angular acceleration of the scene axes, radians per second squared.</summary>
+    public Vector3D angularAcceleration;
     /// <summary>Scene origin relative to <see cref="centre"/>, in scene (body) axes.</summary>
     public Vector3D anchor;
     /// <summary>The body the frame turns with; null for an inertial frame.</summary>
@@ -42,6 +44,7 @@ public struct ReferenceFrame
         acceleration = body.worldAcceleration,
         rotation = body.worldRotation,
         angularVelocity = body.worldAngularVelocity,
+        angularAcceleration = body.worldAngularAcceleration,
     };
 
     /// <summary>Follow the frame body to its current state. An inertial frame does not move.</summary>
@@ -54,6 +57,7 @@ public struct ReferenceFrame
         acceleration = body.worldAcceleration;
         rotation = body.worldRotation;
         angularVelocity = body.worldAngularVelocity;
+        angularAcceleration = body.worldAngularAcceleration;
     }
 
     // Positions
@@ -92,15 +96,18 @@ public struct ReferenceFrame
     /// Scene acceleration of a free body at scene position <paramref name="p"/> moving at
     /// <paramref name="v"/>, given the gravitational acceleration <paramref name="gravity"/>
     /// at that point in world axes. Removes the frame's own acceleration (what is left of
-    /// other bodies' pull is the tide) and adds the Coriolis and centrifugal terms of a
-    /// turning frame. The change of the angular velocity is neglected.
+    /// other bodies' pull is the tide) and adds the Coriolis, centrifugal and Euler terms of
+    /// a turning frame.
     /// </summary>
     public readonly Vector3D SceneAcceleration(Vector3D p, Vector3D v, Vector3D gravity)
     {
-        Vector3D omega = rotation.inverse * angularVelocity;
+        QuaternionD toScene = rotation.inverse;
+        Vector3D omega = toScene * angularVelocity;
+        Vector3D omegaDot = toScene * angularAcceleration;
         Vector3D r = p + anchor;
-        return rotation.inverse * (gravity - acceleration)
+        return toScene * (gravity - acceleration)
                - 2.0 * Vector3D.Cross(omega, v)
-               - Vector3D.Cross(omega, Vector3D.Cross(omega, r));
+               - Vector3D.Cross(omega, Vector3D.Cross(omega, r))
+               - Vector3D.Cross(omegaDot, r);
     }
 }

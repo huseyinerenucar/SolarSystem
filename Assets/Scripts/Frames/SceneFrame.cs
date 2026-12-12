@@ -19,6 +19,12 @@ public static class SceneFrame
         Changed = null;
     }
 
+    /// <summary>
+    /// Back to the inertial frame at the world origin, without moving anything; for tests that
+    /// build a new scene after destroying the last one.
+    /// </summary>
+    public static void Reset() => Set(ReferenceFrame.Inertial(Vector3D.zero));
+
     /// <summary>Follow the frame body after an N-body step.</summary>
     public static void Track() => Current.Track();
 

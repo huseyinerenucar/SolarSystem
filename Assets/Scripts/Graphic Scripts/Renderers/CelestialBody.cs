@@ -32,6 +32,12 @@ public class CelestialBody : MonoBehaviour
     [System.NonSerialized] public QuaternionD worldRotation = QuaternionD.identity;
     /// <summary>Angular velocity in world axes, radians per simulated second.</summary>
     [System.NonSerialized] public Vector3D worldAngularVelocity;
+    /// <summary>
+    /// Rate of change of <see cref="worldAngularVelocity"/>, radians per second squared. A
+    /// tidally locked body speeds up and slows down with its eccentric orbit.
+    /// </summary>
+    [System.NonSerialized] public Vector3D worldAngularAcceleration;
+    bool hasAngularVelocity;
 
     private double _mass;
     public double mass => _mass;
@@ -52,6 +58,8 @@ public class CelestialBody : MonoBehaviour
         worldAcceleration = Vector3D.zero;
         worldRotation = new QuaternionD(cachedTransform.rotation);
         worldAngularVelocity = Vector3D.zero;
+        worldAngularAcceleration = Vector3D.zero;
+        hasAngularVelocity = false;
 
         RecalculateMass();
     }
@@ -129,6 +137,9 @@ public class CelestialBody : MonoBehaviour
     public void UpdateRotation(float deltaTime, bool immediate = false)
     {
         QuaternionD previous = worldRotation;
+        Vector3D previousAngularVelocity = worldAngularVelocity;
+        // A locked body turns only from its second step on, once it knows the old direction.
+        bool turned = tidalLockTarget == null || hasLockDirection;
         if (tidalLockTarget != null)
         {
             Vector3D direction = (tidalLockTarget.worldPosition - worldPosition).normalized;
@@ -142,6 +153,11 @@ public class CelestialBody : MonoBehaviour
             worldRotation = QuaternionD.Normalized(worldRotation * new QuaternionD(Quaternion.Euler(deltaTime * initialRotationVector)));
         }
         worldAngularVelocity = QuaternionD.AngularVelocity(previous, worldRotation, deltaTime);
+        // The difference needs two real angular velocities; until then it would be a jump from zero.
+        worldAngularAcceleration = hasAngularVelocity && turned && deltaTime > 0
+            ? (worldAngularVelocity - previousAngularVelocity) / deltaTime
+            : Vector3D.zero;
+        hasAngularVelocity |= turned;
 
         if (immediate)
             SnapRenderPosition();

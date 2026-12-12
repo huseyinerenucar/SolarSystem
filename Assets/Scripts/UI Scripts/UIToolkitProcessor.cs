@@ -97,6 +97,8 @@ public class UIToolkitProcessor : MonoBehaviour
     {
         //Time.timeScale = speed;
         scriptableVariables.currentTimeSpeed = speed;
+        if (SimulationLoop.Instance != null)
+            SimulationLoop.Instance.SetSpeed(speed);
     }
 
     private void ChangeCustomTimeSpeed(Button clickedButton, bool isIncreasing)

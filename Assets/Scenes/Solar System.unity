@@ -90887,6 +90887,7 @@ GameObject:
   m_Component:
   - component: {fileID: 381010589}
   - component: {fileID: 381010590}
+  - component: {fileID: 381010591}
   m_Layer: 0
   m_Name: GalaxySimulation
   m_TagString: Untagged
@@ -90929,6 +90930,24 @@ MonoBehaviour:
   logPerformanceStats: 0
   validateEnergyConservation: 0
   showDebugInfo: 1
+--- !u!114 &381010591
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 381010588}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8aa3e7ef8901a84889c04b4deb53450, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::SimulationLoop
+  physicsStep: 0.02
+  frameBudgetMs: 12
+  maxCatchUp: 0.1
+  nBody: {fileID: 381010590}
+  floatingOrigin: {fileID: 1147170468}
+  logEvents: 1
 --- !u!1 &402767629
 GameObject:
   m_ObjectHideFlags: 0

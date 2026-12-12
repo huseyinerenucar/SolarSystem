@@ -56,24 +56,42 @@ public class NBodySimulation : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Without a <see cref="SimulationLoop"/> in the scene (tests, old scenes), the orbit
+    /// steps here by fixedDeltaTime × the UI time speed, as before stage 1.2.
+    /// </summary>
     void FixedUpdate()
+    {
+        if (SimulationLoop.Driving)
+            return;
+        Step(Time.fixedDeltaTime * scriptableVariables.currentTimeSpeed, true);
+    }
+
+    /// <summary>
+    /// Advance the orbits by one step of <paramref name="dt"/> seconds. With
+    /// <paramref name="publish"/> the scene frame follows its body and the bodies' scene poses
+    /// are queued for the next physics step; orbit-only fast-forward publishes only its last
+    /// step of a frame.
+    /// </summary>
+    public void Step(double dt, bool publish)
     {
         float startTime = Time.realtimeSinceStartup;
 
-        float effectiveTimeStep = Time.fixedDeltaTime * scriptableVariables.currentTimeSpeed;
-
-        VelocityVerletStep(effectiveTimeStep);
-        UpdateRotations(effectiveTimeStep);
-        SceneFrame.Track();
-        SyncTransforms();
-        simulationTime += effectiveTimeStep;
+        VelocityVerletStep(dt);
+        UpdateRotations(dt);
+        simulationTime += dt;
+        if (publish)
+        {
+            SceneFrame.Track();
+            SyncTransforms();
+        }
 
         lastPhysicsTime = (Time.realtimeSinceStartup - startTime) * 1000f;
 
         if (logPerformanceStats)
             TrackPerformance();
 
-        if (validateEnergyConservation && Time.frameCount % 100 == 0)
+        if (validateEnergyConservation && publish && Time.frameCount % 100 == 0)
             ValidateEnergy();
     }
 
@@ -81,7 +99,7 @@ public class NBodySimulation : MonoBehaviour
     /// Velocity Verlet integration - symplectic integrator with excellent energy conservation.
     /// Perfect for orbital mechanics simulations.
     /// </summary>
-    private void VelocityVerletStep(float dt)
+    private void VelocityVerletStep(double dt)
     {
         foreach (var body in bodies)
             body.worldVelocity += body.worldAcceleration * (dt * 0.5);
@@ -126,10 +144,10 @@ public class NBodySimulation : MonoBehaviour
     /// <summary>
     /// Update rotations for all bodies.
     /// </summary>
-    private void UpdateRotations(float dt)
+    private void UpdateRotations(double dt)
     {
         foreach (var body in bodies)
-            body.UpdateRotation(dt);
+            body.UpdateRotation((float)dt);
     }
 
     /// <summary>
@@ -315,7 +333,12 @@ public class NBodySimulation : MonoBehaviour
             style.padding = new RectOffset(10, 10, 10, 10);
 
             int calculations = bodies.Length * (bodies.Length - 1) / 2;
-            float effectiveTimeStep = Time.fixedDeltaTime * scriptableVariables.currentTimeSpeed;
+            SimulationLoop loop = SimulationLoop.Driving ? SimulationLoop.Instance : null;
+            string timeInfo = loop != null
+                ? $"Clock: {loop.Clock.Mode}, requested {scriptableVariables.currentTimeSpeed:F1}x, actual {loop.ActualRate:F1}x\n" +
+                  $"Physics Step: {loop.Clock.Step:F3}s, {loop.StepsLastFrame} steps in {loop.MillisecondsLastFrame:F2}ms\n"
+                : $"Time Speed: {scriptableVariables.currentTimeSpeed:F1}x\n" +
+                  $"Effective Time Step: {Time.fixedDeltaTime * scriptableVariables.currentTimeSpeed:F4}s\n";
 
             var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
             System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
@@ -323,8 +346,7 @@ public class NBodySimulation : MonoBehaviour
                          $"Sim time: {FormatTime(simulationTime)} ({simulationTime:F1} s)\n" +
                          CameraInfo() + "\n" +
                          $"Bodies: {bodies.Length}\n" +
-                         $"Time Speed: {scriptableVariables.currentTimeSpeed:F1}x\n" +
-                         $"Effective Time Step: {effectiveTimeStep:F4}s\n" +
+                         timeInfo +
                          $"Force Calculations/Frame: {calculations}\n" +
                          $"Physics Time: {lastPhysicsTime:F3}ms\n" +
                          $"FPS: {currentFPS:F1}\n" +

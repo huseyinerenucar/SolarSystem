@@ -124,11 +124,27 @@ public class DebugMovementScript : MonoBehaviour
         pendingMove = moveSpeed * worldMove;
     }
 
+    // The camera moved pendingMove × fixedDeltaTime per frame when physics ran at 1 kHz; it
+    // keeps that distance per move now that the step is 20 ms. With a SimulationLoop physics
+    // does not run while the clock is paused, so the camera moves itself once per frame.
+    const float MoveScale = 0.001f;
+
     void FixedUpdate()
     {
-        if (!scriptableVariables.isUIMode && pendingMove != Vector3.zero)
+        if (!SimulationLoop.Driving && !scriptableVariables.isUIMode && pendingMove != Vector3.zero)
         {
-            rb.MovePosition(rb.position + pendingMove * Time.fixedDeltaTime);
+            rb.MovePosition(rb.position + pendingMove * MoveScale);
+            pendingMove = Vector3.zero;
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (SimulationLoop.Driving && !scriptableVariables.isUIMode && pendingMove != Vector3.zero)
+        {
+            Vector3 position = rb.position + pendingMove * MoveScale;
+            rb.position = position;
+            transform.position = position;
             pendingMove = Vector3.zero;
         }
     }

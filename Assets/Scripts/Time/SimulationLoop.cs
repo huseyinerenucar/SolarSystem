@@ -1,0 +1,226 @@
+using System;
+using System.Diagnostics;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+/// <summary>
+/// Drives the simulation from one place, step by step, against the company clock
+/// (<see cref="GameClock"/>): orbits, scene frame and floating origin, scripts that act
+/// before physics, the PhysX step, then the clock's events. See docs/yol-haritasi.md,
+/// stage 1.2.
+///
+/// Physics runs in <see cref="SimulationMode.Script"/>. Every step has the same length; the
+/// vehicle physics never takes a longer step. At 1× an accumulator of unscaled frame time
+/// runs zero or more steps per frame. In fast-forward the loop runs as many whole steps as
+/// the frame budget and <see cref="GameClock.FastForwardRate"/> allow and stops on the step
+/// an event fires. When no rigidbody in the scene needs physics (no <see cref="GravityBody"/>),
+/// fast-forward steps only the orbits and runs the full step once, at the end of the frame.
+///
+/// Scripts that used FixedUpdate for forces or controls subscribe to
+/// <see cref="BeforePhysicsStep"/> while <see cref="Driving"/> is true; Unity still calls
+/// FixedUpdate on its own timer, unrelated to these steps.
+/// </summary>
+[DefaultExecutionOrder(-100)]
+public class SimulationLoop : MonoBehaviour
+{
+    [Tooltip("Physics step in seconds, the same at every clock speed.")]
+    [SerializeField] float physicsStep = 0.02f;
+    [Tooltip("Wall-clock time fast-forward may spend per frame, milliseconds.")]
+    [SerializeField] float frameBudgetMs = 12f;
+    [Tooltip("At 1×, real time a slow frame may catch up, seconds; the rest is dropped.")]
+    [SerializeField] float maxCatchUp = 0.1f;
+    [SerializeField] NBodySimulation nBody;
+    [SerializeField] FloatingOriginController floatingOrigin;
+    [SerializeField] bool logEvents = true;
+
+    public static SimulationLoop Instance { get; private set; }
+
+    /// <summary>True while a loop steps the scene; FixedUpdate-based fallbacks stand down.</summary>
+    public static bool Driving => Instance != null && Instance.isActiveAndEnabled;
+
+    public GameClock Clock { get; private set; }
+
+    /// <summary>Raised before each PhysX step with its length: forces, controls, motors.</summary>
+    public event Action<float> BeforePhysicsStep;
+
+    /// <summary>Raised after each PhysX step, before the clock tests its events.</summary>
+    public event Action<float> AfterPhysicsStep;
+
+    /// <summary>Steps run in the last frame, and their wall-clock time in milliseconds.</summary>
+    public int StepsLastFrame { get; private set; }
+    public double MillisecondsLastFrame { get; private set; }
+
+    /// <summary>
+    /// Simulated seconds per real second, averaged over about half a second. Below the
+    /// requested fast-forward rate when the frame budget cuts steps.
+    /// </summary>
+    public double ActualRate { get; private set; }
+
+    /// <summary>Physics step, seconds. Set it before the first step (tests set their own).</summary>
+    public float PhysicsStep
+    {
+        get => physicsStep;
+        set
+        {
+            physicsStep = value;
+            Clock.Step = ExactStep(value);
+            if (isActiveAndEnabled)
+                Time.fixedDeltaTime = value;
+        }
+    }
+
+    double accumulator;
+    SimulationMode previousMode;
+    float previousFixedDeltaTime;
+    readonly Stopwatch watch = new();
+
+    /// <summary>
+    /// The decimal step the float stands for (0.02f is 0.0199999995): the clock and the orbits
+    /// count in it, so a whole number of steps lands on round times. PhysX gets the float.
+    /// </summary>
+    static double ExactStep(float step) => (double)(decimal)step;
+
+    public NBodySimulation NBody { get => nBody; set => nBody = value; }
+    public FloatingOriginController FloatingOrigin { get => floatingOrigin; set => floatingOrigin = value; }
+
+    void Awake()
+    {
+        Clock = new GameClock(ExactStep(physicsStep));
+        Clock.EventsFired += OnEventsFired;
+    }
+
+    void OnEnable()
+    {
+        Instance = this;
+        if (nBody == null)
+            nBody = GetComponent<NBodySimulation>() ?? FindAnyObjectByType<NBodySimulation>();
+        if (floatingOrigin == null)
+            floatingOrigin = FindAnyObjectByType<FloatingOriginController>();
+        previousMode = Physics.simulationMode;
+        previousFixedDeltaTime = Time.fixedDeltaTime;
+        Physics.simulationMode = SimulationMode.Script;
+        // Unity internals and scripts that read fixedDeltaTime see the real step.
+        Time.fixedDeltaTime = physicsStep;
+    }
+
+    void OnDisable()
+    {
+        if (Instance == this)
+            Instance = null;
+        Physics.simulationMode = previousMode;
+        Time.fixedDeltaTime = previousFixedDeltaTime;
+    }
+
+    /// <summary>
+    /// The UI's time speed: 1 or less runs at real time, more fast-forwards at up to that
+    /// many simulated seconds per real second.
+    /// </summary>
+    public void SetSpeed(float speed)
+    {
+        if (speed <= 1f)
+        {
+            Clock.SetMode(ClockMode.RealTime);
+            return;
+        }
+        Clock.FastForwardRate = speed;
+        Clock.SetMode(ClockMode.FastForward);
+    }
+
+    /// <summary>Does anything in the scene need PhysX steps, or only the orbits?</summary>
+    public static bool PhysicsActive => GravityBody.ActiveCount > 0;
+
+    void Update()
+    {
+        watch.Restart();
+        int steps = 0;
+        switch (Clock.Mode)
+        {
+            case ClockMode.Paused:
+                accumulator = 0;
+                break;
+
+            case ClockMode.RealTime:
+                accumulator += Math.Min(Time.unscaledDeltaTime, maxCatchUp);
+                while (accumulator >= physicsStep && Clock.Mode == ClockMode.RealTime)
+                {
+                    accumulator -= physicsStep;
+                    Step(true);
+                    steps++;
+                }
+                break;
+
+            case ClockMode.FastForward:
+                steps = FastForward(Time.unscaledDeltaTime);
+                break;
+        }
+        StepsLastFrame = steps;
+        MillisecondsLastFrame = watch.Elapsed.TotalMilliseconds;
+        double realDeltaTime = Time.unscaledDeltaTime;
+        if (realDeltaTime > 0)
+        {
+            double rate = steps * Clock.Step / realDeltaTime;
+            ActualRate += (rate - ActualRate) * (1 - Math.Exp(-realDeltaTime / 0.5));
+        }
+    }
+
+    /// <summary>
+    /// Run one frame of fast-forward: whole steps until the rate's share of this frame is done,
+    /// the budget is spent, or an event stops the clock. Returns the steps run.
+    /// </summary>
+    int FastForward(double realDeltaTime)
+    {
+        // An event already due stops the clock before another step.
+        if (Clock.CheckDue())
+            return 0;
+
+        accumulator += Clock.FastForwardRate * Math.Min(realDeltaTime, maxCatchUp);
+        long wanted = (long)Math.Floor(accumulator / physicsStep);
+        accumulator -= wanted * physicsStep;
+        if (wanted <= 0)
+            return 0;
+
+        bool physics = PhysicsActive;
+        int steps = 0;
+        while (steps < wanted && Clock.Mode == ClockMode.FastForward)
+        {
+            bool last = steps == wanted - 1 || watch.Elapsed.TotalMilliseconds > frameBudgetMs;
+            Step(physics || last);
+            steps++;
+            if (last)
+                break;
+        }
+        // Simulated time the budget did not reach is dropped, not owed.
+        if (steps < wanted)
+            accumulator = 0;
+        return steps;
+    }
+
+    /// <summary>
+    /// One step of <see cref="PhysicsStep"/> seconds. A full step publishes the orbits to the
+    /// scene, keeps the origin, and runs PhysX; an orbit-only step advances the orbits alone.
+    /// </summary>
+    public void Step(bool full)
+    {
+        float dt = physicsStep;
+        if (nBody != null)
+            nBody.Step(Clock.Step, full);
+        if (full)
+        {
+            if (floatingOrigin != null)
+                floatingOrigin.Tick();
+            GravityBody.ApplyAll();
+            BeforePhysicsStep?.Invoke(dt);
+            Physics.Simulate(dt);
+            AfterPhysicsStep?.Invoke(dt);
+        }
+        Clock.Tick();
+    }
+
+    void OnEventsFired(System.Collections.Generic.IReadOnlyList<ClockEvent> events)
+    {
+        if (!logEvents)
+            return;
+        foreach (ClockEvent e in events)
+            Debug.Log($"Clock event: {e}");
+    }
+}
