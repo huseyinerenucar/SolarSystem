@@ -67,6 +67,10 @@ public class GravityBody : MonoBehaviour
         IReadOnlyList<CelestialBody> bodies = Sources;
         if (rb.isKinematic || bodies == null)
             return;
+        // AddForce wakes the body: a body at rest would never sleep. A sleeping body is
+        // woken by contacts, a joint or a script, and gets gravity again from that step.
+        if (rb.IsSleeping())
+            return;
         Acceleration = SceneFrame.SceneGravity(rb.worldCenterOfMass, rb.linearVelocity, bodies);
         rb.AddForce(Acceleration, ForceMode.Acceleration);
     }

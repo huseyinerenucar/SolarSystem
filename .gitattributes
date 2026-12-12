@@ -1,0 +1,4 @@
+# Textures are stored with Git LFS. Older images (.jpg, .tif, .psd) and models are
+# still in plain git history; move them with `git lfs migrate` if the history is rewritten.
+*.png filter=lfs diff=lfs merge=lfs -text
+*.exr filter=lfs diff=lfs merge=lfs -text

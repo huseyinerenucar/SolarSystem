@@ -20,7 +20,7 @@ using UnityEngine;
 /// Runs from <see cref="SimulationLoop.BeforePhysicsStep"/>; it needs a SimulationLoop.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class SuspensionVehicle : MonoBehaviour
+public class SuspensionVehicle : MonoBehaviour, ISaveable
 {
     [Serializable]
     public class Wheel
@@ -297,6 +297,47 @@ public class SuspensionVehicle : MonoBehaviour
             w.Sliding = clamped != null && clamped[i];
             Vector3 impulse = w.forward * w.jForward + w.side * w.jSide;
             rb.AddForceAtPosition(impulse / dt, w.ContactPoint, ForceMode.Force);
+        }
+    }
+
+    /// <summary>
+    /// Controls and the wheel state carried from one step to the next: contact, the last
+    /// compression (the damper's rate) and sliding (static or kinetic friction). The rest of
+    /// a wheel's state is recomputed every step.
+    /// </summary>
+    public void WriteState(SaveWriter w)
+    {
+        w.Write(throttle);
+        w.Write(brake);
+        w.Write(steerAngle);
+        w.Write(parkingBrake);
+        w.Write(wheels.Length);
+        foreach (Wheel wheel in wheels)
+        {
+            w.Write(wheel.Grounded);
+            w.Write(wheel.Compression);
+            w.Write(wheel.lastCompression);
+            w.Write(wheel.Load);
+            w.Write(wheel.Sliding);
+        }
+    }
+
+    public void ReadState(SaveReader r)
+    {
+        throttle = r.ReadFloat();
+        brake = r.ReadFloat();
+        steerAngle = r.ReadFloat();
+        parkingBrake = r.ReadBool();
+        int count = r.ReadInt();
+        if (count != wheels.Length)
+            throw new InvalidOperationException($"{name}: saved with {count} wheels, built with {wheels.Length}");
+        foreach (Wheel wheel in wheels)
+        {
+            wheel.Grounded = r.ReadBool();
+            wheel.Compression = r.ReadFloat();
+            wheel.lastCompression = r.ReadFloat();
+            wheel.Load = r.ReadFloat();
+            wheel.Sliding = r.ReadBool();
         }
     }
 

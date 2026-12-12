@@ -2,6 +2,7 @@
     "name": "SolarSystem.Tests.EditMode",
     "references": [
         "SolarSystem",
+        "SolarSystem.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Unity.PerformanceTesting"

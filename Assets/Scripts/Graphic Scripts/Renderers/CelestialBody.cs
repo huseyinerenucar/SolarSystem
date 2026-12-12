@@ -196,6 +196,36 @@ public class CelestialBody : MonoBehaviour
         return tangent * orbitalSpeed;
     }
 
+    /// <summary>The full double state, including the step-to-step bookkeeping of the rotation.</summary>
+    public void WriteState(SaveWriter w)
+    {
+        w.Write(worldPosition);
+        w.Write(worldVelocity);
+        w.Write(worldAcceleration);
+        w.Write(worldRotation);
+        w.Write(worldAngularVelocity);
+        w.Write(worldAngularAcceleration);
+        w.Write(lastLockDirection);
+        w.Write(hasLockDirection);
+        w.Write(hasAngularVelocity);
+        w.Write(_mass);
+    }
+
+    /// <summary>Restore <see cref="WriteState"/>; the scene pose follows with <see cref="SnapRenderPosition"/>.</summary>
+    public void ReadState(SaveReader r)
+    {
+        worldPosition = r.ReadVector3D();
+        worldVelocity = r.ReadVector3D();
+        worldAcceleration = r.ReadVector3D();
+        worldRotation = r.ReadQuaternionD();
+        worldAngularVelocity = r.ReadVector3D();
+        worldAngularAcceleration = r.ReadVector3D();
+        lastLockDirection = r.ReadVector3D();
+        hasLockDirection = r.ReadBool();
+        hasAngularVelocity = r.ReadBool();
+        _mass = r.ReadDouble();
+    }
+
     public Vector3 Position => cachedTransform.position;
     public Vector3 velocityVector => worldVelocity.ToVector3();
     public Vector3 accelerationVector => worldAcceleration.ToVector3();

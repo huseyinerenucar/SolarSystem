@@ -36,8 +36,12 @@ public class NBodySimulation : MonoBehaviour
     private float lastPhysicsTime;
     private double simulationTime;
 
-    /// <summary>Simulated seconds since the scene started.</summary>
-    public double SimulationTime => simulationTime;
+    /// <summary>Simulated seconds since the scene started. A load sets it.</summary>
+    public double SimulationTime
+    {
+        get => simulationTime;
+        set => simulationTime = value;
+    }
 
     private static NBodySimulation instance;
     public static NBodySimulation Instance => instance;
@@ -167,6 +171,8 @@ public class NBodySimulation : MonoBehaviour
     public void RefreshBodies()
     {
         bodies = FindObjectsByType<CelestialBody>();
+        // A fixed order: the force sums round the same way in every session and after a load.
+        System.Array.Sort(bodies, (a, b) => string.CompareOrdinal(a.bodyName, b.bodyName));
         Debug.Log($"NBodySimulation: Found {bodies.Length} celestial bodies");
 
         if (validateEnergyConservation && bodies.Length > 0)

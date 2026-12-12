@@ -68,6 +68,7 @@ public sealed class GameClock
     readonly List<ClockEvent> scheduled = new();
     readonly List<Monitor> monitors = new();
     readonly List<ClockEvent> fired = new();
+    readonly Dictionary<string, (bool held, long sequence)> loadedMonitors = new();
     long sequence;
 
     double epoch;
@@ -145,8 +146,21 @@ public sealed class GameClock
     /// warning that is still active does not stop the clock again when fast-forward resumes.
     /// A condition already true when added fires on the next step.
     /// </summary>
-    public void AddMonitor(string name, Func<bool> condition, int priority = 0) =>
-        monitors.Add(new Monitor(name, priority, condition, sequence++));
+    public void AddMonitor(string name, Func<bool> condition, int priority = 0)
+    {
+        // After a load the owner registers its monitor again; it keeps the saved edge state,
+        // so a warning that held when saved does not fire again, and its saved place in the
+        // report order.
+        Monitor m;
+        if (loadedMonitors.TryGetValue(name, out (bool held, long sequence) saved))
+        {
+            m = new Monitor(name, priority, condition, saved.sequence) { held = saved.held };
+            loadedMonitors.Remove(name);
+        }
+        else
+            m = new Monitor(name, priority, condition, sequence++);
+        monitors.Add(m);
+    }
 
     public void RemoveMonitor(string name) => monitors.RemoveAll(m => m.name == name);
 
@@ -190,6 +204,97 @@ public sealed class GameClock
     /// stops it before another step. Returns true if any fired.
     /// </summary>
     public bool CheckDue() => CheckEvents();
+
+    /// <summary>Pending scheduled events, in the order they were added.</summary>
+    public IEnumerable<ClockEvent> Scheduled
+    {
+        get
+        {
+            foreach (ClockEvent e in scheduled)
+                if (!e.cancelled)
+                    yield return e;
+        }
+    }
+
+    /// <summary>
+    /// Time, mode, pending events and each monitor's edge state. Monitors are code: their
+    /// owners add them again after a load, by the same name.
+    /// </summary>
+    public void Write(SaveWriter w)
+    {
+        w.Write(epoch);
+        w.Write(ticks);
+        w.Write(step);
+        w.Write((int)Mode);
+        w.Write(FastForwardRate);
+        w.Write(sequence);
+        var pending = new List<ClockEvent>(Scheduled);
+        pending.Sort((a, b) => a.sequence.CompareTo(b.sequence));
+        w.Write(pending.Count);
+        foreach (ClockEvent e in pending)
+        {
+            w.Write(e.Name);
+            w.Write(e.Time);
+            w.Write(e.Priority);
+            w.Write(e.sequence);
+        }
+        w.Write(monitors.Count);
+        foreach (Monitor m in monitors)
+        {
+            w.Write(m.name);
+            w.Write(m.held);
+            w.Write(m.sequence);
+        }
+    }
+
+    /// <summary>
+    /// Replace the clock's state with a saved one. Scheduled events become new objects (find
+    /// them in <see cref="Scheduled"/>); monitors already added keep their conditions and take
+    /// the saved edge state; the rest take it when they are added again. Raises
+    /// <see cref="ModeChanged"/> if the mode differs.
+    /// </summary>
+    public void Read(SaveReader r)
+    {
+        epoch = r.ReadDouble();
+        ticks = r.ReadLong();
+        step = r.ReadDouble();
+        var mode = (ClockMode)r.ReadInt();
+        FastForwardRate = r.ReadDouble();
+        sequence = r.ReadLong();
+        scheduled.Clear();
+        fired.Clear();
+        int count = r.ReadInt();
+        for (int i = 0; i < count; i++)
+        {
+            string name = r.ReadString();
+            double time = r.ReadDouble();
+            int priority = r.ReadInt();
+            long seq = r.ReadLong();
+            scheduled.Add(new ClockEvent(name, time, priority, seq));
+        }
+        loadedMonitors.Clear();
+        int monitorCount = r.ReadInt();
+        for (int i = 0; i < monitorCount; i++)
+        {
+            string name = r.ReadString();
+            bool held = r.ReadBool();
+            loadedMonitors[name] = (held, r.ReadLong());
+        }
+        // Monitors already added are rebuilt with their saved edge state and order; one the
+        // save does not know starts clear.
+        for (int i = 0; i < monitors.Count; i++)
+        {
+            Monitor m = monitors[i];
+            if (loadedMonitors.TryGetValue(m.name, out (bool held, long sequence) saved))
+            {
+                monitors[i] = new Monitor(m.name, m.priority, m.condition, saved.sequence) { held = saved.held };
+                loadedMonitors.Remove(m.name);
+            }
+            else
+                m.held = false;
+        }
+        SetMode(mode);
+    }
 
     bool CheckEvents()
     {

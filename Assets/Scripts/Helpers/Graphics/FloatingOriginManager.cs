@@ -141,8 +141,14 @@ public class FloatingOriginController : MonoBehaviour
         else
             next.centre += next.SceneToWorldDirection(new Vector3D(offset));
 
+        // PhysX keeps an articulation's pose itself: moving its transform does nothing.
+        var articulations = new List<(ArticulationBody a, Vector3 position, Quaternion rotation)>();
+        foreach (ArticulationBody a in ArticulationRoots())
+            articulations.Add((a, a.transform.position - offset, a.transform.rotation));
         foreach (Transform root in SceneRoots())
             root.position -= offset;
+        foreach (var (a, position, rotation) in articulations)
+            a.TeleportRoot(position, rotation);
 
         if (shiftParticleSystems)
             ShiftParticleSystems(offset);
@@ -177,6 +183,20 @@ public class FloatingOriginController : MonoBehaviour
             states.Add((rb, com, velocity, angular));
         }
 
+        // Articulation roots: their pose and motion move with TeleportRoot and the root's
+        // velocities; joint coordinates are relative and stay.
+        var articulations = new List<(ArticulationBody a, Vector3D position, QuaternionD rotation, Vector3D com, Vector3D velocity, Vector3D angular)>();
+        foreach (ArticulationBody a in ArticulationRoots())
+        {
+            Vector3D com = previous.SceneToWorld(new Vector3D(a.worldCenterOfMass));
+            articulations.Add((a,
+                previous.SceneToWorld(new Vector3D(a.transform.position)),
+                previous.SceneToWorldRotation(new QuaternionD(a.transform.rotation)),
+                com,
+                previous.SceneToWorldVelocity(new Vector3D(a.worldCenterOfMass), new Vector3D(a.linearVelocity)),
+                previous.SceneToWorldDirection(new Vector3D(a.angularVelocity)) + previous.angularVelocity));
+        }
+
         foreach (Transform root in SceneRoots())
         {
             Vector3D position = previous.SceneToWorld(new Vector3D(root.position));
@@ -191,6 +211,24 @@ public class FloatingOriginController : MonoBehaviour
             rb.linearVelocity = next.WorldToSceneVelocity(com, velocity).ToVector3();
             rb.angularVelocity = next.WorldToSceneDirection(angular - next.angularVelocity).ToVector3();
         }
+        foreach (var (a, position, rotation, com, velocity, angular) in articulations)
+        {
+            a.TeleportRoot(next.WorldToScene(position).ToVector3(), next.WorldToSceneRotation(rotation).ToQuaternion());
+            if (a.immovable)
+                continue;
+            a.linearVelocity = next.WorldToSceneVelocity(com, velocity).ToVector3();
+            a.angularVelocity = next.WorldToSceneDirection(angular - next.angularVelocity).ToVector3();
+        }
+    }
+
+    /// <summary>Articulation roots that move with the frame (not on a celestial body or surface anchor).</summary>
+    static List<ArticulationBody> ArticulationRoots()
+    {
+        var roots = new List<ArticulationBody>();
+        foreach (ArticulationBody a in FindObjectsByType<ArticulationBody>())
+            if (a.isRoot && a.GetComponentInParent<CelestialBody>() == null && a.GetComponentInParent<SurfaceAnchor>() == null)
+                roots.Add(a);
+        return roots;
     }
 
     void Apply(ReferenceFrame next)

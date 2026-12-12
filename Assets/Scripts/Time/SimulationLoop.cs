@@ -79,6 +79,15 @@ public class SimulationLoop : MonoBehaviour
 
     public GameClock Clock { get; private set; }
 
+    /// <summary>The simulation's random numbers; saved with the game.</summary>
+    public SimRandom Random { get; private set; }
+
+    [Tooltip("Seed of the simulation's random numbers in a new game.")]
+    [SerializeField] ulong randomSeed = 1;
+
+    /// <summary>True inside a step: a save must wait for the step boundary.</summary>
+    public bool Stepping { get; private set; }
+
     /// <summary>Raised before each PhysX step with its length: forces, controls, motors.</summary>
     public event Action<float> BeforePhysicsStep;
 
@@ -126,6 +135,7 @@ public class SimulationLoop : MonoBehaviour
     {
         Clock = new GameClock(ExactStep(physicsStep));
         Clock.EventsFired += OnEventsFired;
+        Random = new SimRandom(randomSeed);
     }
 
     void OnEnable()
@@ -269,6 +279,32 @@ public class SimulationLoop : MonoBehaviour
     /// scene, keeps the origin, and runs PhysX; an orbit-only step advances the orbits alone.
     /// </summary>
     public void Step(bool full)
+    {
+        Stepping = true;
+        try
+        {
+            StepCore(full);
+        }
+        finally
+        {
+            Stepping = false;
+        }
+    }
+
+    /// <summary>
+    /// After a load: forget the part step and the rate average, so the loaded state is the
+    /// next step's start and is drawn as it is.
+    /// </summary>
+    public void ResetAfterLoad()
+    {
+        accumulator = 0;
+        InterpolationAlpha = 1f;
+        ActualRate = 0;
+        physicsStep = (float)Clock.Step;
+        Time.fixedDeltaTime = physicsStep;
+    }
+
+    void StepCore(bool full)
     {
         float dt = physicsStep;
         if (nBody != null)
