@@ -22,7 +22,9 @@ Derleme almak için **File → Build Profiles** menüsünde hedef platformu seç
 | Fare | Bakış yönünü değiştirir. |
 | Sol `Shift` / sol `Ctrl` | Basılı tutulduğunda kamera hareket hızını artırır / azaltır. |
 | `Esc` | Serbest kamera ile arayüz modu arasında geçiş yapar. |
-| Zaman paneli | `1×`, `2×`, `5×` veya ayarlanabilir bir simülasyon hızı seçer. |
+| `Boşluk` | Saati duraklatır; tekrar basınca seçili hızla devam eder. |
+| `.` / `,` | Özel hızı bir basamak artırır / azaltır (7,5× ile 10 000× arası). |
+| Zaman paneli | Arayüz modunda **1×**, **2×**, **5×** ve özel hız (`−`/`+` ile seçilir). Seçili düğmeye tekrar basmak saati duraklatır: düğmede yazı kalkar, duraklatma simgesi görünür; bir daha basınca devam eder. Kamera modunda yalnız seçili düğme görünür. Sağ alttaki satır oyun saatini, hızı ve kare bütçesine takıldığında ulaşılan hızı gösterir; ileri sarmayı durduran olay üstünde yazar. |
 
 ## Proje yapısı
 

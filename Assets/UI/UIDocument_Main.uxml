@@ -3,40 +3,16 @@
     <ui:VisualElement data-source="project://database/Assets/Scripts/Helpers/ScriptableVariables.asset?fileID=11400000&amp;guid=a7bd7852dd394ad4f8a92698003e5d23&amp;type=2#ScriptableVariables" name="VisualElement" style="flex-grow: 1; margin-top: 0.5%; margin-right: 0.36%; margin-bottom: 0.5%; margin-left: 0.36%; justify-content: space-between; align-items: center;">
         <ui:VisualElement name="TimeSpeed_Panel" style="align-self: flex-end; flex-direction: column; width: 32%; align-items: center; margin-top: 0; margin-right: 2px; margin-bottom: 0; margin-left: 0;">
             <ui:VisualElement name="TopTimeSpeed_Panel" style="width: 100%; flex-direction: row;">
-                <CustomIconButton text="1x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Play.png?fileID=21300000&amp;guid=c0b6d53379d285046a3d5368dedf5b6f&amp;type=3#Icon_Play" name="1xTimeSpeed_Button" use-background-image="true" class="translucent-element active" style="font-size: 30px; width: 100%;">
-                    <Bindings>
-                        <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
-                    </Bindings>
-                </CustomIconButton>
-                <CustomIconButton text="2x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_2xForward.png?fileID=21300000&amp;guid=6d87e77b2e682c04daac10bf0d7aeb33&amp;type=3#Icon_2xForward" name="2xTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;">
-                    <Bindings>
-                        <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
-                    </Bindings>
-                </CustomIconButton>
-                <CustomIconButton text="5x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_5xForward.png?fileID=21300000&amp;guid=d66088f33990c6941ac20bfec37b440e&amp;type=3#Icon_5xForward" name="5xTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;">
-                    <Bindings>
-                        <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
-                    </Bindings>
-                </CustomIconButton>
+                <CustomIconButton text="1x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Play.png?fileID=21300000&amp;guid=c0b6d53379d285046a3d5368dedf5b6f&amp;type=3#Icon_Play" name="1xTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;" />
+                <CustomIconButton text="2x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_2xForward.png?fileID=21300000&amp;guid=6d87e77b2e682c04daac10bf0d7aeb33&amp;type=3#Icon_2xForward" name="2xTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;" />
+                <CustomIconButton text="5x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_5xForward.png?fileID=21300000&amp;guid=d66088f33990c6941ac20bfec37b440e&amp;type=3#Icon_5xForward" name="5xTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;" />
             </ui:VisualElement>
             <ui:VisualElement name="BottomTimeSpeed_Panel" style="width: 100%; flex-direction: row;">
-                <CustomIconButton fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Minus.png?fileID=21300000&amp;guid=341697b328ea3794293df7fe07ec6109&amp;type=3#Icon_Minus" name="DecreaseCustomTimeSpeed_Button" use-background-image="true" class="translucent-element">
-                    <Bindings>
-                        <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
-                    </Bindings>
-                </CustomIconButton>
-                <CustomIconButton text="10x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_MoreForward.png?fileID=21300000&amp;guid=6bba5cb19ac4d034fb967e41b2801375&amp;type=3#Icon_MoreForward" name="CustomTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;">
-                    <Bindings>
-                        <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
-                        <ui:DataBinding property="text" data-source-path="customTimeSpeedButtonText" binding-mode="ToTarget" />
-                    </Bindings>
-                </CustomIconButton>
-                <CustomIconButton fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Plus.png?fileID=21300000&amp;guid=b62b159ce4015f84088b21785dfefc96&amp;type=3#Icon_Plus" name="IncreaseCustomTimeSpeed_Button" use-background-image="true" class="translucent-element">
-                    <Bindings>
-                        <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
-                    </Bindings>
-                </CustomIconButton>
+                <CustomIconButton fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Minus.png?fileID=21300000&amp;guid=341697b328ea3794293df7fe07ec6109&amp;type=3#Icon_Minus" name="DecreaseCustomTimeSpeed_Button" use-background-image="true" class="translucent-element" />
+                <CustomIconButton text="10x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_MoreForward.png?fileID=21300000&amp;guid=6bba5cb19ac4d034fb967e41b2801375&amp;type=3#Icon_MoreForward" name="CustomTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;" />
+                <CustomIconButton fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Plus.png?fileID=21300000&amp;guid=b62b159ce4015f84088b21785dfefc96&amp;type=3#Icon_Plus" name="IncreaseCustomTimeSpeed_Button" use-background-image="true" class="translucent-element" />
             </ui:VisualElement>
+            <ui:Button name="PauseIcon" picking-mode="Ignore" focusable="false" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Pause.png?fileID=21300000&amp;guid=799966ffc87d4f5da10a60c47feb041a&amp;type=3#Icon_Pause" style="display: none;" />
             <Bindings>
                 <ui:DataBinding property="style.width" data-source-path="timeSpeedPanelWidth" binding-mode="ToTarget" />
                 <ui:DataBinding property="style.height" data-source-path="timeSpeedPanelHeight" binding-mode="ToTarget" />
@@ -48,6 +24,10 @@
             <Bindings>
                 <ui:DataBinding property="style.display" data-source-path="isUIMode" binding-mode="ToTarget" source-to-ui-converters="BoolToDisplayStyleEnum" />
             </Bindings>
+        </ui:VisualElement>
+        <ui:VisualElement name="TimeStatus_Panel" picking-mode="Ignore" class="translucent-element time-status-panel">
+            <ui:Label name="TimeEvent_Label" picking-mode="Ignore" class="time-status time-event" />
+            <ui:Label name="TimeStatus_Label" text="Day 0 00:00:00 · 1×" picking-mode="Ignore" class="time-status" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>
