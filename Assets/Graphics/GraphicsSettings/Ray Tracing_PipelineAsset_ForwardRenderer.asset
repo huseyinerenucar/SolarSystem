@@ -60,7 +60,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: -721224564659825734}
   - {fileID: -7419969324469185181}
-  m_RendererFeatureMap: ba532a6414b2fdf56315b84a36f90699
+  - {fileID: 2388707462359076284}
+  m_RendererFeatureMap: ba532a6414b2fdf56315b84a36f90699bccd3cf6c7642621
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -89,3 +90,18 @@ MonoBehaviour:
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
   m_TileOnlyMode: 0
+--- !u!114 &2388707462359076284
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3140b9210867a1643b01c88d4a7f885f, type: 3}
+  m_Name: SunShadowFeature
+  m_EditorClassIdentifier: SolarSystem::SunShadowFeature
+  m_Active: 1
+  minFarPlane: 1000000
+  casterMargin: 100

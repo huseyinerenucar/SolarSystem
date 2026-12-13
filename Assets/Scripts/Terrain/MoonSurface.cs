@@ -23,6 +23,10 @@ public class MoonSurface : MonoBehaviour
     public MoonShape shape;
     [Tooltip("Collision tiles the main streamer may bake per frame.")]
     [Min(1)] public int maxActivationsPerFrame = 8;
+    [Tooltip("Draw the body as a quadtree of chunks from the CPU fields instead of the generator's whole-sphere meshes.")]
+    public bool drawChunks = true;
+    [Tooltip("MoonHeightCube.compute: bakes the heights into a cube map so terrain shadows reach past the shadow maps.")]
+    public ComputeShader heightCube;
 
     static readonly List<MoonSurface> surfaces = new();
 
@@ -31,11 +35,17 @@ public class MoonSurface : MonoBehaviour
     bool ownsField;
     TerrainChunkStreamer streamer;
     IslandDirector director;
+    MoonShadingField shadingField;
+    TerrainQuadtree quadtree;
 
     public CelestialBody Body => body;
     public MoonHeightField HeightField => field;
     public TerrainChunkStreamer Streamer => streamer;
     public IslandDirector Director => director;
+    /// <summary>CPU copy of the shading data (detail noise, biome distance); null until the generator has built the body.</summary>
+    public MoonShadingField ShadingField => shadingField;
+    /// <summary>The quadtree that draws the body; null until built or when chunks are off.</summary>
+    public TerrainQuadtree Quadtree => quadtree;
     /// <summary>The field, streamer and director exist.</summary>
     public bool Ready => director != null;
 
@@ -60,6 +70,17 @@ public class MoonSurface : MonoBehaviour
         return false;
     }
 
+    /// <summary>Does a surface draw this body as chunks, so its generator needs no meshes?</summary>
+    public static bool DrawsTerrain(CelestialBodyShape bodyShape, CelestialBodyShading bodyShading)
+    {
+        if (bodyShading is not MoonShading)
+            return false;
+        foreach (MoonSurface s in surfaces)
+            if (s != null && s.drawChunks && bodyShape != null && s.shape == bodyShape)
+                return true;
+        return false;
+    }
+
     void Awake() => surfaces.Add(this);
 
     IEnumerator Start()
@@ -77,6 +98,49 @@ public class MoonSurface : MonoBehaviour
             yield break;
         }
         Build(body, shape.CreateHeightField(), true);
+
+        // The drawn surface needs the generator's material (its albedo statistics come from
+        // the GPU shading data), so it waits for the generator to have built the body.
+        CelestialBodyGenerator generator;
+        while ((generator = FindGenerator()) == null)
+            yield return null;
+        if (generator.body.shading is MoonShading moonShading)
+            shadingField = moonShading.CreateShadingField();
+        if (drawChunks && shadingField != null)
+            BuildQuadtree(generator);
+    }
+
+    CelestialBodyGenerator FindGenerator()
+    {
+        foreach (CelestialBodyGenerator g in FindObjectsByType<CelestialBodyGenerator>(FindObjectsSortMode.None))
+            if (g.body != null && g.body.shape == shape && g.TerrainTransform != null && g.Generated)
+                return g;
+        return null;
+    }
+
+    /// <summary>
+    /// Replace the generator's whole-sphere terrain renderer with a quadtree drawing the same
+    /// material (with its chunk keyword on). The generator keeps its transform and material,
+    /// which hold the detail-normal origin and the albedo statistics.
+    /// </summary>
+    void BuildQuadtree(CelestialBodyGenerator generator)
+    {
+        var renderer = generator.TerrainTransform.GetComponent<MeshRenderer>();
+        Material material = renderer.sharedMaterial;
+        material.EnableKeyword("_TERRAIN_CHUNKS");
+        renderer.enabled = false;
+
+        var quadtreeObject = new GameObject($"{body.bodyName} Chunks");
+        SceneManager.MoveGameObjectToScene(quadtreeObject, gameObject.scene);
+        quadtree = quadtreeObject.AddComponent<TerrainQuadtree>();
+        quadtree.body = body;
+        quadtree.material = material;
+        quadtree.layer = renderer.gameObject.layer;
+        quadtree.renderingLayerMask = renderer.renderingLayerMask;
+        quadtree.heightCubeCompute = heightCube;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        quadtree.Initialise(field, shadingField);
+        Debug.Log($"MoonSurface: {body.bodyName} drawn as a chunk quadtree, roots built in {timer.ElapsedMilliseconds} ms.");
     }
 
     /// <summary>Build now with a given body and field (tests). The surface disposes the field only if it owns it.</summary>
@@ -114,6 +178,15 @@ public class MoonSurface : MonoBehaviour
     void OnDestroy()
     {
         surfaces.Remove(this);
+        // The quadtree's jobs read both fields: it goes first.
+        if (quadtree != null)
+        {
+            quadtree.Clear();
+            Destroy(quadtree.gameObject);
+        }
+        quadtree = null;
+        shadingField?.Dispose();
+        shadingField = null;
         if (director != null)
         {
             director.CloseAll();
@@ -162,7 +235,8 @@ public class MoonSurface : MonoBehaviour
     public double3 Ground(double3 direction)
     {
         double3 dir = math.normalize(direction);
-        return dir * (body.radius * (1.0 + field.Offset((float3)dir)));
+        float3 d = (float3)dir;
+        return dir * (body.radius * (1.0 + MoonSurfaceMath.Offset(ref field.Function, ref d)));
     }
 
     /// <summary>Height of a body point above the ground under it, metres.</summary>

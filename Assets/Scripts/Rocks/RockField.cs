@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// Streams and draws the Moon's rocks around the camera. Rock positions come from
@@ -42,7 +43,7 @@ public class RockField : MonoBehaviour
 
     CelestialBodyGenerator generator;
     Transform terrain;
-    MeshSurfaceSampler sampler;
+    TerrainGroundQuery groundQuery;
     RockDistribution distribution;
     SurfaceQuery surfaceQuery;
     float bodyRadius;
@@ -84,9 +85,13 @@ public class RockField : MonoBehaviour
         if (!library || !settings || library.variants == null || library.variants.Length == 0)
             return false;
 
+        // Rocks sit on the finest terrain grid, computed from the Moon's CPU height field.
+        MoonSurface surface = MoonSurface.Of("Moon");
+        if (!surface || surface.HeightField == null || surface.ShadingField == null)
+            return false;
         foreach (var g in FindObjectsByType<CelestialBodyGenerator>())
         {
-            if (g.body && g.body.shape is MoonShape && g.TerrainLOD0Mesh && g.TerrainTransform)
+            if (g.body && g.body.shape is MoonShape && g.TerrainTransform)
             {
                 generator = g;
                 break;
@@ -98,8 +103,8 @@ public class RockField : MonoBehaviour
         var timer = System.Diagnostics.Stopwatch.StartNew();
         terrain = generator.TerrainTransform;
         bodyRadius = generator.BodyScale;
-        sampler = new MeshSurfaceSampler(generator.TerrainLOD0Mesh, valueChannel: 3);
-        surfaceQuery = sampler.Raycast;
+        groundQuery = new TerrainGroundQuery(surface.HeightField, surface.ShadingField);
+        surfaceQuery = groundQuery.Raycast;
 
         var terrainMaterial = terrain.TryGetComponent(out MeshRenderer terrainRenderer) ? terrainRenderer.sharedMaterial : null;
         hasMare = terrainMaterial && terrainMaterial.HasFloat("_MareThreshold");
@@ -132,10 +137,10 @@ public class RockField : MonoBehaviour
         variantInfo = library.GetVariantInfo();
         distribution = new RockDistribution(settings, bodyRadius, centres, radii, variantInfo);
 
-        batches = new List<Matrix4x4>[library.variants.Length, 3, 2, GroundLevels];
+        batches = new List<Matrix4x4>[library.variants.Length, 3, 3, GroundLevels];
         for (int v = 0; v < library.variants.Length; v++)
             for (int l = 0; l < 3; l++)
-                for (int s = 0; s < 2; s++)
+                for (int s = 0; s < 3; s++)
                     for (int g = 0; g < GroundLevels; g++)
                         batches[v, l, s, g] = new List<Matrix4x4>(64);
 
@@ -154,7 +159,7 @@ public class RockField : MonoBehaviour
 
         // Height above the terrain under the camera, not above the reference sphere:
         // highlands rise kilometres above it.
-        float groundRadius = sampler.Raycast(camLocal, out Vector3 groundPoint, out _) ? groundPoint.magnitude : 1f;
+        float groundRadius = groundQuery.Raycast(camLocal, out Vector3 groundPoint, out _) ? groundPoint.magnitude : 1f;
         float altitude = (camLocal.magnitude - groundRadius) * bodyRadius;
 
         Vector3 ground = camLocal.normalized;
@@ -228,7 +233,7 @@ public class RockField : MonoBehaviour
             cell.groundLevel = new byte[cell.rocks.Length];
             for (int r = 0; r < cell.rocks.Length && hasMare; r++)
             {
-                sampler.Raycast(cell.rocks[r].position, out _, out _, out float biome);
+                float biome = groundQuery.Biome(cell.rocks[r].position);
                 float mare = LunarPhotometry.MareWeight(biome, mareThreshold, mareEdgeWidth);
                 cell.groundLevel[r] = (byte)Mathf.RoundToInt(mare * (GroundLevels - 1));
             }
@@ -250,6 +255,23 @@ public class RockField : MonoBehaviour
         pendingCells = queue.Count;
     }
 
+    Light sunLight;
+
+    Light SunLight()
+    {
+        if (sunLight == null)
+        {
+            sunLight = RenderSettings.sun;
+            if (sunLight == null)
+            {
+                var caster = FindFirstObjectByType<SunShadowCaster>();
+                if (caster != null)
+                    sunLight = caster.GetComponent<Light>();
+            }
+        }
+        return sunLight;
+    }
+
     void Draw(Camera cam, Vector3 camLocal)
     {
         foreach (var list in batches)
@@ -265,14 +287,30 @@ public class RockField : MonoBehaviour
         var worldBounds = new Bounds();
         bool hasBounds = false;
 
+        // Rocks outside the view still shadow ground in it when they lie toward the Sun: test each
+        // cell also with its bounds stretched away from the Sun by the shadow distance, and draw
+        // the rocks of cells only that stretch reaches as shadow casters only.
+        Light sun = SunLight();
+        float shadowReach = (GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset)?.shadowDistance ?? 0f;
+        Vector3 shadowOffset = sun != null && sun.isActiveAndEnabled && sun.shadows != LightShadows.None
+            ? sun.transform.forward * shadowReach : Vector3.zero;
+
         foreach (var cell in cells.Values)
         {
             rocksLoaded += cell.rocks.Length;
             if (cell.rocks.Length == 0)
                 continue;
             Bounds wb = TransformBounds(localToWorld, cell.localBounds);
-            if (!GeometryUtility.TestPlanesAABB(frustum, wb))
-                continue;
+            bool visible = GeometryUtility.TestPlanesAABB(frustum, wb);
+            if (!visible)
+            {
+                if (shadowOffset == Vector3.zero)
+                    continue;
+                Bounds cast = wb;
+                cast.Encapsulate(new Bounds(wb.center + shadowOffset, wb.size));
+                if (!GeometryUtility.TestPlanesAABB(frustum, cast))
+                    continue;
+            }
 
             for (int r = 0; r < cell.rocks.Length; r++)
             {
@@ -282,6 +320,12 @@ public class RockField : MonoBehaviour
                     continue;
                 int lod = distance < lod1 * rock.diameter ? 0 : distance < lod2 * rock.diameter ? 1 : 2;
                 int shadow = rock.diameter >= settings.shadowMinDiameter ? 1 : 0;
+                if (!visible)
+                {
+                    if (shadow == 0 || distance > shadowReach + rock.diameter)
+                        continue;
+                    shadow = 2;
+                }
                 Matrix4x4 local = Matrix4x4.TRS(rock.position, rock.rotation, Vector3.one * rock.scale);
                 batches[rock.variant, lod, shadow, cell.groundLevel[r]].Add(localToWorld * local);
                 rocksDrawn++;
@@ -304,7 +348,7 @@ public class RockField : MonoBehaviour
             for (int l = 0; l < 3; l++)
             {
                 Mesh mesh = variant.lods[Mathf.Min(l, variant.lods.Length - 1)];
-                for (int s = 0; s < 2; s++)
+                for (int s = 0; s < 3; s++)
                 {
                     for (int g = 0; g < GroundLevels; g++)
                     {
@@ -315,7 +359,8 @@ public class RockField : MonoBehaviour
                         {
                             layer = layer,
                             worldBounds = worldBounds,
-                            shadowCastingMode = s == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                            shadowCastingMode = s == 2 ? ShadowCastingMode.ShadowsOnly
+                                : s == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off,
                             receiveShadows = true,
                             renderingLayerMask = RenderingLayer,
                             matProps = groundProperties[g],

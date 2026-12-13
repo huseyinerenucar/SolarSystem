@@ -260,7 +260,19 @@ public class MoonShading : CelestialBodyShading
         SetShadingNoise();
     }
 
-    void SetShadingNoise()
+    /// <summary>
+    /// A CPU copy of the shading data the compute shader produces (detail noise and biome
+    /// distance), with the same parameters, for terrain chunks and rocks
+    /// (see <see cref="MoonShadingField"/>). Dispose it when done.
+    /// </summary>
+    public MoonShadingField CreateShadingField()
+    {
+        float[][] noise = SetShadingNoise();
+        return new MoonShadingField(BiomePoints(), noise[0], noise[1], noise[2]);
+    }
+
+    /// <summary>Sends the three noise parameter sets to the compute shader and returns them (biome warp, detail warp, detail).</summary>
+    float[][] SetShadingNoise()
     {
         const string biomeWarpNoiseSuffix = "_biomeWarp";
         const string detailWarpNoiseSuffix = "_detailWarp";
@@ -275,25 +287,41 @@ public class MoonShading : CelestialBodyShading
                 elevation = prng.Range(0.8f, 3f),
                 scale = prng.Range(1f, 3f)
             };
-            randomizedBiomeWarpNoise.SetComputeValues(shadingDataCompute, prng2, biomeWarpNoiseSuffix);
+            float[] biomeWarp = Wrap(randomizedBiomeWarpNoise.SetComputeValues(shadingDataCompute, prng2, biomeWarpNoiseSuffix), biomeWarpNoiseSuffix);
 
             var randomizedDetailWarpNoise = new SimpleNoiseSettings();
             randomizedDetailWarpNoise.scale = prng.Range(1f, 3f);
             randomizedDetailWarpNoise.elevation = prng.Range(1f, 5f);
-            randomizedDetailWarpNoise.SetComputeValues(shadingDataCompute, prng2, detailWarpNoiseSuffix);
+            float[] detailWarp = Wrap(randomizedDetailWarpNoise.SetComputeValues(shadingDataCompute, prng2, detailWarpNoiseSuffix), detailWarpNoiseSuffix);
 
-            detailNoise.SetComputeValues(shadingDataCompute, prng2, detailNoiseSuffix);
+            float[] detail = Wrap(detailNoise.SetComputeValues(shadingDataCompute, prng2, detailNoiseSuffix), detailNoiseSuffix);
+            return new[] { biomeWarp, detailWarp, detail };
         }
-        else
+        return new[]
         {
-            biomeWarpNoise.SetComputeValues(shadingDataCompute, prng2, biomeWarpNoiseSuffix);
-            detailWarpNoise.SetComputeValues(shadingDataCompute, prng2, detailWarpNoiseSuffix);
-            detailNoise.SetComputeValues(shadingDataCompute, prng2, detailNoiseSuffix);
-        }
+            Wrap(biomeWarpNoise.SetComputeValues(shadingDataCompute, prng2, biomeWarpNoiseSuffix), biomeWarpNoiseSuffix),
+            Wrap(detailWarpNoise.SetComputeValues(shadingDataCompute, prng2, detailWarpNoiseSuffix), detailWarpNoiseSuffix),
+            Wrap(detailNoise.SetComputeValues(shadingDataCompute, prng2, detailNoiseSuffix), detailNoiseSuffix),
+        };
     }
 
-    void SetRandomPoints()
+    /// <summary>
+    /// Moves a seeded noise offset (up to 10 000) by whole lattice periods to near the origin
+    /// (<see cref="MoonShape.WrapNoiseOffset"/>) and sends it to the compute shader again. The
+    /// noise is the same, but float rounding of the offset no longer differs between the GPU
+    /// and the Burst copy in <see cref="MoonShadingField"/>.
+    /// </summary>
+    float[] Wrap(float[] noiseParams, string suffix)
     {
+        MoonShape.WrapNoiseOffset(noiseParams);
+        shadingDataCompute.SetFloats("noiseParams" + suffix, noiseParams);
+        return noiseParams;
+    }
+
+    /// <summary>Biome blob centres (xyz) and radii (w), from Unity's random generator seeded with the seed.</summary>
+    Vector4[] BiomePoints()
+    {
+        Random.State saved = Random.state;
         Random.InitState(seed);
 
         int randomizedNumPoints = numBiomePoints;
@@ -307,7 +335,13 @@ public class MoonShading : CelestialBodyShading
             var radius = Mathf.Lerp(radiusMinMax.x, radiusMinMax.y, Random.value);
             randomPoints[i] = new Vector4(point.x, point.y, point.z, radius);
         }
+        Random.state = saved;
+        return randomPoints;
+    }
 
+    void SetRandomPoints()
+    {
+        Vector4[] randomPoints = BiomePoints();
         ComputeHelper.CreateAndSetBuffer<Vector4>(ref pointBuffer, randomPoints, shadingDataCompute, "points");
         shadingDataCompute.SetInt("numRandomPoints", randomPoints.Length);
     }

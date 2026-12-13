@@ -12,3 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9acb82311bdcf94489ce1a9727be2c47, type: 3}
   m_Name: ScriptableVariables
   m_EditorClassIdentifier: 
+  isUIMode: 0
+  timeSpeedPanelWidth:
+    m_Value:
+      m_Value: 24
+      m_Unit: 1
+    m_Keyword: 0
+  timeSpeedPanelHeight:
+    m_Value:
+      m_Value: 10
+      m_Unit: 1
+    m_Keyword: 0
+  currentTimeSpeed: 0

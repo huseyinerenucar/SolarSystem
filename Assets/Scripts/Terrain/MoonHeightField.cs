@@ -74,7 +74,7 @@ public struct HeightFunction
         return a * h + b * (1 - h) - k * h * (1 - h);
     }
 
-    static float SimpleNoise(float3 pos, float4 p0, float4 p1, float4 p2)
+    internal static float SimpleNoise(float3 pos, float4 p0, float4 p1, float4 p2)
     {
         float3 offset = p0.xyz;
         int numLayers = (int)p0.w;

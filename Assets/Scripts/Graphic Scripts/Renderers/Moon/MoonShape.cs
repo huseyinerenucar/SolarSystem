@@ -93,13 +93,20 @@ public class MoonShape : CelestialBodyShape
     /// </summary>
     float[] WrapOffset(float[] noiseParams, string suffix)
     {
+        WrapNoiseOffset(noiseParams);
+        heightMapCompute.SetFloats("noiseParams" + suffix, noiseParams);
+        return noiseParams;
+    }
+
+    /// <summary>Moves a noise offset (the first three parameters) by whole simplex lattice periods to near the origin, in place; see <see cref="WrapOffset"/>.</summary>
+    public static float[] WrapNoiseOffset(float[] noiseParams)
+    {
         double k = ((double)noiseParams[0] + noiseParams[1] + noiseParams[2]) / 3.0;
         double sx = Wrap289(noiseParams[0] + k), sy = Wrap289(noiseParams[1] + k), sz = Wrap289(noiseParams[2] + k);
         double unskew = (sx + sy + sz) / 6.0;
         noiseParams[0] = (float)(sx - unskew);
         noiseParams[1] = (float)(sy - unskew);
         noiseParams[2] = (float)(sz - unskew);
-        heightMapCompute.SetFloats("noiseParams" + suffix, noiseParams);
         return noiseParams;
     }
 

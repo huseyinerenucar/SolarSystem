@@ -93,6 +93,9 @@ Shader "SolarSystem/Lunar Regolith"
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            // Quadtree chunks (TerrainQuadtree): vertices in metres from each chunk's pivot,
+            // object axes along the body's, uv0.xy = (detail noise, biome distance).
+            #pragma multi_compile_local _ _TERRAIN_CHUNKS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "LunarLighting.hlsl"
@@ -124,6 +127,8 @@ Shader "SolarSystem/Lunar Regolith"
             // several texels and the map turned into blocks.
             float3 _DetailOriginWS;
             float4 _DetailOriginTiles[2];
+            // Body centre in world space, for the direction of chunk vertices (set by TerrainQuadtree).
+            float3 _BodyCentreWS;
             float4 _DetailNormalMap_TexelSize;
 
             // Cubic B-spline filtering from four bilinear taps (Sigg and Hadwiger 2005).
@@ -164,10 +169,16 @@ Shader "SolarSystem/Lunar Regolith"
             {
                 Varyings output;
                 output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                output.positionOS = input.positionOS.xyz;
                 output.normalOS = input.normalOS;
                 output.positionCS = TransformWorldToHClip(output.positionWS);
+            #if defined(_TERRAIN_CHUNKS)
+                // Body-centred position in the body's axes: only its direction is used.
+                output.positionOS = mul((float3x3)GetWorldToObjectMatrix(), output.positionWS - _BodyCentreWS);
+                output.albedoData = input.shadingData.xy;
+            #else
+                output.positionOS = input.positionOS.xyz;
                 output.albedoData = input.shadingData.zw;
+            #endif
                 return output;
             }
 
@@ -298,7 +309,11 @@ Shader "SolarSystem/Lunar Regolith"
                 float fresh = FreshEjecta(direction, footprint);
                 float3 albedo = RegolithAlbedo(i.albedoData, fresh, dot(meshNormal, direction));
 
+            #if defined(_TERRAIN_CHUNKS)
+                float3 offsetMetres = mul((float3x3)GetWorldToObjectMatrix(), i.positionWS - _DetailOriginWS);
+            #else
                 float3 offsetMetres = mul((float3x3)GetWorldToObjectMatrix(), i.positionWS - _DetailOriginWS) * bodyScale;
+            #endif
                 float3 n = TransformObjectToWorldNormal(DetailNormal(offsetMetres, meshNormal));
                 float3 light = LunarLight(i.positionWS, n, 1, _OppositionAmplitude, _OppositionWidth, _PhaseDecay);
                 return half4(albedo * light, 1);

@@ -26,6 +26,65 @@ float LunarLambert(float mu0, float mu, float phase, float B0, float h, float de
     return phaseFunction * (L * lommelSeeliger + (1 - L) * mu0);
 }
 
+// The body's own shadow, set by TerrainQuadtree: centre (world) and the radius of its lowest
+// ground; w = 0 turns it off. Shadow maps reach only tens of metres, so without this, slopes
+// facing a Sun below the horizon stayed lit far into the night side.
+float4 _BodyShadowSphere;
+
+// Sunlight left at a point once a sphere has blocked the ray toward the Sun, softened over
+// the Sun's disc (0.53 degrees). The sphere is the point's own radius less 0.05 %, at least the
+// lowest ground: a Sun more than about 1.8 degrees below the point's horizon is hidden by the
+// curve of the body. The lowest-ground sphere alone hid it only some 20 degrees below.
+float BodyShadow(float3 positionWS, float3 l)
+{
+    if (_BodyShadowSphere.w <= 0)
+        return 1;
+    float3 p = positionWS - _BodyShadowSphere.xyz;
+    float t = -dot(p, l);
+    if (t <= 0)
+        return 1;
+    float pp = dot(p, p);
+    float r0 = max(_BodyShadowSphere.w, sqrt(pp) * 0.9995);
+    float miss = sqrt(max(pp - t * t, 0)) - r0;
+    return saturate(miss / (t * 0.0093) + 0.5);
+}
+
+// The Moon's heights in a cube map in Moon axes, set by TerrainQuadtree (TerrainHeightCube):
+// ground radius = x + y * sample; z is a texel at a face centre in metres, w = 0 turns it off.
+// Mips 1 and up are bounds for the hierarchical march; _TerrainHeightParams2 holds the cell
+// step (metres) and the coarsest bound mip. _WorldToBody turns world directions into Moon axes.
+TEXTURECUBE(_TerrainHeightCube);
+SAMPLER(sampler_TerrainHeightCube);
+SamplerState sampler_terrain_bound_point_clamp;
+float4 _TerrainHeightParams;
+float4 _TerrainHeightParams2;
+float4x4 _WorldToBody;
+// How far toward the Sun the shadow maps hold every caster (SunShadowFeature's caster margin),
+// or 0 where the camera has none.
+float _SunShadowReach;
+
+#define TS_HEIGHT(q) SAMPLE_TEXTURECUBE_LOD(_TerrainHeightCube, sampler_TerrainHeightCube, q, 0).r
+#define TS_BOUND(q, level) SAMPLE_TEXTURECUBE_LOD(_TerrainHeightCube, sampler_terrain_bound_point_clamp, q, level).r
+#include "Assets/Graphics/Shaders/Includes/TerrainShadowMarch.hlsl"
+
+// Sunlight left at a point after the terrain between it and the Sun, at any distance
+// (TerrainShadowMarch.hlsl). The march starts one texel out and allows a sixth of a texel of
+// height, so the coarse map does not shadow the ground it was sampled from. Inside the shadow
+// distance it starts at the shadow maps' reach instead: the maps draw the ground and rocks there
+// exactly, and the 35 m map would only add its stair-stepped edges.
+float TerrainShadow(float3 positionWS, float3 l)
+{
+    if (_TerrainHeightParams.w <= 0)
+        return 1;
+    float3 p = mul((float3x3)_WorldToBody, positionWS - _BodyShadowSphere.xyz);
+    float3 d = mul((float3x3)_WorldToBody, l);
+    float start = _SunShadowReach * (1 - GetMainLightShadowFade(positionWS));
+    int iterations;
+    float lowest = TerrainShadowLowest(p, d, _TerrainHeightParams.x, _TerrainHeightParams.y, _TerrainHeightParams.z,
+                                       _TerrainHeightParams2.x, (int)_TerrainHeightParams2.y, start, iterations);
+    return TerrainShadowFromLowest(lowest);
+}
+
 // Light reaching the eye per unit albedo from a lunar surface point: the Sun with its
 // shadow, earthshine, and the ground-bounce ambient. occlusion scales the ambient only.
 float3 LunarLight(float3 positionWS, float3 n, float occlusion, float B0, float h, float decay)
@@ -39,7 +98,16 @@ float3 LunarLight(float3 positionWS, float3 n, float occlusion, float B0, float 
     float mu0 = saturate(dot(n, l));
     float mu = saturate(dot(n, v));
     float phase = acos(clamp(dot(l, v), -1, 1));
-    float3 direct = mainLight.color * (LunarLambert(mu0, mu, phase, B0, h, decay) * mainLight.shadowAttenuation);
+    // The shadow map (terrain mesh and rocks, out to the shadow distance) and the height-cube
+    // march see the same hills: take the darker of the two rather than their product, so a hill
+    // in both does not darken its penumbra twice. Beyond the shadow distance the map fades to 1
+    // and the march alone remains.
+    float sunlit = mainLight.shadowAttenuation;
+    float body = BodyShadow(positionWS, l);
+    if (sunlit > 0 && body > 0 && mu0 > 0)
+        sunlit = min(sunlit, TerrainShadow(positionWS, l));
+    sunlit *= body;
+    float3 direct = mainLight.color * (LunarLambert(mu0, mu, phase, B0, h, decay) * sunlit);
 #ifdef _LIGHT_LAYERS
     // LunarSurfaceLighting takes the rocks off the Sun's layers when it is below the
     // horizon (compile the pass with multi_compile_fragment _ _LIGHT_LAYERS).
