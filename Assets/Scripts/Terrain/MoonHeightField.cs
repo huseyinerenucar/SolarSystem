@@ -204,12 +204,15 @@ public struct HeightFunction
         g2 *= norm.z;
         g3 *= norm.w;
 
-        float4 m = max(0.6f - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0f);
+        // Kernel radius^2 0.5, not 0.6: a 0.6 kernel reaches past the cells that use its corner
+        // and the noise steps at cell borders (metres of height through the ridge detail).
+        // 109 keeps the standard deviation of the old 0.6 / 42 noise.
+        float4 m = max(0.5f - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0f);
         m = m * m;
         m = m * m;
 
         float4 px = float4(dot(x0, g0), dot(x1, g1), dot(x2, g2), dot(x3, g3));
-        return 42.0f * dot(m, px);
+        return 109.0f * dot(m, px);
     }
 }
 
