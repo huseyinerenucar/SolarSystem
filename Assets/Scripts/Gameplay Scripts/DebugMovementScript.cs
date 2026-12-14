@@ -1,7 +1,11 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class DebugMovementScript : MonoBehaviour
+/// <summary>
+/// The free camera. Saved (<see cref="ISaveable"/>) with its view and speed when the camera
+/// carries a <see cref="SaveId"/>; the save puts back its pose.
+/// </summary>
+public class DebugMovementScript : MonoBehaviour, ISaveable
 {
     private Camera playerCamera;
     private Rigidbody rb;
@@ -147,6 +151,27 @@ public class DebugMovementScript : MonoBehaviour
             transform.position = position;
             pendingMove = Vector3.zero;
         }
+    }
+
+    public int StateVersion => 1;
+
+    public void WriteState(SaveWriter w)
+    {
+        w.Write(yaw);
+        w.Write(pitch);
+        w.Write(basis);
+        w.Write(moveSpeed);
+    }
+
+    public void ReadState(SaveReader r)
+    {
+        yaw = r.ReadFloat();
+        pitch = r.ReadFloat();
+        basis = r.ReadQuaternion();
+        moveSpeed = r.ReadFloat();
+        pendingMove = Vector3.zero;
+        if (playerCamera != null)
+            playerCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
     }
 
     void SetupInput()

@@ -337,4 +337,160 @@ public class SaveLoadTests
         Assert.AreEqual(before.clockTime, after.clockTime);
         Assert.AreSame(Body("vehicle-1").gameObject, Vehicle.gameObject);
     }
+
+    /// <summary>A saved component whose block version a test can raise.</summary>
+    class VersionedState : MonoBehaviour, ISaveable
+    {
+        public static int version = 1;
+        public int value;
+        public int StateVersion => version;
+        public void WriteState(SaveWriter w) => w.Write(value);
+        public void ReadState(SaveReader r) => value = r.ReadInt();
+    }
+
+    [UnityTest]
+    public IEnumerator NewerComponentStateIsRefused()
+    {
+        Rig rig = BuildWorld();
+        yield return Prepare(rig);
+        var state = rig.company.gameObject.AddComponent<VersionedState>(); // a placed entity: a spawned one is rebuilt, so its newer block is only skipped
+        try
+        {
+            state.value = 7;
+            VersionedState.version = 2; // a later build wrote this block
+            byte[] newer = GameSave.Capture(rig.loop);
+            VersionedState.version = 1;
+            byte[] same = GameSave.Capture(rig.loop);
+            Outcome before = Measure(rig);
+            state.value = 8;
+
+            var error = Assert.Throws<System.IO.InvalidDataException>(() => GameSave.Restore(rig.loop, newer));
+            StringAssert.Contains(typeof(VersionedState).FullName, error.Message);
+            Assert.AreEqual(8, state.value, "a refused load changed the component");
+            Assert.AreEqual(before.clockTime, Measure(rig).clockTime);
+
+            GameSave.Restore(rig.loop, same);
+            Assert.AreEqual(7, state.value);
+        }
+        finally
+        {
+            VersionedState.version = 1;
+        }
+    }
+
+    /// <summary>
+    /// Rewrite a version 6 save as version 5 wrote it: no header block, and no state version
+    /// before each component block. Every nested block is read and written again, so this
+    /// also checks the layout the version 5 reader expects.
+    /// </summary>
+    static byte[] AsVersion5(byte[] save)
+    {
+        using var input = new System.IO.MemoryStream(save, false);
+        using var r = new SaveReader(input);
+        using var output = new System.IO.MemoryStream();
+        using (var w = new SaveWriter(output))
+        {
+            w.Write(r.ReadInt()); // magic
+            Assert.AreEqual(6, r.ReadInt());
+            w.Write(5);
+            r.SkipBlock(); // header
+            for (int i = 0; i < 5; i++) // clock, random, orbits, frame, islands
+                w.WriteBlock(r.ReadBlockBytes());
+            r.Block(entities =>
+            {
+                w.Block(ew =>
+                {
+                    int count = entities.ReadInt();
+                    ew.Write(count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        ew.Write(entities.ReadString());
+                        ew.Write(entities.ReadString());
+                        ew.Write(entities.ReadInt());
+                        entities.Block(er => ew.Block(b => EntityAsVersion5(er, b)));
+                    }
+                });
+            });
+            w.WriteBlock(r.ReadBlockBytes()); // reference
+            Assert.IsTrue(r.AtEnd);
+        }
+        return output.ToArray();
+    }
+
+    static void EntityAsVersion5(SaveReader r, SaveWriter w)
+    {
+        w.Write(r.ReadVector3());
+        w.Write(r.ReadQuaternion());
+        int bodies = r.ReadInt();
+        w.Write(bodies);
+        for (int i = 0; i < bodies; i++)
+        {
+            w.Write(r.ReadString());
+            w.Write(r.ReadVector3());
+            w.Write(r.ReadQuaternion());
+            w.Write(r.ReadBool());
+            w.Write(r.ReadFloat());
+            w.Write(r.ReadVector3());
+            w.Write(r.ReadVector3());
+            w.Write(r.ReadQuaternion());
+            w.Write(r.ReadVector3());
+            w.Write(r.ReadVector3());
+            w.Write(r.ReadBool());
+        }
+        int joints = r.ReadInt();
+        w.Write(joints);
+        for (int i = 0; i < joints; i++)
+        {
+            w.Write(r.ReadString());
+            w.Write(r.ReadInt());
+            w.WriteBlock(r.ReadBlockBytes());
+        }
+        int roots = r.ReadInt();
+        w.Write(roots);
+        for (int i = 0; i < roots; i++)
+        {
+            w.Write(r.ReadString());
+            w.WriteBlock(r.ReadBlockBytes());
+        }
+        int parts = r.ReadInt();
+        w.Write(parts);
+        for (int i = 0; i < parts; i++)
+        {
+            w.Write(r.ReadString());
+            Assert.AreEqual(1, r.ReadInt(), "this rewrite only knows version 1 component blocks");
+            w.WriteBlock(r.ReadBlockBytes());
+        }
+        Assert.IsTrue(r.AtEnd);
+    }
+
+    [UnityTest]
+    public IEnumerator Version5SaveStillLoads()
+    {
+        Rig rig = BuildWorld();
+        yield return Prepare(rig);
+        var savedAt = new System.DateTime(2026, 1, 1, 0, 0, 0, System.DateTimeKind.Utc);
+        byte[] save = GameSave.Capture(rig.loop, savedUtc: savedAt);
+        byte[] old = AsVersion5(save);
+        Assert.Less(old.Length, save.Length);
+
+        SaveHeader header = GameSave.ReadHeader(old);
+        Assert.AreEqual(5, header.version);
+        Assert.AreEqual(rig.loop.Clock.Time, header.gameTime);
+        Assert.IsNull(header.savedUtc);
+        Assert.AreEqual(rig.loop.Clock.Time, GameSave.ReadHeader(save).gameTime);
+
+        Run(rig, 200);
+        GameSave.Restore(rig.loop, save);
+        yield return null;
+        byte[] fromNew = GameSave.Capture(rig.loop, savedUtc: savedAt);
+        Outcome newRun = Measure(rig);
+        Run(rig, 200);
+        GameSave.Restore(rig.loop, old);
+        yield return null;
+        byte[] fromOld = GameSave.Capture(rig.loop, savedUtc: savedAt);
+        Outcome oldRun = Measure(rig);
+        CollectionAssert.AreEqual(fromNew, fromOld, "a version 5 save loads differently from the same version 6 save");
+        Assert.AreEqual(newRun.vehiclePosition, oldRun.vehiclePosition);
+        Assert.AreEqual(newRun.clockTime, oldRun.clockTime);
+    }
 }

@@ -309,10 +309,13 @@ public class TerrainChunkTests
         yield return null;
         // Only the start's tiles: the far face's tiles are left to the streamer, and they
         // reach their colliders three frames late, so the gate must hold the steps.
-        var start = new Vector3(30f, 0, 0);
+        // 50 m to the side of the tile column edge at z = 0: wheels that roll along a tile
+        // boundary get the same push as at the face edge, and the vehicle drifts about a metre.
+        var start = new Vector3(30f, 0, 50f);
         yield return Load(rig, start, 5f);
         rig.streamer.margin = 5f;
         rig.streamer.leadTime = 0f;
+        rig.streamer.leadRealSeconds = 0f;
         rig.streamer.BakeDelayFrames = 3;
         BuildVehicle(rig, start);
         Assert.AreEqual(0, CurrentFace(rig), "the vehicle does not start on the +X face");

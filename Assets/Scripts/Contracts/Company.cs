@@ -35,6 +35,9 @@ public class Company : MonoBehaviour, ISaveable
 
     public bool HasPaid(string reference) => paid.Contains(reference);
 
+    public int StateVersion => 1;
+
+
     public void WriteState(SaveWriter w)
     {
         w.Write(balance);

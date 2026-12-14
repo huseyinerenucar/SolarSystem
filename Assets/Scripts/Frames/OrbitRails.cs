@@ -204,6 +204,9 @@ public class OrbitRails : MonoBehaviour, ISaveable
         Changed?.Invoke(this, false);
     }
 
+    public int StateVersion => 1;
+
+
     public void WriteState(SaveWriter w)
     {
         w.Write(onRails);

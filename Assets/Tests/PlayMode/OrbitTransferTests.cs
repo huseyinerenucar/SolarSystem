@@ -306,6 +306,32 @@ public class OrbitTransferTests
                 steps++;
             }
             Assert.IsTrue(rails.OnRails, "the coasting craft did not go onto the rails");
+
+            // Save on the rails, coast, load and coast again: the same orbit, bit for bit.
+            SaveId craftId = craftObject.AddComponent<SaveId>();
+            craftId.id = "craft";
+            craftId.Register();
+            var savedAt = new System.DateTime(2026, 1, 1, 0, 0, 0, System.DateTimeKind.Utc);
+            measuring = false;
+            byte[] railSave = GameSave.Capture(loop, savedUtc: savedAt);
+            long railSaveSteps = rails.RailSteps;
+            for (int i = 0; i < 100; i++)
+                loop.Step(true);
+            Vector3D coastR = rails.WorldPosition - moon.worldPosition, coastV = rails.WorldVelocity - moon.worldVelocity;
+            long coastSteps = rails.RailSteps - railSaveSteps;
+            GameSave.Restore(loop, railSave);
+            long loadSteps = rails.RailSteps; // a diagnostic counter, not saved
+            Assert.IsTrue(rails.OnRails, "the load took the craft off the rails");
+            Assert.IsTrue(rb.isKinematic, "a craft loaded on the rails must stay kinematic");
+            CollectionAssert.AreEqual(railSave, GameSave.Capture(loop, savedUtc: savedAt), "the loaded game saves differently");
+            for (int i = 0; i < 100; i++)
+                loop.Step(true);
+            Assert.AreEqual(coastSteps, rails.RailSteps - loadSteps, "the loaded craft did not stay on the rails");
+            Vector3D againR = rails.WorldPosition - moon.worldPosition, againV = rails.WorldVelocity - moon.worldVelocity;
+            Assert.AreEqual(0.0, (againR - coastR).magnitude, 1e-9, "the loaded orbit drifted");
+            Assert.AreEqual(0.0, (againV - coastV).magnitude, 1e-12, "the loaded orbit's velocity drifted");
+            measuring = true;
+
             Vector3D railR0 = rails.WorldPosition - moon.worldPosition, railV0 = rails.WorldVelocity - moon.worldVelocity;
             long railStart = rails.RailSteps;
 

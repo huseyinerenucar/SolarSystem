@@ -18,9 +18,12 @@ using UnityEngine;
 /// √(2 a_brake d) before the end of an open route; at 1/6 g the friction circle is small
 /// (μ g ≈ 1 m/s²), so both accelerations stay well under it. At the end the driver parks with
 /// the parking brake, which lets the vehicle sleep.
+///
+/// Saved (<see cref="ISaveable"/>): the route, the cruise speed, where the driver is on the
+/// route and its controller state. <see cref="body"/> is set by whoever builds the vehicle.
 /// </summary>
 [RequireComponent(typeof(SuspensionVehicle))]
-public class RouteDriver : MonoBehaviour
+public class RouteDriver : MonoBehaviour, ISaveable
 {
     public CelestialBody body;
     [Tooltip("Route points, metres from the body's centre in its axes.")]
@@ -306,6 +309,41 @@ public class RouteDriver : MonoBehaviour
         vehicle.steerAngle = 0f;
         integral = 0f;
         Arrived = true;
+    }
+
+    public int StateVersion => 1;
+
+    public void WriteState(SaveWriter w)
+    {
+        w.Write(cruiseSpeed);
+        w.Write(loop);
+        w.Write(route.Count);
+        foreach (Vector3D p in route)
+            w.Write(p);
+        w.Write(segment);
+        w.Write(countdown);
+        w.Write(integral);
+        w.Write(Arrived);
+        w.Write(Progress);
+        w.Write(lapStart);
+    }
+
+    public void ReadState(SaveReader r)
+    {
+        cruiseSpeed = r.ReadFloat();
+        loop = r.ReadBool();
+        int count = r.ReadInt();
+        if (count < 0 || count > 1 << 20)
+            throw new System.IO.InvalidDataException($"Bad route length {count}.");
+        route.Clear();
+        for (int i = 0; i < count; i++)
+            route.Add(r.ReadVector3D());
+        segment = r.ReadInt();
+        countdown = r.ReadInt();
+        integral = r.ReadFloat();
+        Arrived = r.ReadBool();
+        Progress = r.ReadDouble();
+        lapStart = r.ReadDouble();
     }
 
     /// <summary>

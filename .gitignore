@@ -127,3 +127,9 @@ Screenshots/
 
 # Leftovers of the removed Coplay package
 Packages/Coplay/
+
+# Git worktrees of parallel agent tasks (Tools/Agents)
+/.claude/worktrees/
+
+# Per-machine performance budget baselines (Stage 2.5)
+/Tests/Budgets/

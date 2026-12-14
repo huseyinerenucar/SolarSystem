@@ -12,6 +12,11 @@ using UnityEngine;
 ///
 /// Ground, streamers and the director come from the body's <see cref="MoonSurface"/>; a scene
 /// without one gets one on this object, with <see cref="shape"/>.
+///
+/// Rovers are saved entities of kind <see cref="RoverKind"/> (ids "rival-1", "rival-2", …):
+/// a load builds them again with this fleet's factory and the fleet takes them over
+/// (<see cref="GameSave.Loaded"/>), registering them with the director where the save put
+/// them. A fleet that finds rovers already loaded when its surface is ready does not spawn.
 /// </summary>
 public class RivalFleet : MonoBehaviour
 {
@@ -36,7 +41,24 @@ public class RivalFleet : MonoBehaviour
     IslandDirector director;
     readonly List<SuspensionVehicle> fleet = new();
 
+    public const string RoverKind = "rival-rover";
+    const float RoverRadius = 3f;
+
     public IReadOnlyList<SuspensionVehicle> Fleet => fleet;
+    /// <summary>True once the fleet has spawned or taken over its rovers: it can be saved and loaded.</summary>
+    public bool Ready { get; private set; }
+
+    void Awake()
+    {
+        SaveRegistry.Register(RoverKind, BuildForLoad);
+        GameSave.Loaded += OnLoaded;
+    }
+
+    void OnDestroy()
+    {
+        SaveRegistry.Unregister(RoverKind);
+        GameSave.Loaded -= OnLoaded;
+    }
     public IslandDirector Director => director;
 
     IEnumerator Start()
@@ -60,7 +82,64 @@ public class RivalFleet : MonoBehaviour
         body = surface.Body;
         field = surface.HeightField;
         director = surface.Director;
-        Spawn();
+        if (Adopt() == 0)
+            Spawn();
+        Ready = true;
+    }
+
+    /// <summary>The saved rovers of this fleet now in the game, by id.</summary>
+    static List<SaveId> Saved()
+    {
+        var list = new List<SaveId>();
+        foreach (SaveId e in SaveId.All)
+            if (e != null && e.kind == RoverKind)
+                list.Add(e);
+        list.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
+        return list;
+    }
+
+    /// <summary>
+    /// Take over the rovers a load built: they are where the save put them (scene and pose),
+    /// so the director tracks them without moving them. Returns how many.
+    /// </summary>
+    int Adopt()
+    {
+        // The rovers a load replaced are disabled now and destroyed at the end of the frame.
+        foreach (SuspensionVehicle old in fleet)
+            if (old != null && old.Body != null)
+                director.Unregister(old.Body);
+        fleet.Clear();
+        foreach (SaveId e in Saved())
+        {
+            if (!e.TryGetComponent(out SuspensionVehicle rover))
+                continue;
+            e.gameObject.name = "Rival " + e.id.Substring(e.id.LastIndexOf('-') + 1);
+            fleet.Add(rover);
+            if (e.TryGetComponent(out RouteDriver driver))
+                driver.body = body;
+            director.Register(rover.Body, RoverRadius, place: false);
+        }
+        return fleet.Count;
+    }
+
+    void OnLoaded(SimulationLoop _)
+    {
+        // Before the surface is ready, Start adopts them.
+        if (director != null)
+            Adopt();
+    }
+
+    /// <summary>A bare rover for a load to place and fill in; the save sets its id, pose and state.</summary>
+    GameObject BuildForLoad()
+    {
+        if (body == null)
+        {
+            MoonSurface s = MoonSurface.Of(bodyName);
+            body = s != null ? s.Body : null;
+        }
+        if (body == null)
+            throw new System.InvalidOperationException($"RivalFleet: no body '{bodyName}' to build a rover for.");
+        return BuildRover(0).gameObject;
     }
 
     /// <summary>A unit direction on the body (body axes) from latitude and longitude in degrees.</summary>
@@ -100,13 +179,14 @@ public class RivalFleet : MonoBehaviour
                 double3 g = Ground(new double3(route[k].x, route[k].y, route[k].z));
                 route[k] = new Vector3D(g.x, g.y, g.z);
             }
-            SuspensionVehicle rover = BuildRover(island, route, i);
+            SuspensionVehicle rover = BuildRover(i);
+            PlaceRover(rover, island, route);
+            SaveId id = rover.GetComponent<SaveId>();
+            id.id = $"rival-{i + 1}";
+            id.Register();
             fleet.Add(rover);
-            director.Register(rover.Body, 3f);
-            var driver = rover.gameObject.AddComponent<RouteDriver>();
-            driver.body = body;
-            driver.cruiseSpeed = cruiseSpeed;
-            driver.SetRoute(route, true);
+            director.Register(rover.Body, RoverRadius);
+            rover.GetComponent<RouteDriver>().SetRoute(route, true);
         }
         Debug.Log($"RivalFleet: {rovers} rovers at {latitude:F2}°, {longitude:F2}° on {bodyName}.", this);
     }
@@ -169,7 +249,8 @@ public class RivalFleet : MonoBehaviour
         return math.degrees(math.atan(math.sqrt((h1 - h0) * (h1 - h0) + (h2 - h0) * (h2 - h0)) / d));
     }
 
-    SuspensionVehicle BuildRover(PhysicsIsland island, List<Vector3D> route, int index)
+    /// <summary>Put a new rover in <paramref name="island"/> at the start of its route, facing along it.</summary>
+    void PlaceRover(SuspensionVehicle rover, PhysicsIsland island, List<Vector3D> route)
     {
         double3 start = new(route[0].x, route[0].y, route[0].z);
         double3 next = new(route[1].x, route[1].y, route[1].z);
@@ -183,9 +264,17 @@ public class RivalFleet : MonoBehaviour
         Vector3 ahead = new((float)(aheadPoint.x - ground.x), (float)(aheadPoint.y - ground.y), (float)(aheadPoint.z - ground.z));
         Vector3 forward = Vector3.ProjectOnPlane(ahead, up).normalized;
 
+        island.Add(rover.gameObject);
+        rover.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, up));
+        Physics.SyncTransforms();
+    }
+
+    /// <summary>A rover at the scene origin, with its driver (no route yet) and a save id of <see cref="RoverKind"/>.</summary>
+    SuspensionVehicle BuildRover(int index)
+    {
         var root = new GameObject($"Rival {index + 1}");
-        island.Add(root);
-        root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, up));
+        var id = root.AddComponent<SaveId>();
+        id.kind = RoverKind;
         Part("Chassis", root.transform, Vector3.zero, new Vector3(2f, 0.3f, 3.6f), 500f);
         Part("Load", root.transform, new Vector3(0, 0.45f, 0), new Vector3(1.6f, 0.6f, 1.6f), 300f);
         var rb = root.AddComponent<Rigidbody>();
@@ -204,6 +293,9 @@ public class RivalFleet : MonoBehaviour
         vehicle.kineticFriction = 0.5f;
         vehicle.driveForce = 150f;
         vehicle.Tune(body.SurfaceGravity, roverSag, 0.9f);
+        var driver = root.AddComponent<RouteDriver>();
+        driver.body = body;
+        driver.cruiseSpeed = cruiseSpeed;
         return vehicle;
     }
 

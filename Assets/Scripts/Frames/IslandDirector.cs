@@ -155,8 +155,12 @@ public class IslandDirector : MonoBehaviour
         return near != null ? near.Scene : CreateIsland(bodyPoint).Scene;
     }
 
-    /// <summary>Manage a vehicle: place it now and move it as it goes. Radius bounds what touches the ground.</summary>
-    public void Register(Rigidbody vehicle, float radius)
+    /// <summary>
+    /// Manage a vehicle: place it now (unless <paramref name="place"/> is false: a vehicle a
+    /// load just put in its saved scene stays there until the next check) and move it as it
+    /// goes. Radius bounds what touches the ground.
+    /// </summary>
+    public void Register(Rigidbody vehicle, float radius, bool place = true)
     {
         if (members.Exists(m => m.rb == vehicle))
             return;
@@ -171,8 +175,12 @@ public class IslandDirector : MonoBehaviour
         if (island != null && island.Reference == null)
             island.Reference = vehicle.transform;
         SetHidden(vehicle, island != null);
-        Place(members[^1], BodyPosition(FocusPosition()));
+        if (place)
+            Place(members[^1], BodyPosition(FocusPosition()));
     }
+
+    /// <summary>True if <paramref name="vehicle"/> is managed.</summary>
+    public bool Manages(Rigidbody vehicle) => members.Exists(m => m.rb == vehicle);
 
     public void Unregister(Rigidbody vehicle)
     {
@@ -276,6 +284,7 @@ public class IslandDirector : MonoBehaviour
             s.material = mainStreamer.material;
             s.margin = mainStreamer.margin;
             s.leadTime = mainStreamer.leadTime;
+            s.leadRealSeconds = mainStreamer.leadRealSeconds;
             s.keepSeconds = mainStreamer.keepSeconds;
             s.maxJobs = mainStreamer.maxJobs;
             s.maxActivationsPerFrame = mainStreamer.maxActivationsPerFrame;

@@ -187,7 +187,17 @@ public class SimulationLoop : MonoBehaviour
     /// <summary>Does anything in the scene need PhysX steps, or only the orbits?</summary>
     public static bool PhysicsActive => GravityBody.ActiveCount > 0;
 
-    void Update() => Advance(Time.unscaledDeltaTime);
+    /// <summary>
+    /// Advance once per Unity frame from Update (default). Tests that call <see cref="Advance"/>
+    /// themselves turn it off; disabling the loop instead would hand physics back to FixedUpdate.
+    /// </summary>
+    public bool AdvanceInUpdate { get; set; } = true;
+
+    void Update()
+    {
+        if (AdvanceInUpdate)
+            Advance(Time.unscaledDeltaTime);
+    }
 
     /// <summary>
     /// Where rendering stands between the last two physics steps, 0 (previous step) to 1

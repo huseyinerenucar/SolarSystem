@@ -37,6 +37,8 @@ public class UIToolkitProcessor : MonoBehaviour
     private static readonly int MainTex = Shader.PropertyToID("_MainTex");
     private static readonly int ForegroundColor = Shader.PropertyToID("_ForegroundColor");
     private TimeControl timeControl;
+    /// <summary>The time panel's controller; null before Start.</summary>
+    public TimeControl TimeControl => timeControl;
     private TimeControlView timeView;
     private InputAction pauseAction, fasterAction, slowerAction;
 

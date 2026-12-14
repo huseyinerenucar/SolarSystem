@@ -39,6 +39,7 @@ public sealed class TimeControl : IDisposable
     int customIndex;
     bool userChange;
     bool stoppedByEvents;
+    string notice;
     double sinceChange;
 
     public TimeControl(GameClock clock, double customRate = 10)
@@ -184,7 +185,7 @@ public sealed class TimeControl : IDisposable
         get
         {
             if (lastEvents.Count == 0)
-                return "";
+                return notice ?? "";
             var names = new List<string>(lastEvents.Count);
             foreach (ClockEvent e in lastEvents)
                 names.Add(e.Name);
@@ -255,8 +256,18 @@ public sealed class TimeControl : IDisposable
         Limited = false;
     }
 
+    /// <summary>
+    /// A one-line note for the player ("Saved", "Load failed: …"), shown where events are until
+    /// the next speed change or event.
+    /// </summary>
+    public void Notify(string text) => notice = string.IsNullOrEmpty(text) ? null : text;
+
+    /// <summary>The note from <see cref="Notify"/>, or null.</summary>
+    public string Notice => notice;
+
     void Apply(ClockMode mode)
     {
+        notice = null;
         lastEvents.Clear();
         stoppedByEvents = false;
         userChange = true;
@@ -294,6 +305,7 @@ public sealed class TimeControl : IDisposable
     {
         // A pause the events caused reports them as the stop; events in real time are notes.
         bool stop = stoppedByEvents && clock.Mode == ClockMode.Paused;
+        notice = null;
         lastEvents.Clear();
         lastEvents.AddRange(events);
         stoppedByEvents = stop;

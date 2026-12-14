@@ -366,4 +366,99 @@ public class SurfaceDropTests
         Assert.AreEqual(4, Grounded(v));
         Assert.Less((BodyPoint(v.Body) - rest).magnitude, 0.01, "the rover moved on the way back");
     }
+
+    static List<SaveId> SavedRovers()
+    {
+        var list = new List<SaveId>();
+        foreach (SaveId e in SaveId.All)
+            if (e.kind == RivalFleet.RoverKind)
+                list.Add(e);
+        list.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
+        return list;
+    }
+
+    /// <summary>
+    /// Stage 2.4: a rival fleet's rovers are saved entities. A load rebuilds them where the save
+    /// put them, the fleet takes them over (one director registration each, the right streamer)
+    /// and their drivers go on along their routes; loading twice leaves one fleet.
+    /// </summary>
+    [UnityTest]
+    public IEnumerator RivalFleetSavesAndLoads()
+    {
+        Rig rig = Build();
+        GameObject fleetObject = Make("Rival Fleet");
+        fleetObject.SetActive(false);
+        RivalFleet fleet = fleetObject.AddComponent<RivalFleet>();
+        fleet.bodyName = rig.moon.bodyName;
+        fleet.rovers = 2;
+        fleet.latitude = 0.5f;
+        fleet.longitude = 0.5f;
+        fleet.spacing = 150f;
+        fleet.circleRadius = 50f;
+        fleet.searchRadius = 1500f;
+        fleet.maxSlope = 10f;
+        fleetObject.SetActive(true);
+        for (int i = 0; i < 100 && !fleet.Ready; i++)
+            yield return null;
+        Assert.IsTrue(fleet.Ready, "the fleet did not start");
+        Assert.AreEqual(2, fleet.Fleet.Count);
+        foreach (SuspensionVehicle v in fleet.Fleet)
+            created.Add(v.gameObject);
+        CollectionAssert.AreEqual(new[] { "rival-1", "rival-2" }, SavedRovers().ConvertAll(e => e.id));
+
+        yield return RunSteps(rig, 500);
+        IslandDirector director = rig.surface.Director;
+        var savedAt = new System.DateTime(2026, 1, 1, 0, 0, 0, System.DateTimeKind.Utc);
+        byte[] save = GameSave.Capture(rig.loop, savedUtc: savedAt);
+        var progress = new double[2];
+        var where = new Vector3D[2];
+        var scenes = new string[2];
+        for (int i = 0; i < 2; i++)
+        {
+            SuspensionVehicle v = fleet.Fleet[i];
+            progress[i] = v.GetComponent<RouteDriver>().Progress;
+            where[i] = new Vector3D(v.Body.position) + PhysicsIsland.FrameOf(v.gameObject.scene).anchor;
+            scenes[i] = v.gameObject.scene.name;
+            Assert.Greater(progress[i], 5.0, $"{v.name} did not drive before the save");
+        }
+        var before = new List<SuspensionVehicle>(fleet.Fleet);
+        yield return RunSteps(rig, 300);
+
+        for (int load = 0; load < 2; load++)
+        {
+            GameSave.Restore(rig.loop, save);
+            yield return null; // the rovers a load replaced are destroyed
+            Assert.AreEqual(2, fleet.Fleet.Count, $"load {load + 1}: the fleet did not take two rovers over");
+            Assert.AreEqual(2, SavedRovers().Count, $"load {load + 1}: rovers of an earlier run are left");
+            int managed = 0;
+            foreach (Rigidbody rb in director.Vehicles)
+                managed++;
+            Assert.AreEqual(2, managed, $"load {load + 1}: the director manages old or doubled rovers");
+            for (int i = 0; i < 2; i++)
+            {
+                SuspensionVehicle v = fleet.Fleet[i];
+                created.Add(v.gameObject);
+                Assert.IsFalse(before.Contains(v), "a spawned rover was not rebuilt");
+                Assert.AreEqual($"rival-{i + 1}", v.GetComponent<SaveId>().id);
+                Assert.AreEqual($"Rival {i + 1}", v.name);
+                Assert.IsTrue(director.Manages(v.Body));
+                Assert.AreEqual(scenes[i], v.gameObject.scene.name, "the rover is in another scene than at the save");
+                Vector3D at = new Vector3D(v.Body.position) + PhysicsIsland.FrameOf(v.gameObject.scene).anchor;
+                Assert.Less((at - where[i]).magnitude, 1e-3, "the rover moved in the load");
+                RouteDriver driver = v.GetComponent<RouteDriver>();
+                Assert.AreEqual(progress[i], driver.Progress, "the route progress was not restored");
+                Assert.AreSame(rig.moon, driver.body);
+            }
+            CollectionAssert.AreEqual(save, GameSave.Capture(rig.loop, savedUtc: savedAt), "the loaded game saves differently");
+            before = new List<SuspensionVehicle>(fleet.Fleet);
+        }
+
+        yield return RunSteps(rig, 500);
+        for (int i = 0; i < 2; i++)
+        {
+            SuspensionVehicle v = fleet.Fleet[i];
+            Assert.Greater(v.GetComponent<RouteDriver>().Progress, progress[i] + 5.0, $"{v.name} did not drive on after the load");
+            Assert.GreaterOrEqual(Grounded(v), 3, $"{v.name} lost the ground after the load");
+        }
+    }
 }

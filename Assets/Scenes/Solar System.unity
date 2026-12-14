@@ -91605,6 +91605,7 @@ GameObject:
   - component: {fileID: 812149390}
   - component: {fileID: 812149389}
   - component: {fileID: 812149391}
+  - component: {fileID: 812149392}
   m_Layer: 5
   m_Name: MainUI
   m_TagString: Untagged
@@ -91669,6 +91670,19 @@ MonoBehaviour:
   scriptableVariables: {fileID: 11400000, guid: a7bd7852dd394ad4f8a92698003e5d23, type: 2}
   uiDocument: {fileID: 812149389}
   startCustomRate: 10
+--- !u!114 &812149392
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 812149388}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57c84a37dae68714599d3ad83430d0d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::SaveController
+  folder: 
 --- !u!1 &874860218
 GameObject:
   m_ObjectHideFlags: 0
@@ -92103,6 +92117,7 @@ GameObject:
   - component: {fileID: 1310988862}
   - component: {fileID: 1310988863}
   - component: {fileID: 1310988864}
+  - component: {fileID: 1310988865}
   m_Layer: 0
   m_Name: DebugPlayer
   m_TagString: Untagged
@@ -92174,6 +92189,20 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 112
   m_CollisionDetection: 2
+--- !u!114 &1310988865
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1310988861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4fa23a3f044d62449cc7c886b6ca430, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::SaveId
+  id: player-camera
+  kind: 
 --- !u!1 &1332340586
 GameObject:
   m_ObjectHideFlags: 0

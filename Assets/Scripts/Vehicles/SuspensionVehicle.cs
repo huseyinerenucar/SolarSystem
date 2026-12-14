@@ -368,6 +368,8 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     /// compression (the damper's rate) and sliding (static or kinetic friction). The rest of
     /// a wheel's state is recomputed every step.
     /// </summary>
+    public int StateVersion => 1;
+
     public void WriteState(SaveWriter w)
     {
         w.Write(throttle);

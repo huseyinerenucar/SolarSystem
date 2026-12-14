@@ -17,16 +17,45 @@ using UnityEngine.SceneManagement;
 /// (writing a velocity wakes a body, sleeping clears its velocity).
 ///
 /// Save and load only between steps, never from a step callback.
-/// See docs/yol-haritasi.md, stage 1.5.
+/// See docs/yol-haritasi.md, stages 1.5 and 2.4.
+///
+/// Versions. <see cref="Version"/> is the layout of the file: raise it when a block is added,
+/// removed or changed here, and teach <see cref="Parse"/> to read the older layout too (it
+/// branches on the save's version; saves from <see cref="OldestReadable"/> on load). Saves
+/// from a newer build are refused. An <see cref="ISaveable"/> component versions its own
+/// block with <see cref="ISaveable.StateVersion"/>: raise that when its payload changes and
+/// read older payloads by <see cref="SaveReader.StateVersion"/>; the file version stays.
+/// A new system that saves through an entity's component needs only that; one that adds a
+/// block of its own raises the file version.
+///
+/// History: 1 stage 1.5; 2 rigidbodies, joints and articulations; 3 kinematic flag and mass;
+/// 4 physics islands; 5 non-rotating frame; 6 header (game time, date, scene, build, label)
+/// and component state versions.
 /// </summary>
 public static class GameSave
 {
     const int Magic = 0x56415353; // "SSAV"
-    public const int Version = 5;
+    public const int Version = 6;
+    /// <summary>The oldest save version this build still loads.</summary>
+    public const int OldestReadable = 5;
+    const int MaxHeaderBytes = 64 * 1024;
+
+    /// <summary>
+    /// After a load has put every entity back, before the loop resets: owners of spawned
+    /// entities (a fleet) take the rebuilt objects over here.
+    /// </summary>
+    public static event Action<SimulationLoop> Loaded;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetOnPlay() => Loaded = null;
 
     // ---- Capture ------------------------------------------------------------------------
 
-    public static byte[] Capture(SimulationLoop loop)
+    /// <summary>
+    /// Save the game. <paramref name="label"/> is shown with the save in a list;
+    /// <paramref name="savedUtc"/> is now unless given (tests that compare saves give one).
+    /// </summary>
+    public static byte[] Capture(SimulationLoop loop, string label = null, DateTime? savedUtc = null)
     {
         if (loop == null)
             throw new ArgumentNullException(nameof(loop));
@@ -38,6 +67,16 @@ public static class GameSave
         {
             w.Write(Magic);
             w.Write(Version);
+            var header = new SaveHeader
+            {
+                version = Version,
+                gameTime = loop.Clock.Time,
+                savedUtc = savedUtc ?? DateTime.UtcNow,
+                scene = loop.gameObject.scene.name,
+                build = Application.version,
+                label = label,
+            };
+            w.Block(header.Write);
             w.Block(loop.Clock.Write);
             w.Block(loop.Random.Write);
             w.Block(b => WriteOrbits(b, loop));
@@ -123,16 +162,20 @@ public static class GameSave
         foreach (Rigidbody rb in bodies)
         {
             w.Write(PathOf(e.transform, rb.transform));
-            w.Write(rb.position);
-            w.Write(rb.rotation);
-            w.Write(rb.isKinematic);
+            // A kinematic body's pose is the one its owner placed (transform and body together):
+            // PhysX's pose does not survive a set-and-read exactly, and a kinematic body's
+            // sleep state cannot be restored, so neither belongs in the save.
+            bool kinematic = rb.isKinematic;
+            w.Write(kinematic ? rb.transform.position : rb.position);
+            w.Write(kinematic ? rb.transform.rotation : rb.rotation);
+            w.Write(kinematic);
             w.Write(rb.mass);
             w.Write(rb.centerOfMass);
             w.Write(rb.inertiaTensor);
             w.Write(rb.inertiaTensorRotation);
             w.Write(rb.linearVelocity);
             w.Write(rb.angularVelocity);
-            w.Write(rb.IsSleeping());
+            w.Write(!kinematic && rb.IsSleeping());
         }
 
         // Joint poses follow from the bodies; what gameplay changes on a joint is its drive.
@@ -161,6 +204,7 @@ public static class GameSave
         foreach ((string key, ISaveable part) in parts)
         {
             w.Write(key);
+            w.Write(part.StateVersion);
             w.Block(part.WriteState);
         }
     }
@@ -260,7 +304,7 @@ public static class GameSave
         public readonly List<Body> bodies = new();
         public readonly List<(string path, int index, byte[] drive)> joints = new();
         public readonly List<(string path, Articulation state)> articulations = new();
-        public readonly List<(string key, byte[] state)> parts = new();
+        public readonly List<(string key, int version, byte[] state)> parts = new();
     }
 
     sealed class Body
@@ -295,6 +339,8 @@ public static class GameSave
 
     sealed class Parsed
     {
+        public int version;
+        public SaveHeader header;
         public byte[] clock, random;
         public double nBodyTime;
         public readonly List<(CelestialBody body, byte[] state)> bodies = new();
@@ -414,7 +460,7 @@ public static class GameSave
                 SetFloats(root, root.SetDriveTargetVelocities, root.GetDriveTargetVelocities, a.driveTargetVelocities, e, "drive target velocities");
             }
             List<(string key, ISaveable part)> parts = Parts(e);
-            foreach ((string key, byte[] state) in s.parts)
+            foreach ((string key, int version, byte[] state) in s.parts)
             {
                 int i = parts.FindIndex(x => x.key == key);
                 if (i < 0)
@@ -422,7 +468,14 @@ public static class GameSave
                     Debug.LogWarning($"Save: {e.id} has no component '{key}' any more; its state is skipped.", e);
                     continue;
                 }
-                SaveReader.Open(state, parts[i].part.ReadState);
+                // Placed entities were checked in Parse; a spawned one's factory may have built
+                // an older component than the save's.
+                if (version > parts[i].part.StateVersion)
+                {
+                    Debug.LogWarning($"Save: {e.id}'s '{key}' state is version {version}, this build reads {parts[i].part.StateVersion}; skipped.", e);
+                    continue;
+                }
+                SaveReader.Open(state, parts[i].part.ReadState, version);
             }
         }
 
@@ -471,6 +524,7 @@ public static class GameSave
         }
         if (IslandDirector.Instance != null)
             IslandDirector.Instance.AfterLoad();
+        Loaded?.Invoke(loop);
 
         if (p.referenceId != null && loop.FloatingOrigin != null)
         {
@@ -491,17 +545,17 @@ public static class GameSave
         {
             using var buffer = new MemoryStream(save, false);
             using var r = new SaveReader(buffer);
-            if (r.ReadInt() != Magic)
-                throw new InvalidDataException("Not a save file.");
-            int version = r.ReadInt();
-            if (version != Version)
-                throw new InvalidDataException($"Save version {version}; this build reads {Version}.");
+            p.version = ReadVersion(r);
+            if (p.version >= 6)
+                p.header = ParseHeader(r.ReadBlockBytes(), p.version);
             p.clock = r.ReadBlockBytes();
             p.random = r.ReadBlockBytes();
             r.Block(b => ParseOrbits(b, loop, p));
             r.Block(b => p.frame = ParseFrame(b, loop));
             r.Block(b => ParseIslands(b, loop, p));
             r.Block(b => ParseEntities(b, p));
+            if (p.version < 6)
+                p.header = HeaderFromClock(p.clock, p.version);
             r.Block(b => p.referenceId = b.ReadString());
             if (buffer.Position != buffer.Length)
                 throw new InvalidDataException("Bytes after the end of the save.");
@@ -624,12 +678,14 @@ public static class GameSave
                 throw new InvalidDataException($"No factory for saved kind '{e.kind}' (entity {e.id}).");
             if (e.kind == null && SaveId.Find(e.id) == null)
                 throw new InvalidDataException($"The scene has no placed entity '{e.id}'.");
-            r.Block(b => ParseEntity(b, e));
+            r.Block(b => ParseEntity(b, e, p.version));
+            if (e.kind == null)
+                CheckStateVersions(e);
             p.entities.Add(e);
         }
     }
 
-    static void ParseEntity(SaveReader r, Entity e)
+    static void ParseEntity(SaveReader r, Entity e, int version)
     {
         e.position = r.ReadVector3();
         e.rotation = r.ReadQuaternion();
@@ -675,7 +731,24 @@ public static class GameSave
         for (int i = 0; i < count; i++)
         {
             string key = r.ReadString();
-            e.parts.Add((key, r.ReadBlockBytes()));
+            // Before version 6 components had no state version: theirs was 1.
+            int stateVersion = version >= 6 ? r.ReadInt() : 1;
+            if (stateVersion < 1)
+                throw new InvalidDataException($"Entity {e.id}: bad state version {stateVersion} for '{key}'.");
+            e.parts.Add((key, stateVersion, r.ReadBlockBytes()));
+        }
+    }
+
+    /// <summary>A placed entity's components must read the state versions the save has.</summary>
+    static void CheckStateVersions(Entity e)
+    {
+        SaveId placed = SaveId.Find(e.id);
+        List<(string key, ISaveable part)> parts = Parts(placed);
+        foreach ((string key, int version, byte[] _) in e.parts)
+        {
+            int i = parts.FindIndex(x => x.key == key);
+            if (i >= 0 && version > parts[i].part.StateVersion)
+                throw new InvalidDataException($"Entity {e.id}: '{key}' state is version {version}, this build reads {parts[i].part.StateVersion}.");
         }
     }
 
@@ -687,15 +760,97 @@ public static class GameSave
         return n;
     }
 
+    // ---- Header -------------------------------------------------------------------------
+
+    /// <summary>Magic and version; refuses what is not a save, or a version this build does not read.</summary>
+    static int ReadVersion(SaveReader r)
+    {
+        if (r.ReadInt() != Magic)
+            throw new InvalidDataException("Not a save file.");
+        int version = r.ReadInt();
+        if (version > Version)
+            throw new InvalidDataException($"Save version {version} is from a newer build; this build reads up to {Version}.");
+        if (version < OldestReadable)
+            throw new InvalidDataException($"Save version {version} is too old; this build reads {OldestReadable} to {Version}.");
+        return version;
+    }
+
+    /// <summary>
+    /// What a save is (game time, date, scene, build, label) without loading it or reading
+    /// more than its start. Saves before version 6 have no header: their game time comes
+    /// from the clock block, the rest is unknown. Throws <see cref="InvalidDataException"/>
+    /// on a damaged save or one from a newer build.
+    /// </summary>
+    public static SaveHeader ReadHeader(Stream stream)
+    {
+        if (stream == null)
+            throw new ArgumentNullException(nameof(stream));
+        try
+        {
+            using var r = new SaveReader(stream);
+            int version = ReadVersion(r);
+            if (version >= 6)
+            {
+                int length = r.ReadInt();
+                if (length < 0 || length > MaxHeaderBytes)
+                    throw new InvalidDataException($"Bad save header length {length}.");
+                stream.Seek(-4, SeekOrigin.Current);
+                return ParseHeader(r.ReadBlockBytes(), version);
+            }
+            return HeaderFromClock(r.ReadBlockBytes(), version);
+        }
+        catch (EndOfStreamException e)
+        {
+            throw new InvalidDataException("The save is cut short.", e);
+        }
+    }
+
+    public static SaveHeader ReadHeader(byte[] save)
+    {
+        if (save == null)
+            throw new ArgumentNullException(nameof(save));
+        using var buffer = new MemoryStream(save, false);
+        return ReadHeader(buffer);
+    }
+
+    static SaveHeader ParseHeader(byte[] block, int version)
+    {
+        if (block.Length > MaxHeaderBytes)
+            throw new InvalidDataException($"Bad save header length {block.Length}.");
+        var header = new SaveHeader { version = version };
+        SaveReader.Open(block, header.Read);
+        return header;
+    }
+
+    static SaveHeader HeaderFromClock(byte[] clock, int version)
+    {
+        var header = new SaveHeader { version = version };
+        SaveReader.Open(clock, r =>
+        {
+            double epoch = r.ReadDouble();
+            long ticks = r.ReadLong();
+            double step = r.ReadDouble();
+            header.gameTime = epoch + ticks * step;
+        });
+        return header;
+    }
+
     // ---- Files --------------------------------------------------------------------------
 
-    /// <summary>Write <paramref name="save"/> to a temporary file, then replace <paramref name="path"/> with it.</summary>
-    public static void WriteFile(string path, byte[] save)
+    /// <summary>
+    /// Write <paramref name="save"/> to a temporary file, then replace <paramref name="path"/>
+    /// with it; the replaced file is kept as <paramref name="backup"/> if one is given.
+    /// </summary>
+    public static void WriteFile(string path, byte[] save, string backup = null)
     {
         string temporary = path + ".tmp";
         File.WriteAllBytes(temporary, save);
         if (File.Exists(path))
-            File.Replace(temporary, path, null);
+        {
+            if (backup != null && File.Exists(backup))
+                File.Delete(backup);
+            File.Replace(temporary, path, backup);
+        }
         else
             File.Move(temporary, path);
     }
@@ -799,5 +954,46 @@ public static class GameSave
             parts.Add((n == 0 ? type : $"{type}#{n}", saveable));
         }
         return parts;
+    }
+}
+
+/// <summary>
+/// The start of a save (version 6 on), readable without loading it: what a save list shows.
+/// Read by <see cref="GameSave.ReadHeader(byte[])"/>. New fields go at the end of the block;
+/// an older reader stops before them.
+/// </summary>
+public sealed class SaveHeader
+{
+    public int version;
+    /// <summary>Game clock time, seconds.</summary>
+    public double gameTime;
+    /// <summary>When it was saved, UTC; null if unknown (saves before version 6).</summary>
+    public DateTime? savedUtc;
+    /// <summary>Scene it was saved from; null if unknown.</summary>
+    public string scene;
+    /// <summary><see cref="Application.version"/> of the build that saved it; null if unknown.</summary>
+    public string build;
+    /// <summary>Name the player or the game gave it; may be null.</summary>
+    public string label;
+
+    internal void Write(SaveWriter w)
+    {
+        w.Write(gameTime);
+        w.Write(savedUtc.HasValue ? savedUtc.Value.Ticks : 0L);
+        w.Write(scene);
+        w.Write(build);
+        w.Write(label);
+    }
+
+    internal void Read(SaveReader r)
+    {
+        gameTime = r.ReadDouble();
+        long ticks = r.ReadLong();
+        if (ticks < 0 || ticks > DateTime.MaxValue.Ticks)
+            throw new InvalidDataException($"Bad save date {ticks}.");
+        savedUtc = ticks == 0 ? null : new DateTime(ticks, DateTimeKind.Utc);
+        scene = r.ReadString();
+        build = r.ReadString();
+        label = r.ReadString();
     }
 }

@@ -101,6 +101,9 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         }
     }
 
+    public int StateVersion => 1;
+
+
     public void WriteState(SaveWriter w)
     {
         w.Write((int)Status);

@@ -106,6 +106,8 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
     public float margin = 150f;
     [Tooltip("Simulated seconds of travel loaded ahead of each vehicle.")]
     public float leadTime = 20f;
+    [Tooltip("In fast-forward: real seconds of travel loaded ahead, enough to bake the tiles before the vehicle arrives.")]
+    public float leadRealSeconds = 1f;
     [Tooltip("Real seconds an unneeded tile stays before it is dropped.")]
     public float keepSeconds = 10f;
     [Tooltip("Height jobs in flight at most.")]
@@ -412,10 +414,15 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
     {
         wanted.Clear();
         double tile = grid.TileSize(Radius);
+        // Simulated seconds of travel to load ahead. In fast-forward the lead only has to cover
+        // the travel while tiles bake (leadRealSeconds of real time): a lead of leadTime × rate
+        // (5 km at 100×) along the momentary heading loaded thousands of tiles around a turning
+        // vehicle and slowed every step (stage 2.5).
         float rate = 1f;
         SimulationLoop loop = SimulationLoop.Instance;
         if (loop != null && loop.Clock.Mode == ClockMode.FastForward)
             rate = (float)Math.Max(1, loop.Clock.FastForwardRate);
+        float leadSeconds = Mathf.Max(leadTime, leadRealSeconds * rate);
         foreach (Vehicle v in vehicles)
         {
             if (v.body == null)
@@ -425,9 +432,9 @@ public class TerrainChunkStreamer : MonoBehaviour, SimulationLoop.IStepGate
             // High above the ground (orbit, a descent still far off) a vehicle needs no tiles yet.
             double3 at = SceneToBody(position);
             double descent = Math.Max(0, -math.dot(SceneToBody(position + velocity) - at, math.normalize(at)));
-            if (Clearance(v, at) - descent * leadTime * rate > 2 * (v.radius + margin) + 10)
+            if (Clearance(v, at) - descent * leadSeconds > 2 * (v.radius + margin) + 10)
                 continue;
-            float lead = Mathf.Min(velocity.magnitude * leadTime * rate, 5000f);
+            float lead = Mathf.Min(velocity.magnitude * leadSeconds, 5000f);
             Vector3 heading = velocity.sqrMagnitude > 1e-6f ? velocity.normalized : Vector3.zero;
             float stride = (float)tile * 0.5f;
             for (float s = 0; ; s += stride)

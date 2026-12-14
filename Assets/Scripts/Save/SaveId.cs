@@ -54,10 +54,22 @@ public class SaveId : MonoBehaviour
     }
 }
 
-/// <summary>A component that keeps state across a save. Each writes and reads its own block.</summary>
+/// <summary>
+/// A component that keeps state across a save. Each writes and reads its own block, keyed by
+/// its type's full name and its index among components of that type in the entity, so
+/// renaming the type or reordering two of the same type loses or swaps their state.
+/// </summary>
 public interface ISaveable
 {
+    /// <summary>
+    /// Version of the block <see cref="WriteState"/> writes, from 1. Raise it when the block
+    /// changes, and have <see cref="ReadState"/> read the older blocks by
+    /// <see cref="SaveReader.StateVersion"/>. A save with a newer version than this is not
+    /// applied to the component.
+    /// </summary>
+    int StateVersion { get; }
     void WriteState(SaveWriter w);
+    /// <summary>Read a block that <see cref="WriteState"/> wrote at <see cref="SaveReader.StateVersion"/>.</summary>
     void ReadState(SaveReader r);
 }
 

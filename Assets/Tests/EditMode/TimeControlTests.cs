@@ -130,6 +130,29 @@ public class TimeControlTests
     }
 
     [Test]
+    public void NoticeShowsUntilTheNextSpeedChangeOrEvent()
+    {
+        var clock = new GameClock(Step);
+        using var control = new TimeControl(clock);
+        control.Notify("Saved (12 KiB)");
+        Assert.AreEqual("Saved (12 KiB)", control.EventLine);
+        control.Press(TimeSpeed.Two);
+        Assert.AreEqual("", control.EventLine, "a speed change clears the notice");
+        Assert.IsNull(control.Notice);
+
+        control.Notify("Loaded");
+        clock.Schedule("Delivery due", 0.1);
+        TicksUntilEvent(clock, 100);
+        StringAssert.StartsWith("Stopped: Delivery due", control.EventLine, "an event replaces the notice");
+        control.TogglePause();
+        Assert.AreEqual("", control.EventLine, "the notice does not come back after the event line clears");
+
+        control.Notify("x");
+        control.Notify(null);
+        Assert.AreEqual("", control.EventLine);
+    }
+
+    [Test]
     public void TakingControlClearsTheStopNotice()
     {
         var clock = new GameClock(Step);

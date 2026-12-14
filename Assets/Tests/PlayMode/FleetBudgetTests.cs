@@ -19,10 +19,12 @@ using Object = UnityEngine.Object;
 /// and why distant vehicles need islands (float precision 30 km from the origin).
 /// Numbers are from the editor; a player build is faster. Results: docs/yol-haritasi.md.
 /// </summary>
-public class FleetBudgetTests
+public partial class FleetBudgetTests
 {
     const float MoonRadius = 36195.83f;
     const float MoonGravity = 1.62f;
+    /// <summary>A fixed save date, so two captures of the same game compare byte for byte.</summary>
+    static readonly DateTime SavedAt = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     const float Step = 0.02f;
     const float Sag = 0.12f;
     const float CircleRadius = 50f;
@@ -704,7 +706,7 @@ public class FleetBudgetTests
         yield return RunGated(rig, 300);
         Assert.IsTrue(PhysicsIsland.IsIsland(v.gameObject.scene));
 
-        byte[] save = GameSave.Capture(rig.loop);
+        byte[] save = GameSave.Capture(rig.loop, savedUtc: SavedAt);
         string islandName = v.gameObject.scene.name;
         Vector3 pose = v.transform.position;
         yield return RunGated(rig, 200);
@@ -717,7 +719,7 @@ public class FleetBudgetTests
         Assert.IsTrue(PhysicsIsland.IsIsland(v.gameObject.scene), "the rival did not go back to an island");
         Assert.AreEqual(islandName, v.gameObject.scene.name);
         Assert.AreEqual(pose, v.transform.position);
-        CollectionAssert.AreEqual(save, GameSave.Capture(rig.loop), "the loaded game saves differently");
+        CollectionAssert.AreEqual(save, GameSave.Capture(rig.loop, savedUtc: SavedAt), "the loaded game saves differently");
         yield return RunGated(rig, 100);
         Assert.IsTrue(OnGround(v), "the loaded rival lost the ground");
     }
