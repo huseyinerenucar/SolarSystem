@@ -157,8 +157,7 @@ public class SaveLoadTests
         vehicle.wheels = wheels;
         vehicle.wheelRadius = 0.4f;
         vehicle.restLength = 0.4f;
-        vehicle.staticFriction = 0.6f;
-        vehicle.kineticFriction = 0.5f;
+        vehicle.defaultSoil = Soil.Hard(0.6f, 0.5f);
         vehicle.driveForce = 150f;
         vehicle.Tune(MoonGravity, 0.12f, 0.9f);
         var id = root.AddComponent<SaveId>();
@@ -456,9 +455,44 @@ public class SaveLoadTests
         w.Write(parts);
         for (int i = 0; i < parts; i++)
         {
-            w.Write(r.ReadString());
-            Assert.AreEqual(1, r.ReadInt(), "this rewrite only knows version 1 component blocks");
-            w.WriteBlock(r.ReadBlockBytes());
+            string key = r.ReadString();
+            w.Write(key);
+            int version = r.ReadInt();
+            byte[] block = r.ReadBlockBytes();
+            if (key == typeof(SuspensionVehicle).FullName && version == 2)
+                w.Block(b => SaveReader.Open(block, v => VehicleAsVersion1(v, b)));
+            else
+            {
+                Assert.AreEqual(1, version, "this rewrite only knows version 1 component blocks");
+                w.WriteBlock(block);
+            }
+        }
+        Assert.IsTrue(r.AtEnd);
+    }
+
+    /// <summary>
+    /// A version 2 SuspensionVehicle block as version 1 wrote it: without the wheels' spin.
+    /// The save is taken with the brakes on, so every wheel is locked and version 1 (spin 0)
+    /// loads the same state.
+    /// </summary>
+    static void VehicleAsVersion1(SaveReader r, SaveWriter w)
+    {
+        w.Write(r.ReadFloat());
+        w.Write(r.ReadFloat());
+        w.Write(r.ReadFloat());
+        w.Write(r.ReadBool());
+        w.Write(r.ReadInt());
+        int wheels = r.ReadInt();
+        w.Write(wheels);
+        for (int i = 0; i < wheels; i++)
+        {
+            w.Write(r.ReadBool());
+            w.Write(r.ReadFloat());
+            w.Write(r.ReadFloat());
+            w.Write(r.ReadFloat());
+            w.Write(r.ReadFloat());
+            w.Write(r.ReadBool());
+            Assert.AreEqual(0f, r.ReadFloat(), "a braked wheel spins at the save");
         }
         Assert.IsTrue(r.AtEnd);
     }

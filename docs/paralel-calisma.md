@@ -33,7 +33,7 @@ Ajan adları: `codex` (gpt-6.3-astra; zor kodlama), `codex-cheap` (gpt-6.2-sol; 
 
 ## İş paketleri
 
-Durum: 2026-12-14. Aşama 2.5 (performans bütçeleri) ana checkout’ta sürüyor; Aşama 3’ün editöre bağlı maddeleri (3.2 lastik ayarı, 3.3 sürücülü kontrol, 3.5 başlangıç aracı) sırayla, ana oturumda yapılır.
+Durum: 2026-12-14. Aşama 2.5, 3.1 (parça tanımları) ve 3.2 (zemin ve lastik modeli) yapıldı; Aşama 3’ün editöre bağlı kalan maddeleri (3.3 sürücülü kontrol, 3.5 başlangıç aracı) sırayla, ana oturumda yapılır.
 
 ### Dalga 1: bağımsız, saf C# (aynı anda)
 
@@ -43,7 +43,7 @@ Durum: 2026-12-14. Aşama 2.5 (performans bütçeleri) ana checkout’ta sürüy
 | [gun-isigi](paralel-isler/gun-isigi.md) | 6.5 | `Assets/Scripts/Lighting/SolarGeometry.cs`, testi | codex-cheap, medium | yok |
 | [yasam-destegi](paralel-isler/yasam-destegi.md) | 3.4, 6.2 (çekirdek) | `Assets/Scripts/LifeSupport/`, testleri | codex, medium | yok (ısıya sonra bağlanır) |
 | [odeme-kurallari](paralel-isler/odeme-kurallari.md) | 5.1–5.2 | `Assets/Scripts/Contracts/ContractTerms.cs`, testi | codex, medium | yok; mevcut `DeliveryContract`/`Company` değişmez |
-| [parca-tanimi](paralel-isler/parca-tanimi.md) | 3.1 | `Assets/Scripts/Parts/`, testi | codex, high | yok; 3.5 buna bağlı |
+| [parca-tanimi](paralel-isler/parca-tanimi.md) | 3.1 | `Assets/Scripts/Parts/`, testi | codex, high | _Yapıldı (Claude, ana checkout)._ 3.5 buna bağlı |
 | [transfer-pencereleri](paralel-isler/transfer-pencereleri.md) | 12.1 | `Assets/Scripts/Orbits/Transfer/`, testi | codex, high | yok |
 
 Her biri ayrı klasöre yazar; ortak dosya değiştirmez. Birleştirme sırası önemsizdir.

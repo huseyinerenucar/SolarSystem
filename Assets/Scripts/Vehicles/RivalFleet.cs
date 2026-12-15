@@ -289,9 +289,9 @@ public class RivalFleet : MonoBehaviour
         vehicle.wheels = wheels;
         vehicle.wheelRadius = 0.4f;
         vehicle.restLength = 0.4f;
-        vehicle.staticFriction = 0.6f;
-        vehicle.kineticFriction = 0.5f;
         vehicle.driveForce = 150f;
+        // A flexible wire-mesh wheel like the LRV's: 7 kPa on the ground, about 2 % compaction resistance.
+        vehicle.tyrePressure = 7000f;
         vehicle.Tune(body.SurfaceGravity, roverSag, 0.9f);
         var driver = root.AddComponent<RouteDriver>();
         driver.body = body;

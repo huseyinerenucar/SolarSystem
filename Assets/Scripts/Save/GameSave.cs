@@ -164,10 +164,14 @@ public static class GameSave
             w.Write(PathOf(e.transform, rb.transform));
             // A kinematic body's pose is the one its owner placed (transform and body together):
             // PhysX's pose does not survive a set-and-read exactly, and a kinematic body's
-            // sleep state cannot be restored, so neither belongs in the save.
+            // sleep state cannot be restored, so neither belongs in the save. A dynamic root
+            // body's transform is its pose, copied from PhysX after each step; reading PhysX
+            // instead would give a loaded body back another value, since PhysX keeps the pose
+            // at the centre of mass and the set value may not survive the round trip.
             bool kinematic = rb.isKinematic;
-            w.Write(kinematic ? rb.transform.position : rb.position);
-            w.Write(kinematic ? rb.transform.rotation : rb.rotation);
+            bool transformPose = kinematic || rb.transform == e.transform;
+            w.Write(transformPose ? rb.transform.position : rb.position);
+            w.Write(transformPose ? rb.transform.rotation : rb.rotation);
             w.Write(kinematic);
             w.Write(rb.mass);
             w.Write(rb.centerOfMass);

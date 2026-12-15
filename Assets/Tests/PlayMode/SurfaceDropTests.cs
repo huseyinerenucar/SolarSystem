@@ -134,8 +134,6 @@ public class SurfaceDropTests
         vehicle.wheels = wheels;
         vehicle.wheelRadius = 0.4f;
         vehicle.restLength = 0.4f;
-        vehicle.staticFriction = 0.6f;
-        vehicle.kineticFriction = 0.5f;
         vehicle.Tune(MoonGravity, 0.12f, 0.9f);
         vehicle.parkingBrake = true;
         return vehicle;

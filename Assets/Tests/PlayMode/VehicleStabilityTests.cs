@@ -15,7 +15,7 @@ using Debug = UnityEngine.Debug;
 /// the same vehicle and joint error in a long jointed chassis at a high mass ratio, for the
 /// decision in docs/yol-haritasi.md.
 /// </summary>
-public class VehicleStabilityTests
+public partial class VehicleStabilityTests
 {
     const float MoonRadius = 36000f;
     const float MoonGravity = 1.62f;
@@ -160,8 +160,8 @@ public class VehicleStabilityTests
         vehicle.wheels = wheels;
         vehicle.wheelRadius = 0.4f;
         vehicle.restLength = 0.4f;
-        vehicle.staticFriction = MuStatic;
-        vehicle.kineticFriction = MuKinetic;
+        // Stage 1.4 measured these on hard ground with fixed friction; regolith is in TyreSoilTests.
+        vehicle.defaultSoil = Soil.Hard(MuStatic, MuKinetic);
         // Full throttle under the static limit of an evenly loaded wheel (0.6 × 324 N).
         vehicle.driveForce = 150f;
         vehicle.Tune(MoonGravity, Sag, 0.9f);
@@ -618,8 +618,7 @@ public class VehicleStabilityTests
             }
             foreach (var v in vehicles)
             {
-                v.staticFriction = MuStatic;
-                v.kineticFriction = MuKinetic;
+                v.defaultSoil = Soil.Hard(MuStatic, MuKinetic);
                 v.Tune(MoonGravity, Sag, 0.9f, Corner);
                 v.driveForce = 0.5f * MuStatic * Corner * MoonGravity;
             }

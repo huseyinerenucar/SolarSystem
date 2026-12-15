@@ -12,10 +12,13 @@ using UnityEngine;
 ///
 /// Each step, after <see cref="GravityBody"/> has added gravity, the suspension forces go in;
 /// then the tyre impulses are solved against the body's velocity predicted from every force
-/// already added. A wheel holds still (lateral, and longitudinal while braking) when the
-/// impulse it needs fits inside <see cref="staticFriction"/> × load; otherwise it slides at
-/// <see cref="kineticFriction"/>. Gravity is part of the prediction, so a braked vehicle on a
-/// slope within its friction does not creep.
+/// already added. Each wheel spins on its own (<see cref="Wheel.Spin"/>, inertia
+/// <see cref="wheelInertia"/>): drive torque turns it, the brake and the soil's compaction
+/// resistance hold it back, and the contact is solved together with the wheel, so it rolls,
+/// locks or spins. A tyre holds (lateral, and along its heading against the wheel) while the
+/// impulse it needs fits inside the ground's traction limit (<see cref="Soil"/>: regolith by
+/// Mohr–Coulomb, hard ground by friction); otherwise it slides at the sliding limit. Gravity
+/// is part of the prediction, so a braked vehicle on a slope within its traction does not creep.
 ///
 /// Runs from <see cref="SimulationLoop.BeforePhysicsStep"/>; it needs a SimulationLoop.
 /// </summary>
@@ -42,11 +45,36 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         public Vector3 ContactPoint { get; internal set; }
         public Vector3 ContactNormal { get; internal set; }
         public Collider Ground { get; internal set; }
+        /// <summary>Wheel spin, rad/s; positive rolls the vehicle forward.</summary>
+        public float Spin { get; internal set; }
+        /// <summary>Ground speed of the contact along the tyre's heading in the last step, m/s.</summary>
+        public float GroundSpeed { get; internal set; }
+        /// <summary>Soil sinkage under the tyre in the last step, m (0 on hard ground).</summary>
+        public float Sinkage { get; internal set; }
+        /// <summary>Most the ground could push on the tyre in the last step, N.</summary>
+        public float TractionLimit { get; internal set; }
+        /// <summary>Longitudinal tyre force on the vehicle in the last step, N.</summary>
+        public float Traction { get; internal set; }
+
+        /// <summary>
+        /// Longitudinal slip (ωr − v) / max(|ωr|, |v|): 0 rolling, positive spinning, −1 locked
+        /// while moving. 0 below 0.05 m/s.
+        /// </summary>
+        public float SlipRatio(float radius)
+        {
+            float rim = Spin * radius;
+            float scale = Mathf.Max(Mathf.Abs(rim), Mathf.Abs(GroundSpeed));
+            return scale < 0.05f ? 0f : (rim - GroundSpeed) / scale;
+        }
 
         internal Vector3 forward, side, arm;
         internal float invMassForward, invMassSide;
-        internal float jForward, jSide, jForwardLo, jForwardHi, limit;
+        internal float jForward, jSide, jBrake, jRoll, brakeLimit, rollLimit, limit;
+        internal Vector3 turnForward, turnSide;
         internal float lastCompression, compressionRate;
+        internal float angle;
+        internal Collider soilCollider;
+        internal Soil soil;
     }
 
     public Wheel[] wheels = Array.Empty<Wheel>();
@@ -64,13 +92,19 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     public LayerMask groundMask = ~0;
 
     [Header("Tyres")]
-    public float staticFriction = 0.6f;
-    public float kineticFriction = 0.5f;
-    [Tooltip("Rolling resistance as a fraction of the load.")]
-    public float rollingResistance = 0.02f;
-    [Tooltip("Force of each driven wheel at full throttle, newtons.")]
+    [Tooltip("Tyre width, metres: sets the contact patch and the sinkage in loose soil.")]
+    public float wheelWidth = 0.23f;
+    [Tooltip("Ground pressure of a flexible tyre, pascals; 0 for a rigid wheel. A softer tyre sinks less in loose soil.")]
+    public float tyrePressure;
+    [Tooltip("Spin inertia of each wheel about its axle, kg·m².")]
+    public float wheelInertia = 0.5f;
+    [Tooltip("Ground without a GroundSurface: lunar regolith unless set.")]
+    public Soil defaultSoil = Soil.LunarRegolith;
+    [Tooltip("Drive torque of each driven wheel at full throttle, as a force at the rim, newtons.")]
     public float driveForce = 400f;
-    [Tooltip("Largest braking force of each wheel, newtons.")]
+    [Tooltip("Rim speed where the motors' torque has fallen to zero (linear torque–speed curve), m/s.")]
+    public float topSpeed = 10f;
+    [Tooltip("Largest brake torque of each wheel, as a force at the rim, newtons.")]
     public float brakeForce = 5000f;
     [Range(1, 16)] public int solverIterations = 6;
 
@@ -173,9 +207,15 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         Vector3 up = transform.up;
         bool any = false;
         for (int i = 0; i < wheels.Length; i++)
+        {
             any |= Suspend(wheels[i], up, dt);
+            Drive(wheels[i], dt);
+        }
         if (any)
             SolveTyres(up, dt);
+        for (int i = 0; i < wheels.Length; i++)
+            if (!wheels[i].Grounded)
+                SpinFree(wheels[i], dt);
         for (int i = 0; i < wheels.Length; i++)
         {
             Wheel w = wheels[i];
@@ -209,6 +249,9 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.Load = 0f;
             w.Sliding = false;
             w.Ground = null;
+            w.Sinkage = 0f;
+            w.TractionLimit = 0f;
+            w.Traction = 0f;
             w.lastCompression = 0f;
             w.compressionRate = 0f;
             return false;
@@ -264,36 +307,52 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
 
         // Everything already added this step (gravity, frame forces, suspension) is in the
         // prediction, so the tyres hold against it.
-        Vector3 v = rb.linearVelocity + rb.GetAccumulatedForce(dt) / mass * dt;
-        Vector3 omega = rb.angularVelocity + ApplyInverseInertia(rb.GetAccumulatedTorque(dt), inertiaRotation, inverseInertia) * dt;
+        Vector3 linear = rb.linearVelocity, angular = rb.angularVelocity;
+        Vector3 v = linear + rb.GetAccumulatedForce(dt) / mass * dt;
+        Vector3 omega = angular + ApplyInverseInertia(rb.GetAccumulatedTorque(dt), inertiaRotation, inverseInertia) * dt;
 
         Quaternion steer = Quaternion.AngleAxis(steerAngle, up);
-        float braking = parkingBrake ? 1f : Mathf.Clamp01(brake);
+        float r = wheelRadius, diameter = 2f * wheelRadius;
+        // Locked wheels have no spin: the contact holds against the body alone.
+        float invWheel = parkingBrake ? 0f : r * r / wheelInertia;
+        float brakeLimit = parkingBrake ? float.PositiveInfinity : BrakeTorque() * dt;
+        Vector3 bodyForward = transform.forward, bodyUp = transform.up;
 
         foreach (Wheel w in wheels)
         {
             if (!w.Grounded)
                 continue;
             Vector3 n = w.ContactNormal;
-            Vector3 heading = w.steer ? steer * transform.forward : transform.forward;
+            Vector3 heading = w.steer ? steer * bodyForward : bodyForward;
             Vector3 f = Vector3.ProjectOnPlane(heading, n);
             if (f.sqrMagnitude < 1e-6f)
-                f = Vector3.ProjectOnPlane(transform.up, n);
+                f = Vector3.ProjectOnPlane(bodyUp, n);
             f.Normalize();
             w.forward = f;
             w.side = Vector3.Cross(n, f);
             w.arm = w.ContactPoint - com;
-            w.invMassForward = InverseMass(w.arm, w.forward, mass, inertiaRotation, inverseInertia);
-            w.invMassSide = InverseMass(w.arm, w.side, mass, inertiaRotation, inverseInertia);
+            // Spin of the body per unit impulse along each direction, and the inverse effective mass.
+            w.turnForward = ApplyInverseInertia(Vector3.Cross(w.arm, w.forward), inertiaRotation, inverseInertia);
+            w.turnSide = ApplyInverseInertia(Vector3.Cross(w.arm, w.side), inertiaRotation, inverseInertia);
+            w.invMassForward = 1f / mass + Vector3.Dot(Vector3.Cross(w.turnForward, w.arm), w.forward);
+            w.invMassSide = 1f / mass + Vector3.Dot(Vector3.Cross(w.turnSide, w.arm), w.side);
+            w.GroundSpeed = Vector3.Dot(linear + Vector3.Cross(angular, w.arm), f);
 
-            float load = w.Load * dt;
-            float resist = braking > 0f ? Mathf.Max(braking * brakeForce * dt, rollingResistance * load) : rollingResistance * load;
-            float push = w.drive && braking <= 0f ? throttle * driveForce * dt : 0f;
-            w.jForwardLo = push - resist;
-            w.jForwardHi = push + resist;
-            w.limit = (w.Sliding ? kineticFriction : staticFriction) * load;
+            SoilOf(w).Contact(w.Load, wheelWidth, diameter, w.Sliding, tyrePressure,
+                out float sinkage, out float traction, out float resistance);
+            w.Sinkage = sinkage;
+            w.TractionLimit = traction;
+            w.limit = w.TractionLimit * dt;
+            // The brake acts on the wheel's spin, up to this angular impulse; the soil's
+            // compaction resistance on the body, against its motion along the heading.
+            w.brakeLimit = brakeLimit;
+            w.rollLimit = resistance * dt;
+            if (parkingBrake)
+                w.Spin = 0f;
             w.jForward = 0f;
             w.jSide = 0f;
+            w.jBrake = 0f;
+            w.jRoll = 0f;
         }
 
         for (int iteration = 0; iteration < solverIterations; iteration++)
@@ -304,10 +363,40 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
                 if (!w.Grounded)
                     continue;
                 Vector3 velocity = v + Vector3.Cross(omega, w.arm);
-                float forward = w.jForward - Vector3.Dot(velocity, w.forward) / w.invMassForward;
-                float side = w.jSide - Vector3.Dot(velocity, w.side) / w.invMassSide;
-                forward = Mathf.Clamp(forward, w.jForwardLo, w.jForwardHi);
+                float u = Vector3.Dot(velocity, w.forward);
 
+                // Compaction resistance: the soil ahead of the sunken tyre pushes back on the
+                // body, whether the tyre rolls or slides (drawbar pull = thrust − R_c), and up
+                // to R_c it holds a body that would start to move.
+                float roll = Mathf.Clamp(w.jRoll - u / w.invMassForward, -w.rollLimit, w.rollLimit);
+                if (roll != w.jRoll)
+                {
+                    float push = roll - w.jRoll;
+                    w.jRoll = roll;
+                    v += w.forward * (push / mass);
+                    omega += w.turnForward * push;
+                    velocity = v + Vector3.Cross(omega, w.arm);
+                    u = Vector3.Dot(velocity, w.forward);
+                }
+                float spinBefore = w.Spin;
+
+                // Wheel and contact solved together. First as if the brake holds the wheel
+                // still: the contact stops the body alone, and the brake takes the reaction.
+                float dForward = -u / w.invMassForward;
+                float brakeHold = w.jBrake + dForward * r - spinBefore * wheelInertia;
+                float dBrake;
+                bool held = parkingBrake || Mathf.Abs(brakeHold) <= w.brakeLimit;
+                if (held)
+                    dBrake = brakeHold - w.jBrake;
+                else
+                {
+                    // The brake slips at its limit; the contact then turns the wheel and moves the body.
+                    dBrake = Mathf.Clamp(brakeHold, -w.brakeLimit, w.brakeLimit) - w.jBrake;
+                    dForward = (r * spinBefore + r * dBrake / wheelInertia - u) / (w.invMassForward + invWheel);
+                }
+
+                float forward = w.jForward + dForward;
+                float side = w.jSide - Vector3.Dot(velocity, w.side) / w.invMassSide;
                 bool slide = false;
                 float magnitude = Mathf.Sqrt(forward * forward + side * side);
                 if (magnitude > w.limit)
@@ -316,15 +405,26 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
                     forward *= scale;
                     side *= scale;
                     slide = true;
+                    // The tyre slides: the contact force is fixed, so the brake acts on the
+                    // wheel alone (toward still, within its limit).
+                    dForward = forward - w.jForward;
+                    float spinAfterContact = parkingBrake ? 0f : spinBefore - dForward * r / wheelInertia;
+                    float stop = w.jBrake - spinAfterContact * wheelInertia;
+                    held = parkingBrake || Mathf.Abs(stop) <= w.brakeLimit;
+                    dBrake = parkingBrake ? 0f : Mathf.Clamp(stop, -w.brakeLimit, w.brakeLimit) - w.jBrake;
                 }
                 if (iteration == solverIterations - 1)
                     clamped[i] = slide;
 
-                Vector3 impulse = w.forward * (forward - w.jForward) + w.side * (side - w.jSide);
+                // A wheel the brake (or the soil's resistance) holds is still, exactly.
+                w.Spin = held ? 0f : spinBefore + (dBrake - dForward * r) / wheelInertia;
+                w.jBrake += dBrake;
+
+                float pushForward = forward - w.jForward, pushSide = side - w.jSide;
                 w.jForward = forward;
                 w.jSide = side;
-                v += impulse / mass;
-                omega += ApplyInverseInertia(Vector3.Cross(w.arm, impulse), inertiaRotation, inverseInertia);
+                v += (w.forward * pushForward + w.side * pushSide) / mass;
+                omega += w.turnForward * pushForward + w.turnSide * pushSide;
             }
         }
 
@@ -334,11 +434,69 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             if (!w.Grounded)
                 continue;
             // A wheel on the static limit starts sliding; a sliding wheel sticks again once
-            // the impulse it needs fits inside kinetic friction.
+            // the impulse it needs fits inside the sliding limit.
             w.Sliding = clamped[i];
-            Vector3 impulse = w.forward * w.jForward + w.side * w.jSide;
+            w.Traction = w.jForward / dt;
+            Vector3 impulse = w.forward * (w.jForward + w.jRoll) + w.side * w.jSide;
             rb.AddForceAtPosition(impulse / dt, w.ContactPoint, ForceMode.Force);
         }
+    }
+
+    float Braking => parkingBrake ? 1f : Mathf.Clamp01(brake);
+
+    float BrakeTorque() => Braking * brakeForce * wheelRadius;
+
+    /// <summary>
+    /// Spin a wheel off the ground: drive torque, then brake and bearing drag toward still.
+    /// On the ground the tyre solver does this together with the contact.
+    /// </summary>
+    void SpinFree(Wheel w, float dt)
+    {
+        if (parkingBrake)
+        {
+            w.Spin = 0f;
+            return;
+        }
+        float stop = BrakeTorque() * dt / wheelInertia;
+        w.Spin = Mathf.Abs(w.Spin) <= stop ? 0f : w.Spin - Mathf.Sign(w.Spin) * stop;
+    }
+
+    /// <summary>
+    /// Drive torque goes into the wheel's spin before the contact is solved. The torque falls
+    /// linearly to zero at <see cref="topSpeed"/> rim speed (a DC motor's curve).
+    /// </summary>
+    void Drive(Wheel w, float dt)
+    {
+        if (!w.drive || Braking > 0f || throttle == 0f)
+            return;
+        float direction = Mathf.Sign(throttle);
+        float top = topSpeed > 0f ? topSpeed / wheelRadius : float.PositiveInfinity;
+        float spin = w.Spin * direction;
+        if (spin >= top)
+            return;
+        // Torque at the spin the contact left last step; a light wheel may overshoot the curve
+        // within one step, but never past top speed.
+        float a = Mathf.Abs(throttle) * driveForce * wheelRadius * dt / wheelInertia;
+        spin = Mathf.Min(top, spin + a * (1f - spin / top));
+        w.Spin = spin * direction;
+    }
+
+    Soil SoilOf(Wheel w)
+    {
+        if (w.Ground != w.soilCollider)
+        {
+            w.soilCollider = w.Ground;
+            GroundSurface surface = w.Ground != null ? w.Ground.GetComponentInParent<GroundSurface>() : null;
+            w.soil = surface != null ? surface.soil : defaultSoil;
+        }
+        return w.soil;
+    }
+
+    /// <summary>Forget cached ground soils, e.g. after changing <see cref="defaultSoil"/> or a GroundSurface.</summary>
+    public void RefreshSoil()
+    {
+        foreach (Wheel w in wheels)
+            w.soilCollider = null;
     }
 
     /// <summary>
@@ -365,10 +523,10 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
 
     /// <summary>
     /// Controls and the wheel state carried from one step to the next: contact, the last
-    /// compression (the damper's rate) and sliding (static or kinetic friction). The rest of
-    /// a wheel's state is recomputed every step.
+    /// compression (the damper's rate), sliding (static or sliding limit) and, from version 2,
+    /// the wheel's spin. The rest of a wheel's state is recomputed every step.
     /// </summary>
-    public int StateVersion => 1;
+    public int StateVersion => 2;
 
     public void WriteState(SaveWriter w)
     {
@@ -386,6 +544,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.Write(wheel.compressionRate);
             w.Write(wheel.Load);
             w.Write(wheel.Sliding);
+            w.Write(wheel.Spin);
         }
     }
 
@@ -407,6 +566,8 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             wheel.compressionRate = r.ReadFloat();
             wheel.Load = r.ReadFloat();
             wheel.Sliding = r.ReadBool();
+            // Version 1 had no wheel spin: start rolling with the ground (the solver matches it).
+            wheel.Spin = r.StateVersion >= 2 ? r.ReadFloat() : 0f;
         }
     }
 

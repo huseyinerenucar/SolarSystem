@@ -188,9 +188,8 @@ public partial class FleetBudgetTests
         vehicle.wheels = wheels;
         vehicle.wheelRadius = 0.4f;
         vehicle.restLength = 0.4f;
-        vehicle.staticFriction = 0.6f;
-        vehicle.kineticFriction = 0.5f;
         vehicle.driveForce = 150f;
+        vehicle.tyrePressure = 7000f; // the rival fleet's flexible wheels
         vehicle.Tune(MoonGravity, Sag, 0.9f);
         // Distant vehicles are not drawn: an island is rendered by the main camera like any scene.
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
@@ -374,7 +373,9 @@ public partial class FleetBudgetTests
                   $"worst cross-track {worst:F2} m, stopped {miss:F2} m from the end, asleep {v.Body.IsSleeping()}");
         Assert.IsTrue(driver.Arrived, "did not reach the end of the route");
         Assert.IsTrue(v.Body.IsSleeping(), "the parked rival did not go to sleep");
-        Assert.Less(worst, 1.5f, "strayed from the route");
+        // Cuts the corners: 1.41 m on hard ground (μ 0.6), 1.53 m on regolith, where the
+        // compaction resistance takes more throttle and the drive more of the friction circle.
+        Assert.Less(worst, 1.6f, "strayed from the route");
         Assert.Less(miss, 2.5, "parked away from the end");
         Assert.Less(fastest, Cruise + 0.5f, "drove faster than the cruise speed");
     }
