@@ -40,6 +40,7 @@ public class UIToolkitProcessor : MonoBehaviour
     /// <summary>The time panel's controller; null before Start.</summary>
     public TimeControl TimeControl => timeControl;
     private TimeControlView timeView;
+    private DriveView driveView;
     private InputAction pauseAction, fasterAction, slowerAction;
 
     [Tooltip("Custom fast-forward ceiling at start, simulated seconds per real second.")]
@@ -53,6 +54,7 @@ public class UIToolkitProcessor : MonoBehaviour
         GameClock clock = loop != null ? loop.Clock : new GameClock(Time.fixedDeltaTime);
         timeControl = new TimeControl(clock, startCustomRate);
         timeView = new TimeControlView(root, timeControl);
+        driveView = new DriveView(root);
 
         pauseAction = new InputAction("TogglePause", binding: "<Keyboard>/space");
         fasterAction = new InputAction("Faster", binding: "<Keyboard>/period");
@@ -74,6 +76,7 @@ public class UIToolkitProcessor : MonoBehaviour
             loop != null && loop.HeldLastFrame);
         scriptableVariables.currentTimeSpeed = (float)timeControl.RequestedRate;
         timeView.Refresh(scriptableVariables.isUIMode);
+        driveView.Refresh(PlayerDriver.Instance != null ? PlayerDriver.Instance.Station : null);
     }
 
     void OnDestroy()

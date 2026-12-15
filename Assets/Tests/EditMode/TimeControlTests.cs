@@ -223,6 +223,16 @@ public class TimeControlTests
     }
 
     [Test]
+    public void DrivingPanelIsHiddenWithoutAVehicle()
+    {
+        VisualElement root = MainUI();
+        var view = new DriveView(root);
+        view.Refresh(null);
+        Assert.AreEqual(DisplayStyle.None, root.Q("Drive_Panel").style.display.value);
+        Assert.AreEqual(DisplayStyle.None, root.Q("NoSignal_Overlay").style.display.value);
+    }
+
+    [Test]
     public void ViewShowsOnlyTheSelectedSpeedOutsideUIMode()
     {
         var clock = new GameClock(Step);

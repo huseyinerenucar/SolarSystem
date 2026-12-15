@@ -33,7 +33,7 @@ Ajan adları: `codex` (gpt-6.3-astra; zor kodlama), `codex-cheap` (gpt-6.2-sol; 
 
 ## İş paketleri
 
-Durum: 2026-12-14. Aşama 2.5, 3.1 (parça tanımları) ve 3.2 (zemin ve lastik modeli) yapıldı; Aşama 3’ün editöre bağlı kalan maddeleri (3.3 sürücülü kontrol, 3.5 başlangıç aracı) sırayla, ana oturumda yapılır.
+Durum: 2026-12-15. Aşama 2.5, 3.1 (parça tanımları), 3.2 (zemin ve lastik modeli) ve 3.3 (sürücülü kontrol) yapıldı; Aşama 3’ün editöre bağlı kalan maddesi (3.5 başlangıç aracı) sırayla, ana oturumda yapılır.
 
 ### Dalga 1: bağımsız, saf C# (aynı anda)
 

@@ -339,13 +339,17 @@ public class IslandDirector : MonoBehaviour
         island.Close();
     }
 
-    /// <summary>Close every island this director made (tests, a load).</summary>
+    /// <summary>
+    /// Close every island this director made (tests, the surface going away). Their vehicles
+    /// move to this scene, unless it is being unloaded: then they go with their islands.
+    /// </summary>
     public void CloseAll()
     {
+        bool keepVehicles = gameObject.scene.isLoaded;
         foreach (PhysicsIsland island in new List<PhysicsIsland>(streamers.Keys))
         {
             foreach (Member m in members)
-                if (m.rb != null && m.rb.gameObject.scene == island.Scene)
+                if (keepVehicles && m.rb != null && m.rb.gameObject.scene == island.Scene)
                     Move(m, gameObject.scene);
             CloseIsland(island);
         }

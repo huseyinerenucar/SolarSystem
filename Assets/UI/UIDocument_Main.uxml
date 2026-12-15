@@ -1,6 +1,9 @@
 <ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <Style src="project://database/Assets/UI/UIThemeStyleSheet%20-%20Main.uss?fileID=7433441132597879392&amp;guid=47f973703feb0c648a49b73fabfb46e3&amp;type=3#UIThemeStyleSheet - Main" />
     <ui:VisualElement data-source="project://database/Assets/Scripts/Helpers/ScriptableVariables.asset?fileID=11400000&amp;guid=a7bd7852dd394ad4f8a92698003e5d23&amp;type=2#ScriptableVariables" name="VisualElement" style="flex-grow: 1; margin-top: 0.5%; margin-right: 0.36%; margin-bottom: 0.5%; margin-left: 0.36%; justify-content: space-between; align-items: center;">
+        <ui:VisualElement name="NoSignal_Overlay" picking-mode="Ignore" class="no-signal" style="display: none;">
+            <ui:Label name="NoSignal_Label" text="NO SIGNAL" picking-mode="Ignore" class="no-signal-text" />
+        </ui:VisualElement>
         <ui:VisualElement name="TimeSpeed_Panel" style="align-self: flex-end; flex-direction: column; width: 32%; align-items: center; margin-top: 0; margin-right: 2px; margin-bottom: 0; margin-left: 0;">
             <ui:VisualElement name="TopTimeSpeed_Panel" style="width: 100%; flex-direction: row;">
                 <CustomIconButton text="1x" fit-mode="FitWidth" icon-image="project://database/Assets/Graphics/Textures/UITextures/Icon_Play.png?fileID=21300000&amp;guid=c0b6d53379d285046a3d5368dedf5b6f&amp;type=3#Icon_Play" name="1xTimeSpeed_Button" use-background-image="true" class="translucent-element" style="font-size: 30px; width: 100%;" />
@@ -28,6 +31,11 @@
         <ui:VisualElement name="TimeStatus_Panel" picking-mode="Ignore" class="translucent-element time-status-panel">
             <ui:Label name="TimeEvent_Label" picking-mode="Ignore" class="time-status time-event" />
             <ui:Label name="TimeStatus_Label" text="Day 0 00:00:00 · 1×" picking-mode="Ignore" class="time-status" />
+        </ui:VisualElement>
+        <ui:VisualElement name="Drive_Panel" picking-mode="Ignore" class="translucent-element drive-panel" style="display: none;">
+            <ui:Label name="DriveTitle_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:Label name="DriveState_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:Label name="DriveKeys_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

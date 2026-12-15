@@ -18,20 +18,27 @@ Derleme almak için **File → Build Profiles** menüsünde hedef platformu seç
 
 | Girdi | İşlev |
 | --- | --- |
-| `W` `A` `S` `D` | Kamerayı bakış yönüne göre hareket ettirir. |
-| Fare | Bakış yönünü değiştirir. |
+| `F` | Son sürülen (ya da ilk) aracın kumandasını alır; tekrar basınca bırakır, araç durup park eder. |
+| `Tab` | Sıradaki araca geçer. |
+| `W` `A` `S` `D` | Serbest kamerayı bakış yönüne göre hareket ettirir. |
+| Fare | Bakış yönünü değiştirir; araçta kamerayı çevirir. Fare tekerleği dış kamerayı yakınlaştırır ya da uzaklaştırır. |
+| Araçta `W` / `S`, `A` / `D` (ya da ok tuşları) | İleri / geri (harekete ters yönde fren), sola / sağa direksiyon. |
+| Araçta `B` | Park frenini çeker ya da bırakır. |
+| Oyun kolu | Tetikler: ileri / geri; sol çubuk: direksiyon; kuzey düğmesi: kumandayı al / bırak; doğu düğmesi: park freni; sağ omuz: sıradaki araç. |
 | Sol `Shift` / sol `Ctrl` | Basılı tutulduğunda kamera hareket hızını artırır / azaltır. |
 | `Esc` | Serbest kamera ile arayüz modu arasında geçiş yapar. |
 | `Boşluk` | Saati duraklatır; tekrar basınca seçili hızla devam eder. |
 | `.` / `,` | Özel hızı bir basamak artırır / azaltır (7,5× ile 10 000× arası). |
 | Zaman paneli | Arayüz modunda **1×**, **2×**, **5×** ve özel hız (`−`/`+` ile seçilir). Seçili düğmeye tekrar basmak saati duraklatır: düğmede yazı kalkar, duraklatma simgesi görünür; bir daha basınca devam eder. Kamera modunda yalnız seçili düğme görünür. Sağ alttaki satır oyun saatini, hızı ve kare bütçesine takıldığında ulaşılan hızı gösterir; ileri sarmayı durduran olay üstünde yazar. |
 
+Saat, kumanda alınınca 1×’e döner; ileri sarma yalnız araç freninde dururken çalışır. İnsansız araç üssün anteniyle bağlantı ister: bağlantı koparsa araç durur ve görüntü kesilir.
+
 ## Proje yapısı
 
 | Konum | İçerik |
 | --- | --- |
 | [Assets/Scenes](Assets/Scenes) | Ana simülasyon sahnesi |
-| [Assets/Scripts](Assets/Scripts) | N-cisim fiziği, serbest kamera ve gök cismi üretimi |
+| [Assets/Scripts](Assets/Scripts) | N-cisim fiziği, araçlar ve sürüş, serbest kamera ve gök cismi üretimi |
 | [Assets/Graphics](Assets/Graphics) | URP ayarları, shader’lar ve Dünya’nın hazır arazi ve okyanus ağları |
 | [Assets/UI](Assets/UI) | UI Toolkit düzeni ve stilleri |
 

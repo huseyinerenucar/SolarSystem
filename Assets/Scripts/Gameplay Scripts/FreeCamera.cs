@@ -2,10 +2,13 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// The free camera. Saved (<see cref="ISaveable"/>) with its view and speed when the camera
-/// carries a <see cref="SaveId"/>; the save puts back its pose.
+/// The free camera, and the Escape key that switches between it and UI mode. Saved
+/// (<see cref="ISaveable"/>) with its view and speed when the camera carries a
+/// <see cref="SaveId"/>; the save puts back its pose. While the player drives a vehicle,
+/// <see cref="PlayerDriver"/> places the camera and this component is
+/// <see cref="Suspended"/>: it reads only the Escape key.
 /// </summary>
-public class DebugMovementScript : MonoBehaviour, ISaveable
+public class FreeCamera : MonoBehaviour, ISaveable
 {
     private Camera playerCamera;
     private Rigidbody rb;
@@ -22,6 +25,35 @@ public class DebugMovementScript : MonoBehaviour, ISaveable
     // Scene orientation of the yaw axis; turns when the scene frame changes so the view keeps its world direction.
     private Quaternion basis = Quaternion.identity;
     private Vector3 pendingMove;
+    private bool suspended;
+
+    /// <summary>Another script places the camera; Escape still switches UI mode.</summary>
+    public bool Suspended
+    {
+        get => suspended;
+        set
+        {
+            suspended = value;
+            pendingMove = Vector3.zero;
+        }
+    }
+
+    /// <summary>Is the pointer free for the UI, so that the mouse does not turn the view?</summary>
+    public bool InUIMode => scriptableVariables != null && scriptableVariables.isUIMode;
+
+    /// <summary>
+    /// Look along <paramref name="forward"/> (scene axes, level) pitched down by
+    /// <paramref name="pitchDown"/> degrees, and yaw about <paramref name="up"/> from now on:
+    /// near a body its local vertical, so the horizon stays level.
+    /// </summary>
+    public void LookFrom(Vector3 forward, Vector3 up, float pitchDown)
+    {
+        basis = Quaternion.LookRotation(forward, up);
+        yaw = 0f;
+        pitch = Mathf.Clamp(pitchDown, pitchMin, pitchMax);
+        transform.rotation = basis;
+        playerCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+    }
 
     void Awake()
     {
@@ -79,7 +111,7 @@ public class DebugMovementScript : MonoBehaviour, ISaveable
             SetCameraMode();
         }
 
-        if (!scriptableVariables.isUIMode)
+        if (!scriptableVariables.isUIMode && !suspended)
         {
             HandleLook();
             HandleMovement();

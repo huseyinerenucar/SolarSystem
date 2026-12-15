@@ -739,6 +739,9 @@ public static class GameSave
             int stateVersion = version >= 6 ? r.ReadInt() : 1;
             if (stateVersion < 1)
                 throw new InvalidDataException($"Entity {e.id}: bad state version {stateVersion} for '{key}'.");
+            // Renamed in stage 3.3: saves from before it keep the camera's view.
+            if (key == "DebugMovementScript")
+                key = nameof(FreeCamera);
             e.parts.Add((key, stateVersion, r.ReadBlockBytes()));
         }
     }

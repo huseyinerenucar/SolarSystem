@@ -1,4 +1,5 @@
-// Lighting shared by the lunar surface shaders (Moon.shader, LunarRock.shader).
+// Lighting shared by the lunar surface shaders (Moon.shader, LunarRock.shader); Vehicle.shader
+// takes its sunlight from SunlitShare.
 // Mirrored in LunarPhotometry.cs: change both together.
 //
 // Include after URP's Lighting.hlsl.
@@ -85,6 +86,19 @@ float TerrainShadow(float3 positionWS, float3 l)
     return TerrainShadowFromLowest(lowest);
 }
 
+// Share of the Sun's light that reaches a point: the shadow map (terrain mesh and rocks, out to
+// the shadow distance) and the height-cube march see the same hills, so take the darker of the
+// two rather than their product, so a hill in both does not darken its penumbra twice. Beyond
+// the shadow distance the map fades to 1 and the march alone remains.
+float SunlitShare(float3 positionWS, Light mainLight, float mu0)
+{
+    float sunlit = mainLight.shadowAttenuation;
+    float body = BodyShadow(positionWS, mainLight.direction);
+    if (sunlit > 0 && body > 0 && mu0 > 0)
+        sunlit = min(sunlit, TerrainShadow(positionWS, mainLight.direction));
+    return sunlit * body;
+}
+
 // Light reaching the eye per unit albedo from a lunar surface point: the Sun with its
 // shadow, earthshine, and the ground-bounce ambient. occlusion scales the ambient only.
 float3 LunarLight(float3 positionWS, float3 n, float occlusion, float B0, float h, float decay)
@@ -98,15 +112,7 @@ float3 LunarLight(float3 positionWS, float3 n, float occlusion, float B0, float 
     float mu0 = saturate(dot(n, l));
     float mu = saturate(dot(n, v));
     float phase = acos(clamp(dot(l, v), -1, 1));
-    // The shadow map (terrain mesh and rocks, out to the shadow distance) and the height-cube
-    // march see the same hills: take the darker of the two rather than their product, so a hill
-    // in both does not darken its penumbra twice. Beyond the shadow distance the map fades to 1
-    // and the march alone remains.
-    float sunlit = mainLight.shadowAttenuation;
-    float body = BodyShadow(positionWS, l);
-    if (sunlit > 0 && body > 0 && mu0 > 0)
-        sunlit = min(sunlit, TerrainShadow(positionWS, l));
-    sunlit *= body;
+    float sunlit = SunlitShare(positionWS, mainLight, mu0);
     float3 direct = mainLight.color * (LunarLambert(mu0, mu, phase, B0, h, decay) * sunlit);
 #ifdef _LIGHT_LAYERS
     // LunarSurfaceLighting takes the rocks off the Sun's layers when it is below the

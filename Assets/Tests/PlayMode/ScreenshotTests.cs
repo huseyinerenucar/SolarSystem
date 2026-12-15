@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.TestTools;
 
 /// <summary>
@@ -30,7 +31,17 @@ public class ScreenshotTests
 
     static readonly Vector3 Origin = new(0, 5000, 0); // away from anything else in the test scene
 
+    /// <summary>The default skybox's ambient probe, under which the references were taken (9 coefficients each for R, G, B).</summary>
+    static readonly float[] ReferenceAmbient =
+    {
+        0.180283785f, -0.00568231149f, -0.0125606805f, 0.007252015f, 0.005699968f, -0.009872423f, 0.0103301583f, -0.010436317f, 0.02503557f,
+        0.225714117f, 0.04134383f, -0.0197532624f, 0.0114032608f, 0.009111973f, -0.01578327f, 0.014379967f, -0.0152235953f, 0.034436062f,
+        0.306922853f, 0.127484947f, -0.0340533927f, 0.0196566433f, 0.016365191f, -0.02834915f, 0.0177155528f, -0.0220852569f, 0.0404654965f,
+    };
+
     readonly List<Object> created = new();
+    AmbientMode ambientMode;
+    SphericalHarmonicsL2 ambientProbe;
 #if UNITY_EDITOR
     bool asyncShaders;
 #endif
@@ -48,11 +59,21 @@ public class ScreenshotTests
         Shader.SetGlobalColor("_EarthshineColor", Color.black);
         Shader.SetGlobalFloat("_EarthshineInSH", 0f);
         Shader.SetGlobalFloat("_CameraExposure", 1f);
+        // So is the ambient light: a test that loaded a scene before this one leaves another.
+        ambientMode = RenderSettings.ambientMode;
+        ambientProbe = RenderSettings.ambientProbe;
+        var probe = new SphericalHarmonicsL2();
+        for (int i = 0; i < ReferenceAmbient.Length; i++)
+            probe[i / 9, i % 9] = ReferenceAmbient[i];
+        RenderSettings.ambientMode = AmbientMode.Custom;
+        RenderSettings.ambientProbe = probe;
     }
 
     [TearDown]
     public void TearDown()
     {
+        RenderSettings.ambientMode = ambientMode;
+        RenderSettings.ambientProbe = ambientProbe;
 #if UNITY_EDITOR
         UnityEditor.ShaderUtil.allowAsyncCompilation = asyncShaders;
 #endif

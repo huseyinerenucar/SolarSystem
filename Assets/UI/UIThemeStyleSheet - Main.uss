@@ -112,3 +112,38 @@ CustomIconButton:disabled {
 .time-status.time-warning {
     color: rgb(170, 70, 0);
 }
+
+.drive-panel {
+    position: absolute;
+    left: 2px;
+    bottom: 2px;
+    align-items: flex-start;
+    padding: 6px 14px;
+    border-radius: 15px;
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.drive-status {
+    -unity-text-align: middle-left;
+}
+
+.drive-keys {
+    font-size: 15px;
+}
+
+/* Past the document's margins, so that no strip of the view stays at the edges. */
+.no-signal {
+    position: absolute;
+    left: -5%;
+    right: -5%;
+    top: -5%;
+    bottom: -5%;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(12, 14, 18);
+}
+
+.no-signal-text {
+    font-size: 48px;
+    color: rgb(220, 120, 60);
+}

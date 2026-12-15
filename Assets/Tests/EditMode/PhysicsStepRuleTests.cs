@@ -18,7 +18,7 @@ public class PhysicsStepRuleTests
         nameof(NBodySimulation),
         nameof(GravityBody),
         nameof(FloatingOriginController),
-        "DebugMovementScript",
+        nameof(FreeCamera),
     };
 
     [Test]

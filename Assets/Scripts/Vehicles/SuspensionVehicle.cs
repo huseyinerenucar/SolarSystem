@@ -184,10 +184,17 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         loop.AfterPhysicsStep += Settle;
     }
 
+    /// <summary>
+    /// Raised at the start of every step of a vehicle that is simulated, asleep or not, before
+    /// the controls are read: whoever drives it sets them here, so a command acts in its own step.
+    /// </summary>
+    public event Action<float> Controlling;
+
     void Step(float dt)
     {
         if (rb.isKinematic || wheels.Length == 0)
             return;
+        Controlling?.Invoke(dt);
         if (rb.IsSleeping())
         {
             // Asleep: no suspension or gravity, so nothing moves and PhysX skips the body.

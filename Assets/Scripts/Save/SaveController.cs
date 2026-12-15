@@ -68,6 +68,9 @@ public sealed class SaveController : MonoBehaviour
         foreach (RivalFleet fleet in FindObjectsByType<RivalFleet>(FindObjectsSortMode.None))
             if (!fleet.Ready)
                 return "rival fleet still starting";
+        foreach (PlayerFleet fleet in FindObjectsByType<PlayerFleet>(FindObjectsSortMode.None))
+            if (!fleet.Ready)
+                return "player base still starting";
         return null;
     }
 

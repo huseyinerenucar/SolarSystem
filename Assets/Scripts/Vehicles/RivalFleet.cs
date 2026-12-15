@@ -30,6 +30,8 @@ public class RivalFleet : MonoBehaviour
     public float circleRadius = 50f;
     public float cruiseSpeed = 4f;
     public float roverSag = 0.12f;
+    [Tooltip("SolarSystem/Vehicle material; none leaves the primitives' default.")]
+    public Material material;
     [Tooltip("Steepest ground a rover's circle may cross, degrees; the spawner looks for such ground near the site.")]
     public float maxSlope = 6f;
     [Tooltip("How far from the site the spawner looks for gentle ground, metres.")]
@@ -299,13 +301,15 @@ public class RivalFleet : MonoBehaviour
         return vehicle;
     }
 
-    static void Part(string name, Transform parent, Vector3 position, Vector3 size, float mass)
+    void Part(string name, Transform parent, Vector3 position, Vector3 size, float mass)
     {
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = name;
         go.transform.SetParent(parent, false);
         go.transform.localPosition = position;
         go.transform.localScale = size;
+        if (material != null)
+            go.GetComponent<Renderer>().sharedMaterial = material;
         go.AddComponent<PartMass>().mass = mass;
     }
 }

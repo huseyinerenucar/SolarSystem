@@ -4,7 +4,8 @@
         "SolarSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "Unity.PerformanceTesting"
+        "Unity.PerformanceTesting",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "overrideReferences": true,
