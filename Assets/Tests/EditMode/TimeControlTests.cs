@@ -284,7 +284,7 @@ public class TimeControlTests
             typeof(Clickable).GetMethod("Invoke", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 .Invoke(one.clickable, new object[] { click });
         Assert.AreEqual(ClockMode.Paused, clock.Mode);
-        Assert.AreEqual("", one.text);
+        Assert.AreEqual(TimeControlView.PausedText, one.text);
         Assert.IsTrue(one.ClassListContains(TimeControlView.PausedClass));
         Assert.AreEqual(view.PauseIcon, view.IconOf(TimeSpeed.RealTime));
         Assert.AreEqual(view.PauseIcon.sprite, one.Q<Image>(className: "unity-button__image").sprite);
@@ -320,6 +320,6 @@ public class TimeControlTests
         Assert.IsTrue(events.ClassListContains(TimeControlView.WarningClass));
         var custom = view.ButtonOf(TimeSpeed.Custom);
         Assert.AreSame(custom, view.SelectedButton, "The stopped speed stays selected, paused.");
-        Assert.AreEqual("", custom.text);
+        Assert.AreEqual(TimeControlView.PausedText, custom.text);
     }
 }

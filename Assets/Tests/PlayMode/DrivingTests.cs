@@ -13,7 +13,7 @@ using UnityEngine.TestTools;
 /// an outside camera and the unmanned one through its own; a lost radio link stops the unmanned
 /// rover; leaving gives the view back to the free camera; saving works at the controls.
 /// </summary>
-public class DrivingTests
+public partial class DrivingTests
 {
     const double MoonRadius = 36195.83;
     const float MoonGravity = 1.62f;
@@ -126,7 +126,10 @@ public class DrivingTests
         player.SetActive(false);
         var rb = player.AddComponent<Rigidbody>();
         rb.useGravity = false;
-        player.AddComponent<SphereCollider>();
+        // As in the scene: a 3 m box on a child.
+        var box = new GameObject("Box", typeof(BoxCollider));
+        box.transform.SetParent(player.transform, false);
+        box.transform.localScale = 3f * Vector3.one;
         var eye = new GameObject("Eye");
         eye.transform.SetParent(player.transform, false);
         eye.AddComponent<Camera>();
@@ -256,7 +259,7 @@ public class DrivingTests
         Assert.IsFalse(driver.Driving);
         Assert.IsFalse(free.Suspended);
         Assert.IsFalse(view.GetComponent<Rigidbody>().isKinematic);
-        Assert.IsTrue(view.GetComponent<Collider>().enabled);
+        Assert.IsTrue(view.GetComponentInChildren<Collider>().enabled);
         yield return Run(8);
         Assert.IsTrue(seat.Vehicle.parkingBrake);
         Assert.Less(seat.Vehicle.Body.linearVelocity.magnitude, 0.05f, "the rover rolled on without a driver");
@@ -348,6 +351,146 @@ public class DrivingTests
         Assert.IsFalse(free.Suspended);
         Assert.IsFalse(view.GetComponent<Rigidbody>().isKinematic);
         Assert.IsFalse(StationOf(PlayerFleet.SeatId).Operated);
+    }
+
+    /// <summary>Use up the driver's main tank down to a share of it, between steps.</summary>
+    static void DrainTo(SuitedDriver driver, double fraction)
+    {
+        double flow = SuitOxygen.MainFlow(driver.drivingWatts);
+        driver.Oxygen.Breathe(driver.drivingWatts, (driver.Oxygen.Main - fraction * SuitOxygen.MainCapacity) / flow);
+    }
+
+    /// <summary>Fast-forward until an event pauses the clock; the simulated seconds it took.</summary>
+    IEnumerator FastForward(double longest, List<string> events)
+    {
+        void Note(IReadOnlyList<ClockEvent> fired)
+        {
+            foreach (ClockEvent e in fired)
+                events.Add(e.Name);
+        }
+        loop.Clock.EventsFired += Note;
+        double end = loop.Clock.Time + longest;
+        loop.SetSpeed(1000f);
+        while (loop.Clock.Mode == ClockMode.FastForward && loop.Clock.Time < end)
+        {
+            loop.Advance(Step);
+            yield return null;
+        }
+        loop.Clock.EventsFired -= Note;
+    }
+
+    [UnityTest]
+    [Timeout(300000)]
+    public IEnumerator TheDriverBreathesSuitOxygenAwayFromTheBase()
+    {
+        yield return Build();
+        yield return Run(6);
+        DriveStation seat = StationOf(PlayerFleet.SeatId);
+        SuitedDriver suited = seat.Driver;
+        Assert.IsNotNull(suited);
+        Assert.IsNull(StationOf(PlayerFleet.RemoteId).Driver, "the unmanned rover has a driver");
+        Assert.IsTrue(PhysicsIsland.IsIsland(seat.gameObject.scene));
+
+        // At the base nothing is used up, and tanks fill in 600 s.
+        Assert.IsTrue(suited.OnBaseSupply, "parked at the mast without its supply");
+        DrainTo(suited, 0.5);
+        double before = suited.Oxygen.MainFraction;
+        yield return Run(6);
+        Assert.AreEqual(before + 6.0 / 600, suited.Oxygen.MainFraction, 1e-6);
+
+        // Out of its reach the parked driver breathes from the suit, asleep in an island too.
+        fleet.Mast.GetComponent<LifeSupportPoint>().range = 1f;
+        before = suited.Oxygen.Main;
+        yield return Run(10);
+        Assert.IsTrue(seat.Vehicle.Body.IsSleeping(), "the parked rover does not sleep");
+        Assert.IsFalse(suited.OnBaseSupply);
+        Assert.AreEqual(10 * SuitOxygen.MainFlow(suited.restingWatts), before - suited.Oxygen.Main, 1e-9);
+
+        // Driving takes more, and there is no supply on the move even beside the mast.
+        fleet.Mast.GetComponent<LifeSupportPoint>().range = 30f;
+        yield return Tap(Key.F);
+        yield return Press(Key.W);
+        yield return Run(3);
+        Assert.IsFalse(suited.OnBaseSupply, "supplied while driving");
+        before = suited.Oxygen.Main;
+        yield return Run(2);
+        Assert.AreEqual(2 * SuitOxygen.MainFlow(suited.drivingWatts), before - suited.Oxygen.Main, 1e-9);
+        yield return Press();
+    }
+
+    [UnityTest]
+    [Timeout(300000)]
+    public IEnumerator OxygenWarningsStopTimeAndAnEmptySuitKills()
+    {
+        yield return Build();
+        yield return Run(6);
+        fleet.Mast.GetComponent<LifeSupportPoint>().range = 1f;
+        yield return Tap(Key.F);
+        DriveStation seat = driver.Station;
+        seat.ParkingBrake = true;
+        yield return Run(4);
+        byte[] full = GameSave.Capture(loop);
+        var events = new List<string>();
+
+        DrainTo(seat.Driver, 0.251);
+        yield return FastForward(3600, events);
+        CollectionAssert.AreEqual(new[] { "Rover 1: oxygen low" }, events);
+        Assert.AreEqual(ClockMode.Paused, loop.Clock.Mode, "the warning did not stop fast-forward");
+        Assert.AreEqual(SuitOxygen.LowFraction, seat.Driver.Oxygen.MainFraction, 1e-5, "it did not stop at the threshold");
+        Assert.IsTrue(driver.Driving);
+
+        // The warning is given once, in a loaded game too.
+        byte[] low = GameSave.Capture(loop);
+        for (int i = 0; i < 2; i++)
+        {
+            events.Clear();
+            yield return FastForward(60, events);
+            CollectionAssert.IsEmpty(events, i == 0 ? "warned again" : "warned again after a load");
+            loop.Clock.Pause();
+            GameSave.Restore(loop, low);
+            yield return null;
+            seat = driver.Station;
+            Assert.AreEqual(SuitState.Low, seat.Driver.Oxygen.State);
+            Assert.AreEqual(SuitOxygen.LowFraction, seat.Driver.Oxygen.MainFraction, 1e-5);
+        }
+
+        events.Clear();
+        DrainTo(seat.Driver, 0.001);
+        yield return FastForward(3600, events);
+        CollectionAssert.AreEqual(new[] { "Rover 1: main oxygen tank empty, 30 min of reserve" }, events);
+        events.Clear();
+        double started = loop.Clock.Time;
+        yield return FastForward(3600, events);
+        CollectionAssert.AreEqual(new[] { "Rover 1: driver dead, out of oxygen" }, events);
+        Assert.AreEqual(1800, loop.Clock.Time - started, 0.1);
+        yield return null;
+        Assert.IsFalse(driver.Driving, "a dead driver still has the controls");
+        Assert.IsFalse(view.Attached);
+        Assert.IsFalse(free.Suspended);
+        Assert.IsFalse(driver.Take(seat), "a dead driver took the controls");
+
+        // Death is saved; an earlier save has the living driver back at the controls.
+        byte[] dead = GameSave.Capture(loop);
+        GameSave.Restore(loop, full);
+        yield return null;
+        Assert.IsTrue(driver.Driving);
+        Assert.IsTrue(driver.Station.Driver.Alive);
+        GameSave.Restore(loop, dead);
+        yield return null;
+        seat = StationOf(PlayerFleet.SeatId);
+        Assert.IsFalse(seat.Driver.Alive);
+        Assert.IsFalse(driver.Driving);
+        yield return Tap(Key.F);
+        Assert.AreSame(StationOf(PlayerFleet.RemoteId), driver.Station, "F did not go on to the unmanned rover");
+        driver.Leave();
+
+        // A save from before the suit: the driver starts with full tanks.
+        Object.DestroyImmediate(seat.Driver);
+        GameSave.Restore(loop, GameSave.Capture(loop));
+        yield return null;
+        seat = StationOf(PlayerFleet.SeatId);
+        Assert.AreEqual(1.0, seat.Driver.Oxygen.MainFraction, 1e-6);
+        Assert.AreEqual(SuitState.Good, seat.Driver.Oxygen.State);
     }
 
     [UnityTest]

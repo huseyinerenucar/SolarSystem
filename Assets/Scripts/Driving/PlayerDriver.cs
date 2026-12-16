@@ -92,8 +92,8 @@ public class PlayerDriver : MonoBehaviour, ISaveable
 
     void Update()
     {
-        // The vehicle went away (destroyed): the free camera takes over where the view is.
-        if (station == null && vehicleCamera.Attached)
+        // The vehicle went away (destroyed) or its driver died: the free camera takes over where the view is.
+        if (station != null ? !station.CanOperate : vehicleCamera.Attached)
             Leave();
 
         if (useAction.WasPressedThisFrame())
@@ -146,7 +146,7 @@ public class PlayerDriver : MonoBehaviour, ISaveable
             Notify("Stop the vehicle to fast-forward");
     }
 
-    /// <summary>Operate a vehicle, leaving the current one. False (with a note) if it has no signal.</summary>
+    /// <summary>Operate a vehicle, leaving the current one. False (with a note) if it has no signal, no controls or its driver is dead.</summary>
     public bool Take(DriveStation target)
     {
         if (target == null)
@@ -155,7 +155,7 @@ public class PlayerDriver : MonoBehaviour, ISaveable
             return true;
         if (!target.Take())
         {
-            Notify($"{target.displayName}: no signal");
+            Notify($"{target.displayName}: {(!target.Equipped ? "no controls" : target.CanOperate ? "no signal" : "driver dead")}");
             return false;
         }
         if (station != null)
@@ -259,7 +259,7 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         loadedId = null;
         station = null;
         SaveId entity = SaveId.Find(id);
-        if (entity != null && entity.TryGetComponent(out DriveStation saved))
+        if (entity != null && entity.TryGetComponent(out DriveStation saved) && saved.CanOperate)
         {
             station = saved;
             lastId = id;

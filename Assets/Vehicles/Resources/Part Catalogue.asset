@@ -1,0 +1,112 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ccdf2bcce57d5e408516da79ed98b28, type: 3}
+  m_Name: Part Catalogue
+  m_EditorClassIdentifier: SolarSystem::PartCatalogue
+  parts:
+  - {fileID: 11400000, guid: e7c911d623c9cd047816779d482534c4, type: 2}
+  - {fileID: 11400000, guid: 6ac0eee89b0a0d642a1e65c59908d300, type: 2}
+  - {fileID: 11400000, guid: 623fc9cff93ff264d9c77c60471c49d2, type: 2}
+  - {fileID: 11400000, guid: 58e9e711bd5f6c94991625808927edc2, type: 2}
+  - {fileID: 11400000, guid: 82b10faf6748f7b46b6a159007a32c54, type: 2}
+  - {fileID: 11400000, guid: 045787db43e3bb24ebfa0a9f8cbecd46, type: 2}
+  - {fileID: 11400000, guid: 1b0b063493470ec49bc2cbbb8579f480, type: 2}
+  - {fileID: 11400000, guid: 196b8791b034d154c8c2712c88714723, type: 2}
+  - {fileID: 11400000, guid: 6c37844602d677345878413ca28d6b60, type: 2}
+  - {fileID: 11400000, guid: 96ae1db50aec2a942906df062b2732a2, type: 2}
+  - {fileID: 11400000, guid: 58e43a8bb856c6743a887b4609c0351d, type: 2}
+  - {fileID: 11400000, guid: 015193500e9d4214f81417a3d2904de2, type: 2}
+  starters:
+  - id: starter-manned
+    displayName: Manned Rover
+    parts:
+    - part: beam-box-250-2750-al
+      cell: {x: -5, y: 0, z: 0}
+      turns: {x: 0, y: 0, z: 0}
+    - part: beam-box-250-2750-al
+      cell: {x: 5, y: 0, z: 0}
+      turns: {x: 0, y: 0, z: 0}
+    - part: beam-box-250-1000-al
+      cell: {x: 0, y: 0, z: 10}
+      turns: {x: 0, y: 1, z: 0}
+    - part: beam-box-250-1000-al
+      cell: {x: 0, y: 0, z: 0}
+      turns: {x: 0, y: 1, z: 0}
+    - part: beam-box-250-1000-al
+      cell: {x: 0, y: 0, z: -10}
+      turns: {x: 0, y: 1, z: 0}
+    - part: deck-1000
+      cell: {x: 0, y: 0, z: 5}
+      turns: {x: 0, y: 0, z: 0}
+    - part: battery-1000
+      cell: {x: 0, y: 0, z: -5}
+      turns: {x: 0, y: 0, z: 0}
+    - part: wheel-mesh-400-steer
+      cell: {x: -6, y: 0, z: 10}
+      turns: {x: 0, y: 2, z: 0}
+    - part: wheel-mesh-400-steer
+      cell: {x: 6, y: 0, z: 10}
+      turns: {x: 0, y: 0, z: 0}
+    - part: wheel-mesh-400
+      cell: {x: -6, y: 0, z: -10}
+      turns: {x: 0, y: 2, z: 0}
+    - part: wheel-mesh-400
+      cell: {x: 6, y: 0, z: -10}
+      turns: {x: 0, y: 0, z: 0}
+    - part: seat
+      cell: {x: 0, y: 1, z: 3}
+      turns: {x: 0, y: 0, z: 0}
+  - id: starter-unmanned
+    displayName: Unmanned Rover
+    parts:
+    - part: beam-box-250-2750-al
+      cell: {x: -5, y: 0, z: 0}
+      turns: {x: 0, y: 0, z: 0}
+    - part: beam-box-250-2750-al
+      cell: {x: 5, y: 0, z: 0}
+      turns: {x: 0, y: 0, z: 0}
+    - part: beam-box-250-1000-al
+      cell: {x: 0, y: 0, z: 10}
+      turns: {x: 0, y: 1, z: 0}
+    - part: beam-box-250-1000-al
+      cell: {x: 0, y: 0, z: 0}
+      turns: {x: 0, y: 1, z: 0}
+    - part: beam-box-250-1000-al
+      cell: {x: 0, y: 0, z: -10}
+      turns: {x: 0, y: 1, z: 0}
+    - part: deck-1000
+      cell: {x: 0, y: 0, z: 5}
+      turns: {x: 0, y: 0, z: 0}
+    - part: battery-1000
+      cell: {x: 0, y: 0, z: -5}
+      turns: {x: 0, y: 0, z: 0}
+    - part: wheel-mesh-400-steer
+      cell: {x: -6, y: 0, z: 10}
+      turns: {x: 0, y: 2, z: 0}
+    - part: wheel-mesh-400-steer
+      cell: {x: 6, y: 0, z: 10}
+      turns: {x: 0, y: 0, z: 0}
+    - part: wheel-mesh-400
+      cell: {x: -6, y: 0, z: -10}
+      turns: {x: 0, y: 2, z: 0}
+    - part: wheel-mesh-400
+      cell: {x: 6, y: 0, z: -10}
+      turns: {x: 0, y: 0, z: 0}
+    - part: mast-tube-60-1250-al
+      cell: {x: 0, y: 6, z: 10}
+      turns: {x: -1, y: 0, z: 0}
+    - part: camera
+      cell: {x: 0, y: 11, z: 10}
+      turns: {x: 0, y: 0, z: 0}
+    - part: receiver
+      cell: {x: 5, y: 1, z: -10}
+      turns: {x: 0, y: 0, z: 0}

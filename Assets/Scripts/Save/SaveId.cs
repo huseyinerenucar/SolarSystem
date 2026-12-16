@@ -82,6 +82,17 @@ public static class SaveRegistry
     static void ResetOnPlay() => factories.Clear();
 
     /// <summary>
+    /// Checks of saved component state that run before a load changes anything, by component
+    /// type name. A check reads the state and throws if this build cannot restore it.
+    /// </summary>
+    static readonly Dictionary<string, Action<SaveReader>> checks = new(StringComparer.Ordinal)
+    {
+        [nameof(VehicleAssembly)] = VehicleAssembly.CheckState,
+    };
+
+    public static bool TryGetCheck(string component, out Action<SaveReader> check) => checks.TryGetValue(component, out check);
+
+    /// <summary>
     /// <paramref name="build"/> returns a new, complete object of this kind (its pose and
     /// state are then set from the save) with a <see cref="SaveId"/> on its root.
     /// </summary>

@@ -39,6 +39,88 @@ public enum PartJoint
     Slider,
 }
 
+/// <summary>What a part does for the vehicle it is on (stage 3.5).</summary>
+public enum PartRole
+{
+    Structure,
+    /// <summary>A wheel with its suspension, hub motor and brake: <see cref="PartDefinition.wheel"/>.</summary>
+    Wheel,
+    /// <summary>Where a driver sits; the vehicle is driven from it.</summary>
+    Seat,
+    /// <summary>The eye of a remotely driven vehicle, at <see cref="PartDefinition.functionPoint"/>.</summary>
+    Camera,
+    /// <summary>The radio receiver of a remotely driven vehicle, its antenna at <see cref="PartDefinition.functionPoint"/>.</summary>
+    Receiver,
+}
+
+public enum PartShapeKind
+{
+    Box,
+    /// <summary>A cylinder along the shape's y axis; size is diameter, length, diameter.</summary>
+    Cylinder,
+    Sphere,
+}
+
+/// <summary>
+/// One piece of a part's appearance in the part's axes. Colliders are boxes of the same size
+/// (the overlap rule in <see cref="VehicleDesign.Validate"/> tests those boxes).
+/// </summary>
+[Serializable]
+public struct PartShape
+{
+    public PartShapeKind kind;
+    [Tooltip("Centre in the part's axes, m")] public Vector3 position;
+    [Tooltip("Degrees")] public Vector3 rotation;
+    [Tooltip("Full size, m")] public Vector3 size;
+    public bool collider;
+    public Material material;
+
+    public Bounds Bounds
+    {
+        get
+        {
+            Vector3 x = Quaternion.Euler(rotation) * new Vector3(size.x, 0, 0);
+            Vector3 y = Quaternion.Euler(rotation) * new Vector3(0, size.y, 0);
+            Vector3 z = Quaternion.Euler(rotation) * new Vector3(0, 0, size.z);
+            return new Bounds(position, new Vector3(
+                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)));
+        }
+    }
+}
+
+/// <summary>
+/// The running gear of a wheel part. <see cref="SuspensionVehicle"/> has one set of these for
+/// the whole vehicle, so all the wheels of a design must agree (all but steering).
+/// </summary>
+[Serializable]
+public struct WheelSpec
+{
+    [Tooltip("Top of the suspension in the part's axes, m. The wheel hangs along the vehicle's down axis.")]
+    public Vector3 mount;
+    public float radius, width;
+    [Tooltip("Travel from the mount to the wheel centre at full extension, m")] public float restLength;
+    [Tooltip("Compression under the vehicle's own weight that the springs are set for, m")] public float sag;
+    [Tooltip("Ground pressure of a flexible tyre, Pa; 0 for a rigid wheel")] public float tyrePressure;
+    [Tooltip("Spin inertia, kg·m²")] public float inertia;
+    [Tooltip("Motor force at the rim at standstill, N; 0 for an undriven wheel")] public float driveForce;
+    [Tooltip("Rim speed where the motor's torque is zero, m/s")] public float topSpeed;
+    [Tooltip("Brake force at the rim, N")] public float brakeForce;
+    public bool steer;
+
+    /// <summary>Can wheels with these specs be on one vehicle?</summary>
+    public bool Matches(in WheelSpec o) =>
+        radius == o.radius && width == o.width && restLength == o.restLength && sag == o.sag && tyrePressure == o.tyrePressure
+        && inertia == o.inertia && driveForce == o.driveForce && topSpeed == o.topSpeed && brakeForce == o.brakeForce;
+
+    /// <summary>The space the wheel needs over its whole travel, steered straight, in the part's axes.</summary>
+    public Bounds Travel => new(mount + Vector3.down * (0.5f * restLength), new Vector3(width, 2f * radius + restLength, 2f * radius));
+
+    public bool Valid => radius > 0 && width > 0 && restLength > 0 && sag > 0 && sag < restLength && tyrePressure >= 0
+        && inertia > 0 && driveForce >= 0 && topSpeed > 0 && brakeForce >= 0;
+}
+
 /// <summary>A point where another part can attach, in the part's local axes.</summary>
 [Serializable]
 public struct AttachPoint
@@ -95,6 +177,16 @@ public class PartDefinition : ScriptableObject
     [Tooltip("Fixed parts: principal moments about the centre of mass in the part's axes, kg·m²")]
     public Vector3 fixedInertia;
 
+    [Header("Function and appearance")]
+    public PartRole role;
+    public WheelSpec wheel;
+    [Tooltip("Seat: the driver's view. Camera: the eye. Receiver: the antenna. In the part's axes, m")] public Vector3 functionPoint;
+    [Tooltip("Space other parts must leave free, such as a seated driver's, in the part's axes. Size 0: none.")]
+    public Bounds clearance;
+    [Tooltip("What is drawn and what collides. Empty for a profile part: a box or tube of its outer size.")]
+    public PartShape[] shapes = Array.Empty<PartShape>();
+    [Tooltip("Profile parts without shapes: the look of the prism. Wheels: of the tyre.")] public Material surface;
+
     [Header("Economy")]
     [Tooltip("Fixed parts: price. Profile parts: work added to the material's price.")]
     public double cost;
@@ -127,6 +219,29 @@ public class PartDefinition : ScriptableObject
     public double Cost => massSource == PartMassSource.Fixed
         ? cost
         : (material != null ? material.costPerKg * Mass : 0) + cost;
+
+    /// <summary>What is drawn and what collides: the part's shapes, or a profile part's outer prism.</summary>
+    public PartShape[] Shapes
+    {
+        get
+        {
+            if (massSource == PartMassSource.Fixed || (shapes != null && shapes.Length > 0))
+                return shapes ?? Array.Empty<PartShape>();
+            bool tube = profile.kind == ProfileKind.Tube;
+            float w = (float)profile.width, h = (float)profile.OuterHeight, l = (float)length;
+            return new[]
+            {
+                new PartShape
+                {
+                    kind = tube ? PartShapeKind.Cylinder : PartShapeKind.Box,
+                    rotation = tube ? new Vector3(90, 0, 0) : Vector3.zero,
+                    size = tube ? new Vector3(w, l, w) : new Vector3(w, h, l),
+                    collider = true,
+                    material = surface,
+                },
+            };
+        }
+    }
 
     /// <summary>Axial stiffness E·A/L of a profile part, N/m.</summary>
     public double AxialStiffness => material.youngsModulus * profile.Area / length;
@@ -206,6 +321,14 @@ public class PartDefinition : ScriptableObject
                 if ((points[b].position - p.position).sqrMagnitude < CoincidentDistance * CoincidentDistance)
                     Add($"attach points {b} and {a} coincide.");
         }
+
+        if (role == PartRole.Wheel && !wheel.Valid)
+            Add("wheel needs a radius, width, inertia, top speed and a sag within its travel.");
+        if (!Finite(functionPoint) || !Finite(wheel.mount))
+            Add("function point and wheel mount must be finite.");
+        foreach (PartShape s in Shapes)
+            if (!Finite(s.position) || !Finite(s.rotation) || !Finite(s.size) || Mathf.Min(s.size.x, s.size.y, s.size.z) <= 0)
+                Add("every shape needs a finite place and a positive size.");
 
         if (joint != PartJoint.Fixed)
         {

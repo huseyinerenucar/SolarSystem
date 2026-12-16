@@ -14,7 +14,7 @@ public class WheelVisuals : MonoBehaviour
     float[] roll, drop;
     double lastTime;
 
-    /// <summary>Build a wheel for each of the vehicle's; call once its wheels are set.</summary>
+    /// <summary>Build a wheel for each of the vehicle's; call once its wheels are set, and again after the visual was rebuilt.</summary>
     public void Build(Material material)
     {
         vehicle = GetComponent<SuspensionVehicle>();

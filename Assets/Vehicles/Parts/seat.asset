@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30ecfaf3c6f898c4eabc1a451602fe24, type: 3}
+  m_Name: seat
+  m_EditorClassIdentifier: SolarSystem::PartDefinition
+  id: seat
+  displayName: Seat
+  massSource: 1
+  material: {fileID: 0}
+  profile:
+    kind: 1
+    width: 0.05
+    height: 0.05
+    wall: 0.003
+    flange: 0
+  length: 0.25
+  fixedMass: 25
+  fixedCentreOfMass: {x: 0, y: 0.35, z: -0.08}
+  fixedInertia: {x: 2.208333, y: 1.2708334, z: 2.4374998}
+  role: 2
+  wheel:
+    mount: {x: 0, y: 0, z: 0}
+    radius: 0
+    width: 0
+    restLength: 0
+    sag: 0
+    tyrePressure: 0
+    inertia: 0
+    driveForce: 0
+    topSpeed: 0
+    brakeForce: 0
+    steer: 0
+  functionPoint: {x: 0, y: 1.15, z: 0.3}
+  clearance:
+    m_Center: {x: 0, y: 0.66, z: 0.07}
+    m_Extent: {x: 0.38, y: 0.65, z: 0.65}
+  shapes:
+  - kind: 0
+    position: {x: 0, y: 0.15, z: 0}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.6, y: 0.3, z: 0.6}
+    collider: 1
+    material: {fileID: 2100000, guid: 3d6de354e049951459a91c6134242930, type: 2}
+  - kind: 0
+    position: {x: 0, y: 0.65, z: -0.25}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.6, y: 0.7, z: 0.1}
+    collider: 1
+    material: {fileID: 2100000, guid: 3d6de354e049951459a91c6134242930, type: 2}
+  surface: {fileID: 0}
+  cost: 400
+  attachPoints:
+  - position: {x: 0, y: 0, z: 0}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 3
+    snapToGrid: 1
+  joint: 0
+  jointAxis: {x: 1, y: 0, z: 0}
+  jointMin: 0
+  jointMax: 0

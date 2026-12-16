@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30ecfaf3c6f898c4eabc1a451602fe24, type: 3}
+  m_Name: wheel-mesh-400
+  m_EditorClassIdentifier: SolarSystem::PartDefinition
+  id: wheel-mesh-400
+  displayName: Wheel
+  massSource: 1
+  material: {fileID: 0}
+  profile:
+    kind: 1
+    width: 0.05
+    height: 0.05
+    wall: 0.003
+    flange: 0
+  length: 0.25
+  fixedMass: 30
+  fixedCentreOfMass: {x: 0.35, y: -0.2, z: 0}
+  fixedInertia: {x: 2.4499998, y: 1.625, z: 1.625}
+  role: 1
+  wheel:
+    mount: {x: 0.45, y: 0, z: 0}
+    radius: 0.4
+    width: 0.23
+    restLength: 0.4
+    sag: 0.12
+    tyrePressure: 7000
+    inertia: 0.5
+    driveForce: 100
+    topSpeed: 10
+    brakeForce: 5000
+    steer: 0
+  functionPoint: {x: 0, y: 0, z: 0}
+  clearance:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
+  shapes:
+  - kind: 0
+    position: {x: 0.14, y: 0, z: 0}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.28, y: 0.14, z: 0.16}
+    collider: 1
+    material: {fileID: 2100000, guid: f6c8dec963ebe3a44985abb8580666e1, type: 2}
+  - kind: 1
+    position: {x: 0.24, y: -0.16, z: 0}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.07, y: 0.32, z: 0.07}
+    collider: 0
+    material: {fileID: 2100000, guid: f6c8dec963ebe3a44985abb8580666e1, type: 2}
+  surface: {fileID: 2100000, guid: eb3e4393a8a87284cb737d9288229ba2, type: 2}
+  cost: 1500
+  attachPoints:
+  - position: {x: 0, y: 0, z: 0}
+    normal: {x: -1, y: 0, z: 0}
+    kind: 1
+    snapToGrid: 1
+  joint: 0
+  jointAxis: {x: 1, y: 0, z: 0}
+  jointMin: 0
+  jointMax: 0

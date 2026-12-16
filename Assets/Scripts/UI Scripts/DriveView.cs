@@ -11,7 +11,7 @@ public class DriveView
     const string WarningClass = "time-warning";
 
     readonly VisualElement panel, noSignal;
-    readonly Label title, state, keys;
+    readonly Label title, state, oxygen, keys;
 
     public DriveView(VisualElement root)
     {
@@ -19,6 +19,7 @@ public class DriveView
         noSignal = Find<VisualElement>(root, "NoSignal_Overlay");
         title = Find<Label>(root, "DriveTitle_Label");
         state = Find<Label>(root, "DriveState_Label");
+        oxygen = Find<Label>(root, "DriveOxygen_Label");
         keys = Find<Label>(root, "DriveKeys_Label");
         Refresh(null);
     }
@@ -31,13 +32,32 @@ public class DriveView
     {
         bool driving = station != null;
         Show(panel, driving);
-        Show(noSignal, driving && !station.InControl);
+        Show(noSignal, driving && station.Operated && station.CanOperate && !station.InControl);
         if (!driving)
             return;
         Set(title, station.mode == DriveMode.Seat ? $"{station.displayName} · seat" : $"{station.displayName} · remote");
         Set(state, StateLine(station));
         state.EnableInClassList(WarningClass, station.Link != LinkState.Good);
+        SuitedDriver driver = station.Driver;
+        Show(oxygen, driver != null);
+        if (driver != null)
+        {
+            Set(oxygen, OxygenLine(driver.Oxygen, driver.TimeLeft, driver.OnBaseSupply));
+            oxygen.EnableInClassList(WarningClass, driver.Oxygen.State != SuitState.Good);
+        }
         Set(keys, "W/S drive · A/D steer · B brake · Tab next · F leave");
+    }
+
+    /// <summary>The suit's oxygen, as shown in the panel: how full, and the time left or the base that supplies it.</summary>
+    public static string OxygenLine(SuitOxygen suit, double timeLeft, bool onBaseSupply)
+    {
+        if (suit.State == SuitState.Dead)
+            return "Oxygen: none";
+        // Rounded down: neither the share nor the time promises more than there is.
+        string tank = suit.State == SuitState.Reserve ? "Oxygen: reserve" : $"Oxygen {Math.Floor(100 * suit.MainFraction + 1e-6):F0}%";
+        int minutes = (int)(timeLeft / 60);
+        string time = minutes >= 60 ? $"{minutes / 60} h {minutes % 60:00} min" : $"{minutes} min";
+        return onBaseSupply ? $"{tank} · base supply" : $"{tank} · {time} left";
     }
 
     /// <summary>Speed, brake and link, as shown in the panel.</summary>

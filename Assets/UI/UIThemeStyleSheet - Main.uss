@@ -77,12 +77,7 @@ CustomIconButton.active:hover > .unity-button__image {
     -unity-background-image-tint-color: rgb(255, 255, 255);
 }
 
-/* Paused, the selected speed shows only the pause icon; Unity then marks it icon-only, which
-   would stop it from shrinking and push the other speeds out of the row. */
-CustomIconButton.paused {
-    flex-shrink: 1;
-}
-
+/* Paused, the selected speed shows only the pause icon (TimeControlView.PausedText), centred. */
 CustomIconButton.paused > .unity-button__image {
     margin-right: 0;
 }

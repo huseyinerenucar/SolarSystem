@@ -35,6 +35,7 @@
         <ui:VisualElement name="Drive_Panel" picking-mode="Ignore" class="translucent-element drive-panel" style="display: none;">
             <ui:Label name="DriveTitle_Label" picking-mode="Ignore" class="time-status drive-status" />
             <ui:Label name="DriveState_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:Label name="DriveOxygen_Label" picking-mode="Ignore" class="time-status drive-status" />
             <ui:Label name="DriveKeys_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
         </ui:VisualElement>
     </ui:VisualElement>

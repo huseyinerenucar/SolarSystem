@@ -4,9 +4,9 @@ using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
-/// The player's first base (stage 3.3): an antenna mast on gentle ground, a manned rover and an
-/// unmanned one beside it. Procedural boxes until the vehicle editor and the starter vehicle
-/// (stage 3.5) replace them.
+/// The player's first base (stage 3.3): an antenna mast with an oxygen supply on gentle ground, a
+/// manned rover with its suited driver and an unmanned one beside it. The rovers are the starter
+/// vehicles of the <see cref="PartCatalogue"/> (stage 3.5), built by <see cref="VehicleAssembly"/>.
 ///
 /// The rovers are saved entities (kinds <see cref="SeatKind"/> and <see cref="RemoteKind"/>): a
 /// load builds them again with this object's factories and it registers them with the
@@ -25,12 +25,12 @@ public class PlayerFleet : MonoBehaviour
     public float searchRadius = 4000f;
     public float mastHeight = 15f;
     public float antennaRange = 10000f;
-    public float roverSag = 0.12f;
     [Tooltip("SolarSystem/Vehicle materials; none leaves the primitives' default.")]
     public Material structureMaterial, wheelMaterial;
 
     public const string SeatKind = "player-rover-seat", RemoteKind = "player-rover-remote";
     public const string SeatId = "player-rover-1", RemoteId = "player-rover-2";
+    public const string SeatStarter = "starter-manned", RemoteStarter = "starter-unmanned";
     const float RoverRadius = 3f;
     const float DropClearance = 0.85f;
 
@@ -99,6 +99,10 @@ public class PlayerFleet : MonoBehaviour
         {
             surface.Director.Register(body, RoverRadius, place: false);
             registered.Add(body);
+            // Saves from before stage 3.5 hold a heavier box rover and no design: it is a starter
+            // vehicle now, with its own mass and springs.
+            if (saved.TryGetComponent(out VehicleAssembly assembly) && !assembly.DesignLoaded)
+                assembly.Reweigh();
             return;
         }
         GameObject rover = BuildRover(mode, surface);
@@ -193,6 +197,7 @@ public class PlayerFleet : MonoBehaviour
         var antenna = root.AddComponent<CommsAntenna>();
         antenna.height = mastHeight;
         antenna.range = antennaRange;
+        root.AddComponent<LifeSupportPoint>();
         anchor.Place();
         return antenna;
     }
@@ -209,60 +214,63 @@ public class PlayerFleet : MonoBehaviour
         return go;
     }
 
-    void Part(string name, Transform parent, Vector3 position, Vector3 size, float mass) =>
+    void DriverPart(string name, Transform parent, Vector3 position, Vector3 size, float mass) =>
         Piece(name, PrimitiveType.Cube, parent, position, size).AddComponent<PartMass>().mass = mass;
 
     /// <summary>
-    /// A rover at the scene origin, 800 kg on four driven wheels (the rival rovers' running gear),
-    /// with its drive station and drawn between steps. Its <see cref="SaveId"/> has a kind but no id yet.
+    /// A seated figure in a suit: about 80 kg of driver and 95 kg of suit and backpack, as on
+    /// Apollo 15–17. The backpack hangs behind the backrest. The origin is the seat part's.
+    /// </summary>
+    Transform BuildDriver(Transform vehicle)
+    {
+        Transform root = new GameObject("Driver").transform;
+        root.SetParent(vehicle, false);
+        DriverPart("Torso", root, new Vector3(0, 0.67f, -0.03f), new Vector3(0.46f, 0.6f, 0.3f), 70f);
+        DriverPart("Thighs", root, new Vector3(0, 0.4f, 0.32f), new Vector3(0.42f, 0.2f, 0.45f), 30f);
+        DriverPart("Shins", root, new Vector3(0, 0.23f, 0.62f), new Vector3(0.4f, 0.46f, 0.18f), 20f);
+        DriverPart("Backpack", root, new Vector3(0, 0.85f, -0.44f), new Vector3(0.5f, 0.66f, 0.26f), 55f);
+        Piece("Arm L", PrimitiveType.Cube, root, new Vector3(-0.3f, 0.7f, 0.16f), new Vector3(0.14f, 0.14f, 0.55f));
+        Piece("Arm R", PrimitiveType.Cube, root, new Vector3(0.3f, 0.7f, 0.16f), new Vector3(0.14f, 0.14f, 0.55f));
+        Piece("Helmet", PrimitiveType.Sphere, root, new Vector3(0, 1.13f, -0.03f), Vector3.one * 0.34f);
+        GameObject visor = Piece("Visor", PrimitiveType.Sphere, root, new Vector3(0, 1.13f, 0.03f), Vector3.one * 0.28f);
+        if (wheelMaterial != null)
+            visor.GetComponent<Renderer>().sharedMaterial = wheelMaterial;
+        return root;
+    }
+
+    /// <summary>
+    /// A starter vehicle at the scene origin, built from its parts in the catalogue, with its
+    /// drive station, its driver if it has a seat, and drawn between steps. Its
+    /// <see cref="SaveId"/> has a kind but no id yet.
     /// </summary>
     GameObject BuildRover(DriveMode mode, MoonSurface surface)
     {
         bool seat = mode == DriveMode.Seat;
         var root = new GameObject(seat ? "Rover 1" : "Rover 2");
         root.AddComponent<SaveId>().kind = seat ? SeatKind : RemoteKind;
-        Part("Chassis", root.transform, Vector3.zero, new Vector3(2f, 0.3f, 3.6f), 500f);
-        Part("Battery", root.transform, new Vector3(0, 0.35f, -1f), new Vector3(1.6f, 0.4f, 1.2f), 250f);
-        if (seat)
-        {
-            Part("Seat", root.transform, new Vector3(0, 0.3f, 0.2f), new Vector3(0.6f, 0.3f, 0.6f), 30f);
-            Part("Backrest", root.transform, new Vector3(0, 0.8f, -0.05f), new Vector3(0.6f, 0.7f, 0.1f), 20f);
-        }
-        else
-        {
-            Part("Camera Mast", root.transform, new Vector3(0, 0.8f, 1.2f), new Vector3(0.1f, 1.3f, 0.1f), 20f);
-            Part("Camera", root.transform, new Vector3(0, 1.5f, 1.2f), new Vector3(0.3f, 0.2f, 0.25f), 20f);
-            Part("Receiver", root.transform, new Vector3(0.6f, 1.1f, -1f), new Vector3(0.05f, 1.1f, 0.05f), 10f);
-        }
         var rb = root.AddComponent<Rigidbody>();
-        PartMass.Recompute(rb);
         rb.maxAngularVelocity = 50f;
+        // Before the other components with state: a load reads its parts first.
+        var assembly = root.AddComponent<VehicleAssembly>();
         root.AddComponent<GravityBody>();
-        var vehicle = root.AddComponent<SuspensionVehicle>();
-        Vector3[] corners = { new(-1.2f, 0, 1.3f), new(1.2f, 0, 1.3f), new(-1.2f, 0, -1.3f), new(1.2f, 0, -1.3f) };
-        var wheels = new SuspensionVehicle.Wheel[4];
-        for (int i = 0; i < 4; i++)
-            wheels[i] = new SuspensionVehicle.Wheel { mount = corners[i], steer = i < 2, drive = true };
-        vehicle.wheels = wheels;
-        vehicle.wheelRadius = 0.4f;
-        vehicle.restLength = 0.4f;
-        vehicle.driveForce = 150f;
-        // A flexible wire-mesh wheel like the LRV's.
-        vehicle.tyrePressure = 7000f;
-        vehicle.parkingBrake = true;
-        vehicle.Tune(surface.Body.SurfaceGravity, roverSag, 0.9f);
+        root.AddComponent<SuspensionVehicle>().parkingBrake = true;
 
         var station = root.AddComponent<DriveStation>();
         station.mode = mode;
         station.displayName = root.name;
         station.surface = surface;
-        // In front of the camera's housing, at the top of the receiver's rod.
-        station.cameraMount = new Vector3(0, 1.5f, 1.4f);
-        station.antennaMount = new Vector3(0.6f, 1.65f, -1f);
 
-        // Last: it copies the renderers that are there.
+        Transform driver = null;
+        if (seat)
+        {
+            driver = BuildDriver(root.transform);
+            root.AddComponent<SuitedDriver>();
+        }
         root.AddComponent<InterpolatedBody>();
-        root.AddComponent<WheelVisuals>().Build(wheelMaterial);
+        root.AddComponent<WheelVisuals>();
+
+        PartCatalogue catalogue = PartCatalogue.Main;
+        assembly.Initialise(catalogue, catalogue.Starter(seat ? SeatStarter : RemoteStarter), surface.Body.SurfaceGravity, driver);
         return root;
     }
 }

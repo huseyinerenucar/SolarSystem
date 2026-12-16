@@ -33,12 +33,14 @@ Derleme almak için **File → Build Profiles** menüsünde hedef platformu seç
 
 Saat, kumanda alınınca 1×’e döner; ileri sarma yalnız araç freninde dururken çalışır. İnsansız araç üssün anteniyle bağlantı ister: bağlantı koparsa araç durur ve görüntü kesilir.
 
+İnsanlı aracın sürücüsü giysisindeki oksijeni solur; sol alttaki panel kalan süreyi gösterir. Üssün anten direğine 30 m’den yakın durunca giysi dolar. Oksijen azalınca, ana tank bitince (30 dakikalık yedek kalır) ve sürücü ölünce ileri sarma durur.
+
 ## Proje yapısı
 
 | Konum | İçerik |
 | --- | --- |
 | [Assets/Scenes](Assets/Scenes) | Ana simülasyon sahnesi |
-| [Assets/Scripts](Assets/Scripts) | N-cisim fiziği, araçlar ve sürüş, serbest kamera ve gök cismi üretimi |
+| [Assets/Scripts](Assets/Scripts) | N-cisim fiziği, araçlar ve sürüş, giysi oksijeni, serbest kamera ve gök cismi üretimi |
 | [Assets/Graphics](Assets/Graphics) | URP ayarları, shader’lar ve Dünya’nın hazır arazi ve okyanus ağları |
 | [Assets/UI](Assets/UI) | UI Toolkit düzeni ve stilleri |
 

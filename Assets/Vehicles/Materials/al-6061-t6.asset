@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ffcd18a24940ad4b93c6718deaae70b, type: 3}
+  m_Name: al-6061-t6
+  m_EditorClassIdentifier: SolarSystem::MaterialDefinition
+  id: al-6061-t6
+  displayName: Aluminium 6061-T6
+  density: 2700
+  youngsModulus: 68900000000
+  yieldStrength: 276000000
+  costPerKg: 4
+  specificHeat: 896
+  conductivity: 167
+  absorptivity: 0.3
+  emissivity: 0.1

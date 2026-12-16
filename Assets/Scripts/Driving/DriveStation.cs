@@ -55,6 +55,7 @@ public class DriveStation : MonoBehaviour, ISaveable
     static readonly List<DriveStation> all = new();
 
     SuspensionVehicle vehicle;
+    SuitedDriver driver;
     int linkCountdown;
     float drive, steer;
 
@@ -72,8 +73,20 @@ public class DriveStation : MonoBehaviour, ISaveable
     /// <summary>Radio link to the base at the last check; a seat needs none.</summary>
     public LinkState Link { get; private set; } = LinkState.Good;
 
+    /// <summary>The person in the seat, or null: an unmanned vehicle has none.</summary>
+    public SuitedDriver Driver => driver != null || TryGetComponent(out driver) ? driver : null;
+
+    /// <summary>
+    /// The vehicle has what its mode needs: a seat, or a camera and a receiver.
+    /// <see cref="VehicleAssembly"/> sets it from the parts.
+    /// </summary>
+    public bool Equipped { get; set; } = true;
+
+    /// <summary>False without the controls' parts, or once the person in the seat is dead: nobody can operate the vehicle.</summary>
+    public bool CanOperate => Equipped && (Driver == null || Driver.Alive);
+
     /// <summary>Do the operator's commands reach the vehicle?</summary>
-    public bool InControl => Operated && (mode == DriveMode.Seat || Link != LinkState.Lost);
+    public bool InControl => Operated && CanOperate && (mode == DriveMode.Seat || Link != LinkState.Lost);
 
     /// <summary>Speed along the vehicle's heading, m/s; negative in reverse.</summary>
     public float ForwardSpeed => Vector3.Dot(Vehicle.Body.linearVelocity, transform.forward);
@@ -97,9 +110,11 @@ public class DriveStation : MonoBehaviour, ISaveable
         Vehicle.Controlling -= Control;
     }
 
-    /// <summary>Take the controls. False if the vehicle is remote and out of contact.</summary>
+    /// <summary>Take the controls. False if the vehicle is remote and out of contact, its controls are missing or its driver is dead.</summary>
     public bool Take()
     {
+        if (!CanOperate)
+            return false;
         CheckLink();
         if (mode == DriveMode.Remote && Link == LinkState.Lost)
             return false;

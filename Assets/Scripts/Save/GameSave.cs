@@ -742,7 +742,10 @@ public static class GameSave
             // Renamed in stage 3.3: saves from before it keep the camera's view.
             if (key == "DebugMovementScript")
                 key = nameof(FreeCamera);
-            e.parts.Add((key, stateVersion, r.ReadBlockBytes()));
+            byte[] state = r.ReadBlockBytes();
+            if (SaveRegistry.TryGetCheck(key, out Action<SaveReader> check))
+                SaveReader.Open(state, check, stateVersion);
+            e.parts.Add((key, stateVersion, state));
         }
     }
 

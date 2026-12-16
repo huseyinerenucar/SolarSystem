@@ -369,14 +369,14 @@ _Bitti sayılır:_ Ay’ın herhangi bir noktasına bırakılan bir araç doğru
 
 1. **Parça sistemi.** Parça tanımları (ScriptableObject): profil, malzeme, kütle, rijitlik, dayanım, maliyet; bağlantı noktaları ve eklemler.
 
-   _Yapıldı (tanımlar; sahneye ve araca bağlama 3.5’te):_ Kod [Assets/Scripts/Parts](../Assets/Scripts/Parts) altında, birimler SI, hesaplar `double`.
+   _Yapıldı (tanımlar; araca bağlama 3.5’te):_ Kod [Assets/Scripts/Parts](../Assets/Scripts/Parts) altında, birimler SI, hesaplar `double`.
    - [MaterialDefinition](../Assets/Scripts/Parts/MaterialDefinition.cs): kararlı kimlik, yoğunluk, elastisite modülü, akma dayanımı, kg başına fiyat; ısı çekirdeği (6.1) için özgül ısı, iletkenlik, güneş soğurması, kızılötesi yayınım ve hesaplanan ısıl yayınım k/(ρc).
    - [Profile](../Assets/Scripts/Parts/Profile.cs) (saf C#): dolu kutu, boş kutu, boru, I kiriş, levha. Kesit x (genişlik) ve y (yükseklik) eksenlerinde, boy yerel z boyunca, orijin hacmin merkezi. Kesit alanı, Ix, Iy, kutupsal moment, kesit modülleri, ağırlık merkezi; boy ve yoğunlukla kütle ve asal eylemsizlik (düzgün prizma için tam: I_xx = ρL·Ix + mL²/12, I_zz = ρL·(Ix + Iy)).
    - [PartDefinition](../Assets/Scripts/Parts/PartDefinition.cs): kimlik (kayıt için; küçük harf, rakam, `-_.`), ad, kütle kaynağı (profil: malzeme × profil × boy; sabit: hazır parça kütlesi, kütle merkezi, asal eylemsizlik), maliyet (sabit fiyat ya da malzeme fiyatı + işçilik), bağlantı noktaları (konum, normal, tür: yapısal, aks, yük, donanım; ızgaraya oturma), eklem (sabit, menteşe, kayar; eksen ve sınırlar). Profil parçaları için eksenel rijitlik EA/L, konsol uç rijitliği 3EI/L³, akma kuvveti σy·A ve akma momenti σy·S.
    - Izgara: hücre 0,25 m (`GridStep`); bağlantı noktaları yarım hücrenin katlarına oturur (`GridSnap` = 0,125 m), böylece 0,25 m’lik bir elemanın uçları ve yanları ızgaradadır. Hücre boyu bir başlangıç değeridir; garaj editöründe (4.2) değişebilir.
    - `Validate()` hataları liste olarak döndürür: geçersiz kimlik, eksik ya da geçersiz malzeme, sıfır/negatif/NaN boy, olanaksız kesit (et kalınlığı yarı boyu aşan kutu, flanşı yarı yüksekliği aşan I kiriş), sabit parçada sıfır kütle ya da üçgen eşitsizliğini bozan eylemsizlik, normalsiz, ızgara dışı ya da çakışan (1 mm) bağlantı noktaları, eksensiz ya da sınırları ters hareketli eklem. `ValidateCatalogue` ayrıca yinelenen kimlikleri bulur.
    - _Test:_ `PartDefinitionTests` (EditMode, 24 test): kesitler bağımsız formüllerle 1e-9 göreli (boru A = πt(D − t), I = A(D² + d²)/16; I kiriş üç dikdörtgen ve paralel eksen teoremiyle; boş kutu dış − iç) ve her şekil sayısal integralle; 50×50×3 mm Al 6061 kutu profil 1 m’de 1,5228 kg; dolu prizmanın eylemsizliği kutu formülüyle; ince borunun I_zz → mr²; her doğrulama hatası. EditMode 127/127 (3.2’deki `SoilTests` ile 131).
-   - _Sınırlar:_ Henüz asset yok (malzeme ve parça kataloğu 3.5’te başlangıç aracıyla). Hareketli parçanın nasıl sürüleceği (eklem mi `ArticulationBody` mi) Aşama 1.9’da açık; tanım yalnız serbestlik derecesini söyler. Yerleştirilen bir parça `PartMass`’e henüz bağlanmadı: önerilen yol, `PartMass`’in isteğe bağlı bir `PartDefinition` alıp kütleyi ondan okuması ve `Recompute`’un `BoxCollider` yerine tanımın eylemsizliğini kullanmasıdır (boru ve I kirişte kutu yaklaşımı eylemsizliği büyütür). Dayanım yalnız akma sınırıdır; yorulma, burkulma ve hasar 4.3’te.
+   - _Sınırlar:_ Hareketli parçanın nasıl sürüleceği (eklem mi `ArticulationBody` mi) Aşama 1.9’da açık; tanım yalnız serbestlik derecesini söyler. Asset’ler ve `PartMass` bağlantısı 3.5’te eklendi: `PartMass.definition` varsa kütle ve eylemsizlik tanımdan gelir. Dayanım yalnız akma sınırıdır; yorulma, burkulma ve hasar 4.3’te.
 
 2. **Tekerlek ve süspansiyon.** 1/6 g’de düşük tutunma, regolit sürtünmesi, eğimde devrilme.
 
@@ -425,11 +425,51 @@ _Bitti sayılır:_ Ay’ın herhangi bir noktasına bırakılan bir araç doğru
    _Sınırlar:_
    - Bağlantı sürekli yükseklik alanında denetlenir, çizilen üçgenlerde değil. Zemine çok yakın hatlarda görünen araziyle küçük farklar olabilir.
    - Röle, anten gücü, veri hızı ve gecikme yok (Aşama 8). Kayalar ve araçlar sinyali kesmez.
-   - Sürücü modeli, koltuğa yürüme, inip binme yok: kumanda uzaktan seçilir. Giysi ve oksijen 3.4’te.
+   - Sürücü modeli, koltuğa yürüme, inip binme yok: kumanda uzaktan seçilir. Giysi ve oksijen 3.4’te eklendi.
    - Tuşlar değiştirilemez; ayar ekranı yok.
    - Araç gölgelendiricisinde yansıma yok. Aracın gündüz arazi gölgesi içindeki görünümü ayrıca denenmedi.
 4. **Basınçlı giysi.** İnsanlı ilk aracın sürücüsü için en basit oksijen ve giysi modeli.
+
+   _Yapıldı:_ Kod `Assets/Scripts/LifeSupport` altında.
+   - **Giysi.** `SuitOxygen` (saf C#) ana tankı ve yedeği izler: `Good`, `Low` (%25 altı; dolarken %35’te kalkar), `Reserve`, `Dead`. Tüketim metabolik güçle orantılıdır, üstüne giysi kaçağı eklenir. Ana tank bitince 30 dakikalık yedek açılır; o da bitince sürücü ölür ve ölüm geri alınmaz.
+   - **Değerler.** Sürerken 156 W (Apollo’da LRV sürüşü, 532 Btu/h), dururken 139 W (BVAD, 500 kJ/h). 3670 Btu için 0,605 lb oksijen; kaçak 0,005 kg/h; yedek 8 lb/h ile 30 dakika. Ana tankın 0,82 kg’ı ölçülmüş bir değer değildir: 378 in³ şişe hacmi ile 1410 psia basınçtan hesaplandı (Z = 0,96, 294 K) ve sonraki giysilerin aynı şişeyi kullandığını varsayar. Dolu tank yaklaşık 18 saat sürüşe yeter.
+   - **Üs desteği.** `LifeSupportPoint` anten direğindedir. 30 m içinde duran aracın sürücüsü üsten solur ve giysisi 10 dakikada dolar.
+   - **Olaylar.** Oksijen azalınca, ana tank bitince ve sürücü ölünce saat olayı çıkar ve ileri sarma durur. Uyarı durumu kaydedilir; yükleme aynı uyarıyı yinelemez. Giysisi olmayan eski kayıtlarda sürücü dolu tankla başlar.
+   - **Ölüm.** Kumanda bırakılır, araç frenleyip park eder ve koltuk bir daha alınamaz. Görüntü kesilmez; “NO SIGNAL” yalnız bağlantı kaybı içindir.
+   - **Arayüz ve görünüm.** Sürüş panelinde oksijen satırı: yüzde ve sürüş hızındaki tüketimle kalan süre, üs desteği ya da yedek. Koltukta 175 kg’lık giysili sürücü oturur; insanlı araç 975 kg oldu.
+
+   _Kaynaklar:_ [NTRS 19730008098](https://ntrs.nasa.gov/citations/19730008098) (tablo 7), [NTRS 19720019460](https://ntrs.nasa.gov/citations/19720019460) (tablo 4.9, şişe hacmi, yedek süresi), [NTRS 20230007781](https://ntrs.nasa.gov/citations/20230007781) (basınçlar ve yedek akışı; arama özetinden), [BVAD, NTRS 20210024855](https://ntrs.nasa.gov/citations/20210024855).
+
+   _Test:_ `SuitOxygenTests` ve `DrivingTests`’te iki yeni test (üsten uzakta tüketim ve dolum; uyarıların ileri sarmayı durdurması ve ölüm). EditMode 138/138. PlayMode 57 testten 56’sı geçti; `RealSceneBudget` bütçe aşımından değil, Unity MCP bağlantısının test sırasında kopmasıyla düşen `SocketException` yüzünden kaldı ve tek başına tekrarında geçti. Gerçek sahnede gündüz üs desteği, tüketim, düşük oksijen ve ölüm; gece yedek tank ekran görüntüleriyle bakıldı. Giysi ileri sarmayı ölçülebilir biçimde yavaşlatmıyor (açık 28,2× ve 28,3×, kapalı 27,8× ve 29,3×).
+
+   _Görüşler:_ Gemini’nin kotası bittiği için yalnız Codex (medium) danışıldı. Uygulananlar: ölümde kumandanın bırakılması ve yeniden alınamaması, ölümün sinyal kaybından ayrılması, uyarıda histerezis, üs desteğindeyken uyarı çıkmaması, menzilin direğin zemindeki noktasından ölçülmesi. Uyarılar için saat monitörü önerdi; düşük oksijende alınan kayıt yüklenince uyarı yinelenirdi, bu yüzden olaylar doğrudan zamanlanır.
+
+   _Sınırlar:_
+   - Yalnız oksijen vardır. CO₂, soğutma suyu, su ve yiyecek 6.2’de; Apollo giysisinin yaklaşık 8 saatlik sınırı bu kaynaklardan gelirdi, bu yüzden 18 saat iyimserdir.
+   - Ölümün sonuçları ve yeni sürücü 6.3’te: şimdilik ölen sürücünün aracı o oyunda kullanılamaz.
+   - Üs oksijeni sınırsızdır (6.7). Yetmeyecek oksijenle yola çıkmak engellenmez.
+   - Sürücü geçici kutulardan oluşur; inip binme ve yürüme yok.
 5. **Başlangıç aracı.** Modüler parçalardan kurulmuş, sökülüp değiştirilebilen hazır araç. Önce bir insanlı ve bir insansız örnek; ülkelerin 15 başlangıç aracı Aşama 13’te.
+
+   _Yapıldı:_ Üssün iki aracı artık katalogdaki parçalardan kurulur ve parçaları oyun sırasında değişir.
+   - **Tasarım.** [VehicleDesign](../Assets/Scripts/Parts/VehicleDesign.cs) (saf C#) parça kimliği, 0,125 m’lik ızgarada konum ve çeyrek dönüşlerden oluşan bir listedir. `Validate` şunları reddeder: bilinmeyen parça, gövdeye bağlı olmayan parça, iç içe geçen parçalar (sürücünün oturduğu boşluk da sayılır), eksik, çift ya da öne bakmayan koltuk ve kamera, üstünde durulamayan, sürülemeyen ya da yönlendirilemeyen tekerlek düzeni, birbirinden farklı tekerlekler.
+   - **Katalog.** [PartCatalogue](../Assets/Scripts/Parts/PartCatalogue.cs) 12 parça ve iki başlangıç tasarımı tutar: alüminyum ve çelik kutu profiller, platform, batarya, yönlenen ve sabit tekerlek, koltuk, direk, kamera, alıcı. Asset’ler `Assets/Vehicles` altındadır ve **Tools > Vehicles > Build Part Catalogue** ile [PartCatalogueBuilder](../Assets/Scripts/Editor/PartCatalogueBuilder.cs)’dan üretilir; değerler orada değiştirilir.
+   - **Araçlar.** İnsanlı: 12 parça, 363,8 kg (175 kg’lık sürücüyle 538,8 kg). İnsansız: 14 parça, 365,0 kg. Kütle, kütle merkezi ve eylemsizlik parça tanımlarından gelir (`PartMass.definition`). 3.4’teki kutu araç 975 kg’dı.
+   - **Takma ve sökme.** [VehicleAssembly](../Assets/Scripts/Vehicles/VehicleAssembly.cs) `Refit(tasarım)` ile bütün parçaları fizik adımları arasında tek seferde değiştirir; ret nedenlerini liste olarak döndürür ve o zaman hiçbir şey değişmez. Araç park etmiş, kumandası boş olmalıdır; dolu koltuk yerinden oynamaz. Sonra kütle, yaylar, tekerlekler, kumanda noktaları ve görünüm yenilenir. Koltuğu, kamerası ya da alıcısı olmayan araç “no controls” der.
+   - **Kayıt.** Tasarım aracın kendi bileşeninde kaydedilir; dosya sürümü 6 kaldı. Kurulamayacak bir tasarım, yükleme hiçbir şeyi yok etmeden reddedilir (`SaveRegistry.TryGetCheck`). 3.5 öncesi kayıtlarda araç başlangıç tasarımıyla kurulur, yeniden tartılır ve yaylarına oturur.
+   - **Serbest kamera hatası.** Gerçek sahnede parça değişimi aracı ters çevirdi: serbest kameranın 3 m’lik çarpışma kutusu, kumanda bırakılınca aracın içinde kalıyor ve uyanan aracı fırlatıyordu (testte 6,5 m/s). 3.3’ten beri vardı. Kamera artık tetikleyicidir: araçları itmez, ama araçların çevresindeki zeminde de durmaz (Ay’ın geri kalanında zaten durmuyordu, çünkü zemin collider’ı yalnız araçların çevresindedir).
+
+   _Test:_ `VehicleDesignTests` (EditMode, 8) ve `VehicleAssemblyTests` (PlayMode, 5: park etmiş araçta değişim, kullanılan aracın reddi, tasarımın kaydı, eski kayıt, serbest kameranın aracı itmemesi). EditMode 148/148, PlayMode 64/64 (bütçe testleri dahil). `IslandOverheadBudget` önceki bir tam koşuda bütçeyi bir kez kıl payı aştı (30 µs yerine 30,32 µs); tek başına iki tekrarında 26–27 µs ölçüldü ve son tam koşuda geçti. Gerçek sahnede bakılanlar: gündüz iki araç, insansız aracın kamerası, gece insanlı araç; 9 m/s’de tam direksiyonda yatma en çok 7,5° ve iki ya da daha çok tekerlek aynı anda havalanmadı; 16° eğimde fren tuttu; altı tekerlek ve çelik profille 495 kg’lık araç yerinde kaldı ve bellekteki kayıttan aynı tasarımla döndü.
+
+   _Görüşler:_ Codex (gpt-6.3-astra, medium) ve Gemini (gemini-4-hydrogen-high, high) tasarımı değişikliklerle onayladı. Uygulananlar: yüklemeden önce tasarım denetimi, süspansiyondan önce parçaların kurulması, tekerlek düzeni denetimi, değişimden sonra bağlantının yeniden sınanması, adadaki aracın çizilmemesi (Codex); sürücü boşluğu, öne bakma koşulu, tasarımın kopyalanması, sürüm denetimi (Gemini).
+
+   _Sınırlar:_
+   - Parça değiştirme için arayüz, stok ve “yalnız şirket üssünde” kuralı yok; kod çağrısıdır (Aşama 4).
+   - Yük bağlama yeri yok (3.6). Batarya yalnız kütledir, enerji harcanmaz.
+   - Collider’ı olmayan ya da aynı bağlantı noktasını paylaşan parçalar ayrıca reddedilmez; şimdiki parçaların hepsinin collider’ı var.
+   - Parçalar temel şekillerle çizilir, sürücü geçici kutulardan oluşur.
+   - Eski kayıttaki uyuyan araç uyandırılır ve yeniden oturur.
+   - Konsoldaki “No valid shadow casters” hatası bu aşamadan önce de vardı; nedeni araştırılmadı.
 6. **Basit kontrat ve teslim alanı.** Katı yük, araca bağlama, alana girince teslim, ödeme.
 
 _Bitti sayılır:_ Kabul senaryosundaki ilk iş: hazır araçla kısa teslimat yapılır, hem insanlı hem insansız araçla.

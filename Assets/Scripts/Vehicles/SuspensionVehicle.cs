@@ -155,6 +155,23 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         damperRate = dampingRatio * 2f * Mathf.Sqrt(springRate * corner);
     }
 
+    /// <summary>
+    /// Forget what the wheels carry from step to step and wake the body: after the running gear
+    /// or the load changed, the next steps find the ground and settle again.
+    /// </summary>
+    public void Resettle()
+    {
+        foreach (Wheel w in wheels)
+        {
+            w.Grounded = w.Sliding = false;
+            w.Compression = w.lastCompression = w.compressionRate = w.Load = w.Spin = 0f;
+            w.Ground = w.soilCollider = null;
+        }
+        stillSteps = 0;
+        if (!Body.isKinematic)
+            Body.WakeUp();
+    }
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();

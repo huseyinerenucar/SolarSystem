@@ -229,8 +229,7 @@ public class SunShadowCaster : MonoBehaviour
                 continue;
             total++;
             Vector3 ray = (direction + spread * (u * a + v * b)).normalized;
-            Vector3 p = cam.WorldToScreenPoint(eye + ray);
-            if (p.z <= 0f || p.x < 0f || p.x > cam.pixelWidth || p.y < 0f || p.y > cam.pixelHeight)
+            if (!OnFrame(cam, ray))
                 continue;
 
             float along = Vector3.Dot(ray, toBody);
@@ -273,6 +272,15 @@ public class SunShadowCaster : MonoBehaviour
         litOnScreen = (float)lit / total;
         luminance = sum / lit;
         return true;
+    }
+
+    // Works on the direction alone: a point one metre along the ray is lost to float rounding
+    // while the camera is far from the origin, as it is until the first physics step shifts it.
+    static bool OnFrame(Camera cam, Vector3 ray)
+    {
+        Vector3 local = Quaternion.Inverse(cam.transform.rotation) * ray;
+        float halfHeight = local.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        return local.z > 0f && Mathf.Abs(local.y) <= halfHeight && Mathf.Abs(local.x) <= halfHeight * cam.aspect;
     }
 
     // True when another body stands in front of this one's centre (the Sun below the

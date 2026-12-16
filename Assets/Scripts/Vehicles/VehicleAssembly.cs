@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+/// <summary>
+/// A vehicle put together from parts (stage 3.5): builds a <see cref="VehicleDesign"/> as child
+/// colliders of one rigidbody, weighs it from the part definitions and sets up the running gear,
+/// the controls and the drawing from what is on it. <see cref="Refit"/> changes the parts of a
+/// standing vehicle.
+///
+/// The components with state stay on the root whatever the parts are, so a save finds them. This
+/// one is added before the others: its block is read first, and the wheels are there when
+/// <see cref="SuspensionVehicle"/> reads their state.
+/// </summary>
+[RequireComponent(typeof(Rigidbody))]
+public class VehicleAssembly : MonoBehaviour, ISaveable
+{
+    const float DampingRatio = 0.9f;
+
+    PartCatalogue catalogue;
+    Transform partsRoot;
+    Transform driver;
+    float gravity;
+
+    public VehicleDesign Design { get; private set; }
+
+    /// <summary>The save this vehicle came from held its design; false for a new vehicle and for saves from before stage 3.5.</summary>
+    public bool DesignLoaded { get; private set; }
+
+    /// <summary>
+    /// Build the first design on a root that has its components. <paramref name="seated"/>
+    /// (optional) is the figure that sits in the seat; its origin goes to the seat's.
+    /// </summary>
+    public void Initialise(PartCatalogue parts, VehicleDesign design, float surfaceGravity, Transform seated = null)
+    {
+        List<string> errors = design.Validate(parts);
+        if (errors.Count > 0)
+            throw new ArgumentException($"{name}: invalid design '{design.id}': {string.Join(" ", errors)}");
+        catalogue = parts;
+        gravity = surfaceGravity;
+        driver = seated;
+        Build(design);
+        Weigh();
+    }
+
+    /// <summary>
+    /// Why the vehicle cannot take this design now; empty if it can. The vehicle must stand
+    /// still with nobody at the controls, and an occupied seat stays where it is. Where this is
+    /// allowed (a company base) and what the parts cost is up to the caller (stage 4).
+    /// </summary>
+    public List<string> CheckRefit(VehicleDesign next)
+    {
+        List<string> errors = next.Validate(catalogue);
+        if (TryGetComponent(out DriveStation station) && (station.Operated || !station.AtRest))
+            errors.Add("The vehicle must be parked, with nobody at the controls.");
+        if (GetComponent<Rigidbody>().isKinematic)
+            errors.Add("The vehicle must stand on the ground.");
+        if (driver != null)
+        {
+            int now = Design.IndexOf(PartRole.Seat, catalogue), then = next.IndexOf(PartRole.Seat, catalogue);
+            if (then < 0 || !next.parts[then].Equals(Design.parts[now]))
+                errors.Add("Somebody sits in the seat.");
+        }
+        return errors;
+    }
+
+    /// <summary>
+    /// Change the parts to those of <paramref name="next"/>, all at once, between physics steps.
+    /// Returns why it was refused (nothing changes then); empty when done.
+    /// </summary>
+    public List<string> Refit(VehicleDesign next)
+    {
+        if (SimulationLoop.Instance != null && SimulationLoop.Instance.Stepping)
+            throw new InvalidOperationException("Refit between physics steps, not from a step callback.");
+        List<string> errors = CheckRefit(next);
+        if (errors.Count > 0)
+            return errors;
+        Build(next);
+        Reweigh();
+        if (TryGetComponent(out DriveStation station))
+            station.CheckLink();
+        return errors;
+    }
+
+    /// <summary>Weigh the vehicle again and let it settle on its springs, after its parts or its load changed.</summary>
+    public void Reweigh()
+    {
+        Weigh();
+        GetComponent<SuspensionVehicle>().Resettle();
+    }
+
+    void Weigh()
+    {
+        PartMass.Recompute(GetComponent<Rigidbody>());
+        TuneSprings();
+    }
+
+    /// <summary>Springs for the body's mass; a save does not hold them, so a load sets them again.</summary>
+    void TuneSprings()
+    {
+        WheelSpec wheel = catalogue.Get(Design.parts[Design.IndexOf(PartRole.Wheel, catalogue)].part).wheel;
+        GetComponent<SuspensionVehicle>().Tune(gravity, wheel.sag, DampingRatio);
+    }
+
+    /// <summary>Replace every part. Does not touch the body's mass properties: a load has already set them.</summary>
+    void Build(VehicleDesign design)
+    {
+        if (partsRoot != null)
+        {
+            // Destroy waits until the end of the frame; the old parts must not collide, weigh or draw until then.
+            partsRoot.gameObject.SetActive(false);
+            partsRoot.SetParent(null, false);
+            Destroy(partsRoot.gameObject);
+        }
+        Design = new VehicleDesign(design.id, design.displayName, design.parts);
+        partsRoot = new GameObject("Parts").transform;
+        partsRoot.SetParent(transform, false);
+
+        var wheels = new List<SuspensionVehicle.Wheel>();
+        PartDefinition wheelPart = null;
+        bool seat = false, eye = false, receiver = false;
+        TryGetComponent(out DriveStation station);
+        bool manned = station != null && station.mode == DriveMode.Seat;
+        foreach (PlacedPart p in Design.parts)
+        {
+            PartDefinition d = catalogue.Get(p.part);
+            BuildPart(d, p);
+            switch (d.role)
+            {
+                case PartRole.Wheel:
+                    wheelPart = d;
+                    wheels.Add(new SuspensionVehicle.Wheel { mount = p.ToVehicle(d.wheel.mount), steer = d.wheel.steer, drive = d.wheel.driveForce > 0 });
+                    break;
+                case PartRole.Seat:
+                    seat = true;
+                    if (manned)
+                        station.cameraMount = p.ToVehicle(d.functionPoint);
+                    if (driver != null)
+                        driver.SetLocalPositionAndRotation(p.Position, p.Rotation);
+                    break;
+                case PartRole.Camera:
+                    eye = true;
+                    if (station != null && !manned)
+                        station.cameraMount = p.ToVehicle(d.functionPoint);
+                    break;
+                case PartRole.Receiver:
+                    receiver = true;
+                    if (station != null)
+                        station.antennaMount = p.ToVehicle(d.functionPoint);
+                    break;
+            }
+        }
+
+        var vehicle = GetComponent<SuspensionVehicle>();
+        WheelSpec spec = wheelPart.wheel;
+        vehicle.wheels = wheels.ToArray();
+        vehicle.wheelRadius = spec.radius;
+        vehicle.wheelWidth = spec.width;
+        vehicle.restLength = spec.restLength;
+        vehicle.tyrePressure = spec.tyrePressure;
+        vehicle.wheelInertia = spec.inertia;
+        vehicle.driveForce = spec.driveForce;
+        vehicle.topSpeed = spec.topSpeed;
+        vehicle.brakeForce = spec.brakeForce;
+
+        if (station != null)
+            station.Equipped = manned ? seat : eye && receiver;
+
+        if (TryGetComponent(out InterpolatedBody drawn))
+        {
+            drawn.Rebuild();
+            if (TryGetComponent(out WheelVisuals visuals))
+                visuals.Build(wheelPart.surface);
+            // As the director does for the vehicles it moves: the main camera does not draw islands.
+            bool hidden = PhysicsIsland.IsIsland(gameObject.scene);
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+                r.forceRenderingOff = hidden;
+        }
+    }
+
+    void BuildPart(PartDefinition d, PlacedPart p)
+    {
+        // Unscaled: the definition's mass properties are in this transform's axes.
+        var part = new GameObject(d.displayName);
+        part.transform.SetParent(partsRoot, false);
+        part.transform.SetLocalPositionAndRotation(p.Position, p.Rotation);
+        part.AddComponent<PartMass>().definition = d;
+        foreach (PartShape s in d.Shapes)
+        {
+            GameObject go = GameObject.CreatePrimitive(s.kind switch
+            {
+                PartShapeKind.Cylinder => PrimitiveType.Cylinder,
+                PartShapeKind.Sphere => PrimitiveType.Sphere,
+                _ => PrimitiveType.Cube,
+            });
+            go.name = "Shape";
+            go.transform.SetParent(part.transform, false);
+            go.transform.SetLocalPositionAndRotation(s.position, Quaternion.Euler(s.rotation));
+            // Unity's cylinder is 2 m tall at scale 1.
+            go.transform.localScale = s.kind == PartShapeKind.Cylinder ? new Vector3(s.size.x, 0.5f * s.size.y, s.size.z) : s.size;
+            if (s.material != null)
+                go.GetComponent<Renderer>().sharedMaterial = s.material;
+            if (s.collider && s.kind == PartShapeKind.Box)
+                continue;
+            DestroyImmediate(go.GetComponent<Collider>());
+            if (s.collider)
+                go.AddComponent<BoxCollider>().size = s.kind == PartShapeKind.Cylinder ? new Vector3(1, 2, 1) : Vector3.one;
+        }
+    }
+
+    public int StateVersion => 1;
+
+    public void WriteState(SaveWriter w)
+    {
+        w.Write(Design.id);
+        w.Write(Design.displayName);
+        w.Write(Design.parts.Count);
+        foreach (PlacedPart p in Design.parts)
+        {
+            w.Write(p.part);
+            Write(w, p.cell);
+            Write(w, p.turns);
+        }
+    }
+
+    public void ReadState(SaveReader r)
+    {
+        VehicleDesign saved = ReadDesign(r);
+        if (!saved.SameParts(Design))
+            Build(saved);
+        TuneSprings();
+        DesignLoaded = true;
+    }
+
+    /// <summary>
+    /// Throws if a saved design cannot be built here. Runs before a load destroys anything
+    /// (<see cref="SaveRegistry.TryGetCheck"/>).
+    /// </summary>
+    public static void CheckState(SaveReader r)
+    {
+        if (r.StateVersion > 1)
+            throw new InvalidDataException($"Vehicle design version {r.StateVersion} is newer than this build reads.");
+        VehicleDesign saved = ReadDesign(r);
+        List<string> errors = saved.Validate(PartCatalogue.Main);
+        if (errors.Count > 0)
+            throw new InvalidDataException($"Saved vehicle '{saved.displayName}' cannot be built: {string.Join(" ", errors)}");
+    }
+
+    static VehicleDesign ReadDesign(SaveReader r)
+    {
+        var design = new VehicleDesign { id = r.ReadString(), displayName = r.ReadString() };
+        int count = r.ReadInt();
+        if (count < 0 || count > 1 << 16)
+            throw new InvalidDataException($"Bad part count {count}.");
+        for (int i = 0; i < count; i++)
+            design.parts.Add(new PlacedPart(r.ReadString(), ReadCell(r), ReadCell(r)));
+        return design;
+    }
+
+    static void Write(SaveWriter w, Vector3Int v)
+    {
+        w.Write(v.x);
+        w.Write(v.y);
+        w.Write(v.z);
+    }
+
+    static Vector3Int ReadCell(SaveReader r) => new(r.ReadInt(), r.ReadInt(), r.ReadInt());
+}

@@ -60,16 +60,11 @@ public class FreeCamera : MonoBehaviour, ISaveable
         playerCamera = GetComponentInChildren<Camera>();
         rb = GetComponent<Rigidbody>();
 
-        var col = GetComponent<Collider>();
-        if (col != null)
-        {
-            var noBounceMat = new PhysicsMaterial("NoBounce")
-            {
-                bounciness = 0f,
-                bounceCombine = PhysicsMaterialCombine.Minimum
-            };
-            col.material = noBounceMat;
-        }
+        // The camera only looks: as a solid body it threw vehicles it overlapped, and their
+        // wheels stood on it. The ground has colliders only around vehicles, so it never
+        // stopped the camera elsewhere either.
+        foreach (Collider c in GetComponentsInChildren<Collider>(true))
+            c.isTrigger = true;
 
         SetupInput();
         SetCameraMode();
@@ -231,26 +226,5 @@ public class FreeCamera : MonoBehaviour, ISaveable
         while (a > 180f) a -= 360f;
         while (a < -180f) a += 360f;
         return a;
-    }
-
-    void OnCollisionEnter(Collision collision)
-    {
-        pendingMove = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
-        rb.linearVelocity = Vector3.zero;
-    }
-
-    void OnCollisionStay(Collision collision)
-    {
-        pendingMove = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
-        rb.linearVelocity = Vector3.zero;
-    }
-
-    void OnCollisionExit(Collision collision)
-    {
-        pendingMove = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
-        rb.linearVelocity = Vector3.zero;
     }
 }

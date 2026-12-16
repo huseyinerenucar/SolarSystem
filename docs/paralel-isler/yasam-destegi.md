@@ -1,10 +1,12 @@
-# Yaşam desteği çekirdeği (Aşama 3.4 ve 6.2)
+# Yaşam desteği çekirdeği (Aşama 6.2)
 
-Yol haritası 3.4 (basınçlı giysi: en basit oksijen ve giysi modeli) ve 6.2 (kabin, oksijen, CO₂ giderimi, su, yiyecek). Tasarım belgesi §9 ve §10: gözetimsiz sefer ileri sarılırken sürücünün oksijeni uyarı eşiğine inince ileri sarma durur ve uyarı gösterilir.
+3.4 (basınçlı giysi) yapıldı: `SuitOxygen`, `SuitedDriver` ve `LifeSupportPoint` aynı klasördedir. Bu paket onları değiştirmez; birimleri (kg, s, W) ve metabolik güce bağlı oksijen hesabını (`SuitOxygen.OxygenPerJoule`) izler.
+
+Yol haritası 6.2 (kabin, oksijen, CO₂ giderimi, su, yiyecek). Tasarım belgesi §9 ve §10: gözetimsiz sefer ileri sarılırken sürücünün oksijeni uyarı eşiğine inince ileri sarma durur ve uyarı gösterilir.
 
 ## Dosyalar
 
-Yalnız bunlar: `Assets/Scripts/LifeSupport/*.cs`, `Assets/Tests/EditMode/LifeSupportTests.cs`.
+Yalnız bunlar: `Assets/Scripts/LifeSupport/` altında yeni dosyalar, `Assets/Tests/EditMode/LifeSupportTests.cs`.
 
 ## İstenen
 
