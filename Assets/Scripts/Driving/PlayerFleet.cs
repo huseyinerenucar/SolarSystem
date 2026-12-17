@@ -25,6 +25,8 @@ public class PlayerFleet : MonoBehaviour
     public float searchRadius = 4000f;
     public float mastHeight = 15f;
     public float antennaRange = 10000f;
+    [Tooltip("In a new game (no saved rovers), start the free camera at the base, behind the manned rover.")]
+    public bool startCameraAtBase = true;
     [Tooltip("SolarSystem/Vehicle materials; none leaves the primitives' default.")]
     public Material structureMaterial, wheelMaterial;
 
@@ -32,6 +34,9 @@ public class PlayerFleet : MonoBehaviour
     public const string SeatId = "player-rover-1", RemoteId = "player-rover-2";
     public const string SeatStarter = "starter-manned", RemoteStarter = "starter-unmanned";
     const float RoverRadius = 3f;
+
+    /// <summary>How far around a rover the terrain must be ready: its parts' reach with a margin, at least the starters'.</summary>
+    public static float TrackRadius(VehicleAssembly vehicle) => Mathf.Max(RoverRadius, vehicle.Reach + 1f);
     const float DropClearance = 0.85f;
 
     MoonSurface surface;
@@ -72,8 +77,25 @@ public class PlayerFleet : MonoBehaviour
             yield break;
         site = GentleSite(MoonSurface.Direction(latitude, longitude));
         Mast = BuildMast(site);
-        Adopt();
+        bool newGame = Adopt();
         Ready = true;
+        if (newGame && startCameraAtBase)
+            ShowBase();
+    }
+
+    /// <summary>
+    /// Put the free camera where the outside view of the manned rover would be: the vehicle
+    /// camera brings the main scene to the base (frame, origin, director) and then hands the
+    /// view to the free camera. Called between physics steps, from a coroutine.
+    /// </summary>
+    void ShowBase()
+    {
+        SaveId rover = SaveId.Find(SeatId);
+        VehicleCamera view = FindAnyObjectByType<VehicleCamera>();
+        if (rover == null || view == null || view.Attached || !rover.TryGetComponent(out DriveStation station))
+            return;
+        view.Attach(station);
+        view.Detach();
     }
 
     void OnLoaded(SimulationLoop _)
@@ -83,29 +105,34 @@ public class PlayerFleet : MonoBehaviour
             Adopt();
     }
 
-    /// <summary>Take over the loaded rovers where they are, and drop the ones that are missing at the base.</summary>
-    void Adopt()
+    /// <summary>
+    /// Take over the loaded rovers where they are, and drop the ones that are missing at the base.
+    /// Returns true when the manned rover was dropped, that is, in a new game.
+    /// </summary>
+    bool Adopt()
     {
         foreach (Rigidbody old in registered)
             if (old != null)
                 surface.Director.Unregister(old);
         registered.Clear();
-        AdoptOrDrop(SeatId, DriveMode.Seat, 8);
+        bool dropped = AdoptOrDrop(SeatId, DriveMode.Seat, 8);
         AdoptOrDrop(RemoteId, DriveMode.Remote, 15);
+        return dropped;
     }
 
-    void AdoptOrDrop(string id, DriveMode mode, double metresEast)
+    /// <summary>Adopt the saved rover <paramref name="id"/>, or drop a new one at the base and return true.</summary>
+    bool AdoptOrDrop(string id, DriveMode mode, double metresEast)
     {
         SaveId saved = SaveId.Find(id);
         if (saved != null && saved.TryGetComponent(out Rigidbody body))
         {
-            surface.Director.Register(body, RoverRadius, place: false);
+            surface.Director.Register(body, saved.TryGetComponent(out VehicleAssembly built) ? TrackRadius(built) : RoverRadius, place: false);
             registered.Add(body);
             // Saves from before stage 3.5 hold a heavier box rover and no design: it is a starter
             // vehicle now, with its own mass and springs.
             if (saved.TryGetComponent(out VehicleAssembly assembly) && !assembly.DesignLoaded)
                 assembly.Reweigh();
-            return;
+            return false;
         }
         GameObject rover = BuildRover(mode, surface);
         double3 dir = SurfaceSite.Offset(surface, site, metresEast, 0);
@@ -115,6 +142,7 @@ public class PlayerFleet : MonoBehaviour
         entity.id = id;
         entity.Register();
         registered.Add(rb);
+        return true;
     }
 
     /// <summary>A bare rover for a load to place and fill in; the save sets its id, pose and state.</summary>

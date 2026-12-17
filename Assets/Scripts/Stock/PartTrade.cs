@@ -133,6 +133,26 @@ public class PartTrade : MonoBehaviour
         foreach (var (key, _) in Ledger.Entries)
             if (key.location.kind == StockLocation.Kind.Cargo && Cargo.Find(key.location.id) == null)
                 Debug.LogWarning($"PartTrade: parts are listed in crate '{key.location.id}', which is not in the game.", this);
+        AdoptJobs();
+    }
+
+    /// <summary>Lock the vehicles that loaded jobs work on; a job whose vehicle is gone gives its parts back.</summary>
+    void AdoptJobs()
+    {
+        foreach (AssemblyJob job in Stock.Jobs.ToArray())
+        {
+            VehicleAssembly vehicle = VehicleOf(job);
+            if (vehicle == null)
+            {
+                Debug.LogWarning($"PartTrade: assembly job {job.id} works on '{job.vehicle}', which is not in the game; its parts go back.", this);
+                CancelAssembly(job);
+                continue;
+            }
+            vehicle.Busy = BusyText(job);
+            // The clock's save holds the job's event; a save without it gets a new one.
+            if (Event(job) == null && SimulationLoop.Instance != null && job.end > SimulationLoop.Instance.Clock.Time)
+                SimulationLoop.Instance.Clock.Schedule(EventName(job), job.end);
+        }
     }
 
     static SaveId Own(string id, Func<GameObject> build, out bool isNew)
@@ -273,12 +293,147 @@ public class PartTrade : MonoBehaviour
         return errors;
     }
 
-    // Cargo is handled between steps, so not from a step callback.
+    /// <summary>The refit under way on this vehicle, or null.</summary>
+    public AssemblyJob JobOf(Component vehicle)
+    {
+        if (!Ready || !vehicle.TryGetComponent(out SaveId id))
+            return null;
+        return Stock.Jobs.Find(j => j.vehicle == id.id);
+    }
+
+    /// <summary>
+    /// Start refitting a vehicle standing in the workshop (stage 4.2). The vehicle keeps its parts
+    /// and is locked (no driving, no cargo) until the work is done, after
+    /// <see cref="AssemblyLabour.Seconds(VehicleDesign, VehicleDesign, PartCatalogue)"/>; the parts
+    /// the new design adds leave the workshop's stock now. Returns why it was refused (nothing
+    /// changes then); empty when the work has started.
+    /// </summary>
+    public List<string> StartAssembly(VehicleAssembly vehicle, VehicleDesign next, out AssemblyJob job)
+    {
+        job = null;
+        var errors = new List<string>();
+        if (!Ready)
+        {
+            errors.Add("The part trade is still starting.");
+            return errors;
+        }
+        if (!vehicle.TryGetComponent(out SaveId id) || string.IsNullOrEmpty(id.id))
+        {
+            errors.Add("Only the company's own vehicles are refitted here.");
+            return errors;
+        }
+        if (SiteOf(vehicle) != WorkshopSite)
+            errors.Add("The vehicle must stand in the workshop at the base.");
+        errors.AddRange(vehicle.CheckRefit(next, driverLeaves: true));
+        PartCatalogue catalogue = PartCatalogue.Main;
+        double seconds = AssemblyLabour.Seconds(vehicle.Design, next, catalogue);
+        if (seconds == 0)
+            errors.Add("The design is the same as the vehicle's.");
+        RefitBill bill = RefitBill.Of(vehicle.Design, next);
+        errors.AddRange(bill.Missing(Ledger, Player.AccountId, Workshop, p => catalogue.Find(p)?.displayName ?? p));
+        if (errors.Count > 0)
+            return errors;
+
+        double now = SimulationLoop.Instance != null ? SimulationLoop.Instance.Clock.Time : 0;
+        job = new AssemblyJob { id = Stock.NextJobId(), vehicle = id.id, from = vehicle.Design, to = next, start = now, end = now + seconds };
+        foreach (var (part, count) in bill.needed)
+            Ledger.Move(part, Player.AccountId, Workshop, job.Reserved, count);
+        Stock.Jobs.Add(job);
+        vehicle.Busy = BusyText(job);
+        if (vehicle.TryGetComponent(out DriveStation station) && station.Operated)
+            station.Release();
+        SimulationLoop.Instance?.Clock.Schedule(EventName(job), job.end);
+        return errors;
+    }
+
+    /// <summary>Stop the work: the vehicle keeps its old parts and the parts taken for it go back to the workshop.</summary>
+    public void CancelAssembly(AssemblyJob job)
+    {
+        if (!Stock.Jobs.Remove(job))
+            return;
+        Ledger.MoveAll(Player.AccountId, job.Reserved, Workshop);
+        if (Event(job) is ClockEvent e)
+            SimulationLoop.Instance.Clock.Cancel(e);
+        VehicleAssembly vehicle = VehicleOf(job);
+        if (vehicle != null)
+            vehicle.Busy = null;
+    }
+
+    static string EventName(AssemblyJob job) => $"Refit done ({job.id})";
+
+    static string BusyText(AssemblyJob job) =>
+        $"Refit under way until {NBodySimulation.FormatTime(job.end)}";
+
+    static ClockEvent Event(AssemblyJob job)
+    {
+        if (SimulationLoop.Instance == null)
+            return null;
+        string name = EventName(job);
+        foreach (ClockEvent e in SimulationLoop.Instance.Clock.Scheduled)
+            if (e.Name == name)
+                return e;
+        return null;
+    }
+
+    static VehicleAssembly VehicleOf(AssemblyJob job)
+    {
+        SaveId entity = SaveId.Find(job.vehicle);
+        return entity != null ? entity.GetComponent<VehicleAssembly>() : null;
+    }
+
+    // Cargo and refits are handled between steps, so not from a step callback.
     void LateUpdate()
     {
-        if (Ready)
-            Unpack();
+        if (!Ready)
+            return;
+        Unpack();
+        FinishAssemblies();
     }
+
+    /// <summary>Jobs whose time has come change their vehicles and give back the parts taken off.</summary>
+    void FinishAssemblies()
+    {
+        SimulationLoop loop = SimulationLoop.Instance;
+        if (loop == null || loop.Stepping)
+            return;
+        foreach (AssemblyJob job in Stock.Jobs.ToArray())
+        {
+            if (loop.Clock.Time < job.end)
+                continue;
+            VehicleAssembly vehicle = VehicleOf(job);
+            if (vehicle == null || !vehicle.Design.SameParts(job.from))
+            {
+                CancelAssembly(job);
+                Notify($"Refit stopped: the vehicle is gone or changed; its parts are back in the workshop");
+                continue;
+            }
+            vehicle.Busy = null;
+            List<string> errors = vehicle.Refit(job.to);
+            if (errors.Count > 0)
+            {
+                // A vehicle pushed out of place waits; the parts stay taken.
+                vehicle.Busy = BusyText(job);
+                if (!waiting.Contains(job.id))
+                {
+                    waiting.Add(job.id);
+                    Notify($"{vehicle.name}: refit waits: {string.Join(" ", errors)}");
+                }
+                continue;
+            }
+            waiting.Remove(job.id);
+            Stock.Jobs.Remove(job);
+            RefitBill bill = RefitBill.Of(job.from, job.to);
+            foreach (var (part, count) in bill.needed)
+                Ledger.Remove(part, Player.AccountId, job.Reserved, count);
+            foreach (var (part, count) in bill.returned)
+                Ledger.Add(part, Player.AccountId, Workshop, count);
+            if (vehicle.TryGetComponent(out Rigidbody body))
+                surface.Director.SetRadius(body, PlayerFleet.TrackRadius(vehicle));
+            Notify($"{vehicle.name}: refit done");
+        }
+    }
+
+    readonly HashSet<string> waiting = new();
 
     /// <summary>Crates of parts standing in the workshop go into its stock.</summary>
     void Unpack()

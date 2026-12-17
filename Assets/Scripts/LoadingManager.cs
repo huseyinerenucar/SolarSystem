@@ -35,7 +35,7 @@ public class LoadingManager : MonoBehaviour
     void Load()
     {
         foreach (LoadTask task in GetTasks())
-            task.Execute();
+            Debug.Log($"LoadingManager: {task.taskName} took {task.Execute()} ms.");
 
         heightProcessor.Release();
         Resources.UnloadUnusedAssets();

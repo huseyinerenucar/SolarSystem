@@ -191,6 +191,21 @@ public class IslandDirector : MonoBehaviour
         members.RemoveAt(i);
     }
 
+    /// <summary>Change how far a managed vehicle reaches, after its parts changed.</summary>
+    public void SetRadius(Rigidbody vehicle, float radius)
+    {
+        Member m = members.Find(x => x.rb == vehicle);
+        if (m == null || m.radius == radius)
+            return;
+        m.radius = radius;
+        TerrainChunkStreamer s = StreamerOf(vehicle.gameObject.scene);
+        if (s != null)
+        {
+            s.Untrack(vehicle);
+            s.Track(vehicle, radius);
+        }
+    }
+
     /// <summary>The terrain streamer of a scene: the main one, or an island's.</summary>
     public TerrainChunkStreamer StreamerOf(Scene scene)
     {

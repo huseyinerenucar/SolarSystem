@@ -26,6 +26,32 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
 
     public VehicleDesign Design { get; private set; }
 
+    /// <summary>
+    /// Why the vehicle may not be driven, loaded or refitted now, such as work under way on it in
+    /// the workshop; null when it may. Not saved: whoever holds the vehicle sets it again on a load.
+    /// </summary>
+    public string Busy { get; set; }
+
+    /// <summary>Distance from the body's origin to the farthest point of any part, wheels at full travel included, m.</summary>
+    public float Reach
+    {
+        get
+        {
+            float reach = 0;
+            foreach (PlacedPart p in Design.parts)
+            {
+                PartDefinition d = catalogue.Get(p.part);
+                foreach (PartShape s in d.Shapes)
+                    reach = Mathf.Max(reach, Far(p.ToVehicle(s.Bounds)));
+                if (d.role == PartRole.Wheel)
+                    reach = Mathf.Max(reach, Far(p.ToVehicle(d.wheel.Travel)));
+            }
+            return reach;
+
+            static float Far(Bounds b) => (Vector3.Max(-b.min, b.max)).magnitude;
+        }
+    }
+
     /// <summary>The save this vehicle came from held its design; false for a new vehicle and for saves from before stage 3.5.</summary>
     public bool DesignLoaded { get; private set; }
 
@@ -49,11 +75,15 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
     /// Why the vehicle cannot take this design now; empty if it can. The vehicle must stand
     /// still with nobody at the controls, and an occupied seat stays where it is. Where this is
     /// allowed (a company base) and what the parts cost is up to the caller (stage 4).
+    /// <paramref name="driverLeaves"/>: the caller takes the controls away first (an
+    /// assembly job), so only standing still counts.
     /// </summary>
-    public List<string> CheckRefit(VehicleDesign next)
+    public List<string> CheckRefit(VehicleDesign next, bool driverLeaves = false)
     {
         List<string> errors = next.Validate(catalogue);
-        if (TryGetComponent(out DriveStation station) && (station.Operated || !station.AtRest))
+        if (Busy != null)
+            errors.Add(Busy);
+        if (TryGetComponent(out DriveStation station) && ((station.Operated && !driverLeaves) || !station.AtRest))
             errors.Add("The vehicle must be parked, with nobody at the controls.");
         if (GetComponent<Rigidbody>().isKinematic)
             errors.Add("The vehicle must stand on the ground.");

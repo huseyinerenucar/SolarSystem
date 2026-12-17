@@ -49,5 +49,21 @@
             <ui:Label name="PartsHoldings_Label" picking-mode="Ignore" class="time-status drive-status parts-holdings" />
             <ui:Label name="PartsHint_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
         </ui:VisualElement>
+        <ui:VisualElement name="Garage_Panel" class="translucent-element drive-panel garage-panel" style="display: none;">
+            <ui:Label name="GarageTitle_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:ScrollView name="GarageParts_List" class="garage-list" />
+            <ui:VisualElement class="parts-row">
+                <ui:Button name="GarageUndo_Button" text="Undo" focusable="false" class="parts-buy" />
+                <ui:Button name="GarageRedo_Button" text="Redo" focusable="false" class="parts-buy" />
+                <ui:Button name="GarageMirror_Button" text="Mirror" focusable="false" class="parts-buy garage-part" />
+                <ui:Button name="GarageGroup_Button" text="Save group" focusable="false" class="parts-buy" />
+            </ui:VisualElement>
+            <ui:Label name="GarageStatus_Label" picking-mode="Ignore" class="time-status drive-status drive-keys garage-status" />
+            <ui:VisualElement class="parts-row">
+                <ui:Button name="GarageStart_Button" text="Start work" focusable="false" class="parts-buy" />
+                <ui:Button name="GarageCancel_Button" text="Cancel work" focusable="false" class="parts-buy" />
+            </ui:VisualElement>
+            <ui:Label name="GarageHint_Label" picking-mode="Ignore" class="time-status drive-status drive-keys garage-status" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

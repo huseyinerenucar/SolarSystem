@@ -1,4 +1,5 @@
 using System;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Mathematics;
 using static Unity.Mathematics.math;
@@ -266,8 +267,11 @@ public sealed class MoonHeightField : IDisposable
         Version = hash;
     }
 
-    /// <summary>Offset at a unit direction, evaluated outside Burst (tests and one-off queries).</summary>
-    public float Offset(float3 direction) => Function.Offset(direction);
+    /// <summary>
+    /// Offset at a unit direction for one-off queries. It is a Burst direct call: managed code
+    /// walks the crater list about 30 times slower, which made site searches at start take minutes.
+    /// </summary>
+    public float Offset(float3 direction) => HeightFunctionCalls.Offset(in Function, in direction);
 
     public void Dispose()
     {
@@ -313,4 +317,12 @@ public sealed class MoonHeightField : IDisposable
         }
         return hash;
     }
+}
+
+/// <summary>Burst-compiled entry points that managed code calls directly.</summary>
+[BurstCompile]
+static class HeightFunctionCalls
+{
+    [BurstCompile]
+    public static float Offset(in HeightFunction function, in float3 direction) => function.Offset(direction);
 }

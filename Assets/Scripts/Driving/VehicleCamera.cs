@@ -42,7 +42,10 @@ public class VehicleCamera : MonoBehaviour
     public DriveStation Station => station;
     /// <summary>True from <see cref="Attach"/> to <see cref="Detach"/>, even if the vehicle has been destroyed since.</summary>
     public bool Attached { get; private set; }
-    bool Outside => station.mode == DriveMode.Seat;
+    /// <summary>Orbit outside whatever the vehicle's controls, as the garage does: set before <see cref="Attach"/>.</summary>
+    public bool Showroom { get; set; }
+
+    bool Outside => Showroom || station.mode == DriveMode.Seat;
 
     void Awake()
     {

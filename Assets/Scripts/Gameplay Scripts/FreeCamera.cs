@@ -38,6 +38,27 @@ public class FreeCamera : MonoBehaviour, ISaveable
         }
     }
 
+    bool held, heldWasUIMode;
+
+    /// <summary>
+    /// Keep the pointer free for another screen (the garage), which reads Escape itself; when
+    /// released, the mode before goes back.
+    /// </summary>
+    public bool HoldUIMode
+    {
+        get => held;
+        set
+        {
+            if (value == held || scriptableVariables == null)
+                return;
+            held = value;
+            if (held)
+                heldWasUIMode = scriptableVariables.isUIMode;
+            scriptableVariables.isUIMode = held || heldWasUIMode;
+            SetCameraMode();
+        }
+    }
+
     /// <summary>Is the pointer free for the UI, so that the mouse does not turn the view?</summary>
     public bool InUIMode => scriptableVariables != null && scriptableVariables.isUIMode;
 
@@ -100,7 +121,7 @@ public class FreeCamera : MonoBehaviour, ISaveable
 
     void Update()
     {
-        if (toggleUIAction.WasPressedThisFrame())
+        if (toggleUIAction.WasPressedThisFrame() && !held)
         {
             scriptableVariables.isUIMode = !scriptableVariables.isUIMode;
             SetCameraMode();

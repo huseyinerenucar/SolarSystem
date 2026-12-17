@@ -113,7 +113,7 @@ public class DriveStation : MonoBehaviour, ISaveable
     /// <summary>Take the controls. False if the vehicle is remote and out of contact, its controls are missing or its driver is dead.</summary>
     public bool Take()
     {
-        if (!CanOperate)
+        if (!CanOperate || (TryGetComponent(out VehicleAssembly assembly) && assembly.Busy != null))
             return false;
         CheckLink();
         if (mode == DriveMode.Remote && Link == LinkState.Lost)

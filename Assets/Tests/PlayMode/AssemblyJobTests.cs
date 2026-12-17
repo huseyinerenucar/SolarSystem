@@ -1,0 +1,139 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+/// <summary>
+/// Stage 4.2: a refit in the workshop takes time. The parts it needs leave the stock when it
+/// starts, the vehicle keeps its old parts and is locked until it ends, fast-forward stops when it
+/// is done, and a cancel gives everything back. Saves keep the work under way.
+/// </summary>
+public partial class DrivingTests
+{
+    VehicleDesign ThirdAxle(VehicleDesign d) => d
+        .With(new PlacedPart(Wheel, new(-6, 0, 0), new(0, 2, 0)))
+        .With(new PlacedPart(Wheel, new(6, 0, 0)));
+
+    void StockTwoWheels()
+    {
+        trade.Buy(WheelOffer, 2);
+        trade.Ledger.Move(Wheel, job.Company.AccountId, trade.Depot, trade.Workshop, 2);
+    }
+
+    [UnityTest]
+    [Timeout(600000)]
+    public IEnumerator ARefitTakesTimeAndLocksTheVehicle()
+    {
+        yield return BuildTrade();
+        StockTwoWheels();
+        VehicleAssembly rover = AssemblyOf(PlayerFleet.SeatId);
+        VehicleDesign before = rover.Design, axle = ThirdAxle(before);
+        double labour = AssemblyLabour.Seconds(before, axle, PartCatalogue.Main);
+        Assert.AreEqual(2 * AssemblyLabour.Seconds(PartCatalogue.Main.Get(Wheel)), labour, 1e-9);
+
+        driver.Take(StationOf(PlayerFleet.SeatId));
+        yield return Run(1);
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, axle, out AssemblyJob work));
+        Assert.IsFalse(StationOf(PlayerFleet.SeatId).Operated, "the driver kept the controls");
+        Assert.AreSame(before, rover.Design, "the parts changed before the work was done");
+        Assert.AreEqual(0, Have(Wheel, trade.Workshop));
+        Assert.AreEqual(2, Have(Wheel, work.Reserved));
+        Assert.AreSame(work, trade.JobOf(rover));
+
+        // Locked: no driving, no cargo, no second job, and the wheels are not there twice.
+        Assert.IsFalse(StationOf(PlayerFleet.SeatId).Take());
+        StringAssert.StartsWith("Refit under way", BayOf(PlayerFleet.SeatId).Toggle());
+        CollectionAssert.IsNotEmpty(trade.StartAssembly(rover, before, out _));
+        StringAssert.Contains("not in the workshop", string.Join(" ", trade.StartAssembly(AssemblyOf(PlayerFleet.RemoteId), ThirdAxle(AssemblyOf(PlayerFleet.RemoteId).Design), out _)));
+
+        var events = new List<string>();
+        yield return FastForward(2 * labour, events);
+        Assert.Contains($"Refit done ({work.id})", events, "fast-forward did not stop for the refit");
+        Assert.AreEqual(work.end, loop.Clock.Time, 0.05);
+        yield return null;
+        Assert.IsNull(trade.JobOf(rover));
+        Assert.IsNull(rover.Busy);
+        Assert.AreEqual(axle.parts.Count, rover.Design.parts.Count);
+        Assert.AreEqual(0, Have(Wheel, work.Reserved));
+        Assert.AreEqual(0, Have(Wheel, trade.Workshop));
+        loop.SetSpeed(1f); // the event paused the clock
+        yield return Run(3);
+        AssertStands(rover, "after the timed refit");
+        Assert.IsTrue(StationOf(PlayerFleet.SeatId).Take(), "the vehicle stayed locked");
+    }
+
+    [UnityTest]
+    [Timeout(300000)]
+    public IEnumerator ACancelledRefitGivesThePartsBack()
+    {
+        yield return BuildTrade();
+        StockTwoWheels();
+        VehicleAssembly rover = AssemblyOf(PlayerFleet.RemoteId);
+        VehicleDesign before = rover.Design;
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, ThirdAxle(before), out AssemblyJob work));
+        trade.CancelAssembly(work);
+        Assert.AreEqual(2, Have(Wheel, trade.Workshop));
+        Assert.AreEqual(0, Have(Wheel, work.Reserved));
+        Assert.IsNull(rover.Busy);
+        Assert.AreSame(before, rover.Design);
+        foreach (ClockEvent e in loop.Clock.Scheduled)
+            Assert.AreNotEqual($"Refit done ({work.id})", e.Name, "the cancelled job still stops the clock");
+
+        // Moving a part changes no stock but still takes work: off and on again.
+        int deck = before.parts.FindIndex(p => p.part == "deck-1000");
+        PlacedPart moved = before.parts[deck];
+        VehicleDesign shifted = before.Without(deck).With(new PlacedPart(moved.part, moved.cell + new Vector3Int(0, 0, 1), moved.turns));
+        Assert.AreEqual(2 * AssemblyLabour.Seconds(PartCatalogue.Main.Get("deck-1000")), AssemblyLabour.Seconds(before, shifted, PartCatalogue.Main), 1e-9);
+        Assert.AreEqual(0, AssemblyLabour.Seconds(before, before, PartCatalogue.Main));
+        StringAssert.Contains("same as the vehicle's", string.Join(" ", trade.StartAssembly(rover, before, out _)));
+    }
+
+    [UnityTest]
+    [Timeout(600000)]
+    public IEnumerator SavesKeepARefitUnderWay()
+    {
+        yield return BuildTrade();
+        StockTwoWheels();
+        VehicleAssembly rover = AssemblyOf(PlayerFleet.RemoteId);
+        VehicleDesign axle = ThirdAxle(rover.Design);
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, axle, out AssemblyJob work));
+        yield return Run(1);
+        byte[] saved = GameSave.Capture(loop, null, SaveTime);
+        trade.CancelAssembly(work);
+
+        for (int round = 0; round < 2; round++)
+        {
+            GameSave.Restore(loop, saved);
+            yield return null;
+            rover = AssemblyOf(PlayerFleet.RemoteId);
+            AssemblyJob loaded = trade.JobOf(rover);
+            Assert.IsNotNull(loaded, "the job was not saved");
+            Assert.AreEqual(work.end, loaded.end);
+            Assert.IsNotNull(rover.Busy, "the loaded vehicle is not locked");
+            Assert.AreEqual(2, Have(Wheel, loaded.Reserved));
+            Assert.AreEqual(0, Have(Wheel, trade.Workshop));
+            CollectionAssert.AreEqual(saved, GameSave.Capture(loop, null, SaveTime), "the job changed in the load");
+            int events = 0;
+            foreach (ClockEvent e in loop.Clock.Scheduled)
+                if (e.Name == $"Refit done ({loaded.id})")
+                    events++;
+            Assert.AreEqual(1, events, "the job's clock event is missing or doubled");
+            Assert.AreNotEqual(loaded.id, trade.Stock.NextJobId(), "a new job reuses the saved one's id");
+        }
+
+        var fired = new List<string>();
+        yield return FastForward(2 * (work.end - work.start), fired);
+        yield return null;
+        Assert.IsNull(trade.JobOf(rover));
+        Assert.AreEqual(axle.parts.Count, rover.Design.parts.Count);
+        Assert.AreEqual(0, Have(Wheel, work.Reserved));
+
+        // Cancelling after a load clears the rebound clock event.
+        GameSave.Restore(loop, saved);
+        yield return null;
+        trade.CancelAssembly(trade.JobOf(AssemblyOf(PlayerFleet.RemoteId)));
+        foreach (ClockEvent e in loop.Clock.Scheduled)
+            Assert.AreNotEqual($"Refit done ({work.id})", e.Name);
+    }
+}

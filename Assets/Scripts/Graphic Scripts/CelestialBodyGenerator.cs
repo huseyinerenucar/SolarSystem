@@ -59,6 +59,7 @@ public class CelestialBodyGenerator : MonoBehaviour
     {
         if (CanGenerateMesh())
         {
+            var generationTimer = System.Diagnostics.Stopwatch.StartNew();
             Dummy();
 
             // A MoonSurface that draws this body as chunks needs no meshes, only the material's
@@ -101,6 +102,7 @@ public class CelestialBodyGenerator : MonoBehaviour
                 Destroy(terrainCollider);
 
             Generated = true;
+            Debug.Log($"CelestialBodyGenerator: {name} generated in {generationTimer.ElapsedMilliseconds} ms.");
         }
         else
             Debug.Log("Could not generate mesh");

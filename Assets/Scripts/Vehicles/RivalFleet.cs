@@ -215,7 +215,8 @@ public class RivalFleet : MonoBehaviour
                     clear &= math.distance(other, centre) * body.radius >= spacing;
                 if (!clear)
                     continue;
-                double slope = SteepestOnCircle(centre);
+                // A circle steeper than the best one so far cannot replace it: stop measuring it there.
+                double slope = SteepestOnCircle(centre, math.max(bestSlope, maxSlope));
                 if (slope <= maxSlope)
                     return centre;
                 if (slope < bestSlope)
@@ -229,13 +230,19 @@ public class RivalFleet : MonoBehaviour
         return best;
     }
 
-    /// <summary>The steepest ground slope along a circle of <see cref="circleRadius"/> around a direction, degrees.</summary>
-    double SteepestOnCircle(double3 centre)
+    /// <summary>The steepest ground slope along a circle of <see cref="circleRadius"/> around a direction, degrees; stops early once over <paramref name="limit"/>.</summary>
+    double SteepestOnCircle(double3 centre, double limit)
     {
-        List<Vector3D> points = RouteDriver.Circle(new Vector3D(centre.x, centre.y, centre.z), body.radius, circleRadius, 24);
         double steepest = Slope(centre);
+        if (steepest > limit)
+            return steepest;
+        List<Vector3D> points = RouteDriver.Circle(new Vector3D(centre.x, centre.y, centre.z), body.radius, circleRadius, 24);
         foreach (Vector3D p in points)
+        {
             steepest = math.max(steepest, Slope(math.normalize(new double3(p.x, p.y, p.z))));
+            if (steepest > limit)
+                break;
+        }
         return steepest;
     }
 

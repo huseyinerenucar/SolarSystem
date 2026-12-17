@@ -43,6 +43,7 @@ public class UIToolkitProcessor : MonoBehaviour
     private DriveView driveView;
     private ContractView contractView;
     private PartsView partsView;
+    private GarageView garageView;
     private InputAction pauseAction, fasterAction, slowerAction, partsAction;
 
     [Tooltip("Custom fast-forward ceiling at start, simulated seconds per real second.")]
@@ -59,6 +60,7 @@ public class UIToolkitProcessor : MonoBehaviour
         driveView = new DriveView(root);
         contractView = new ContractView(root);
         partsView = new PartsView(root);
+        garageView = new GarageView(root);
 
         pauseAction = new InputAction("TogglePause", binding: "<Keyboard>/space");
         fasterAction = new InputAction("Faster", binding: "<Keyboard>/period");
@@ -89,6 +91,7 @@ public class UIToolkitProcessor : MonoBehaviour
         Camera view = Camera.main;
         contractView.Refresh(job != null ? job.Contract : null, job != null ? job.Company : null, station, view != null ? view.transform : null);
         partsView.Refresh(PartTrade.Instance, scriptableVariables.isUIMode);
+        garageView.Refresh(Garage.Instance);
     }
 
     void OnDestroy()

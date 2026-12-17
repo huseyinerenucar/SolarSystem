@@ -35,6 +35,9 @@ public class PlayerDriver : MonoBehaviour, ISaveable
     public DriveStation Station => station;
     public bool Driving => station != null;
 
+    /// <summary>Another screen (the <see cref="Garage"/>) holds the view and the keys: no driving, and the camera stays where it puts it.</summary>
+    public bool Paused { get; set; }
+
     /// <summary>The driving action map, for a settings screen or tests.</summary>
     public InputActionMap Actions => map;
 
@@ -98,8 +101,11 @@ public class PlayerDriver : MonoBehaviour, ISaveable
 
     void Update()
     {
-        // The vehicle went away (destroyed) or its driver died: the free camera takes over where the view is.
-        if (station != null ? !station.CanOperate : vehicleCamera.Attached)
+        if (Paused)
+            return;
+        // The vehicle went away (destroyed), its driver died or something else took the controls
+        // (an assembly job): the free camera takes over where the view is.
+        if (station != null ? !station.CanOperate || !station.Operated : vehicleCamera.Attached)
             Leave();
 
         if (useAction.WasPressedThisFrame())
@@ -163,7 +169,8 @@ public class PlayerDriver : MonoBehaviour, ISaveable
             return true;
         if (!target.Take())
         {
-            Notify($"{target.displayName}: {(!target.Equipped ? "no controls" : target.CanOperate ? "no signal" : "driver dead")}");
+            string busy = target.TryGetComponent(out VehicleAssembly assembly) ? assembly.Busy : null;
+            Notify($"{target.displayName}: {busy ?? (!target.Equipped ? "no controls" : target.CanOperate ? "no signal" : "driver dead")}");
             return false;
         }
         if (station != null)

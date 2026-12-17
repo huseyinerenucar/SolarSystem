@@ -153,6 +153,8 @@ public partial class DrivingTests
         fleet.latitude = 0.5f;
         fleet.longitude = 5f;
         fleet.maxSlope = 10f;
+        // These tests start the camera 3 km from the base and drive there themselves.
+        fleet.startCameraAtBase = false;
         fleetObject.SetActive(true);
         for (int i = 0; i < 100 && !fleet.Ready; i++)
             yield return null;

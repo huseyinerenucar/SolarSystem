@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+/// <summary>
+/// The garage panel (stage 4.2), shown while the <see cref="Garage"/> is open: the parts to place
+/// with how many the workshop has, the saved groups, the turn and mirror state, why the design
+/// cannot be built yet, the parts the work takes and gives back, how long it takes, and the
+/// buttons that start or cancel it.
+/// </summary>
+public class GarageView
+{
+    readonly VisualElement panel, partList;
+    readonly Label title, status, hint;
+    readonly Button undo, redo, mirror, start, cancel, saveGroup;
+    readonly List<(string part, Button button)> partButtons = new();
+    readonly List<(SubAssembly group, Button button)> groupButtons = new();
+    Garage shown;
+    int groupsShown = -1;
+
+    public GarageView(VisualElement root)
+    {
+        panel = Find<VisualElement>(root, "Garage_Panel");
+        partList = Find<VisualElement>(root, "GarageParts_List");
+        title = Find<Label>(root, "GarageTitle_Label");
+        status = Find<Label>(root, "GarageStatus_Label");
+        hint = Find<Label>(root, "GarageHint_Label");
+        undo = Find<Button>(root, "GarageUndo_Button");
+        redo = Find<Button>(root, "GarageRedo_Button");
+        mirror = Find<Button>(root, "GarageMirror_Button");
+        saveGroup = Find<Button>(root, "GarageGroup_Button");
+        start = Find<Button>(root, "GarageStart_Button");
+        cancel = Find<Button>(root, "GarageCancel_Button");
+        panel.style.display = DisplayStyle.None;
+        undo.clicked += () => shown?.Draft?.Undo();
+        redo.clicked += () => shown?.Draft?.Redo();
+        mirror.clicked += () => { if (shown != null) shown.Mirrored = !shown.Mirrored; };
+        saveGroup.clicked += () => { if (shown != null) PartTrade.Notify(shown.SaveGroup($"Group {shown.Groups.Count + 1}")); };
+        start.clicked += () => { if (shown != null && shown.IsOpen) PartTrade.Notify(shown.StartWork()); };
+        cancel.clicked += () => { if (shown != null) PartTrade.Notify(shown.CancelWork()); };
+    }
+
+    static T Find<T>(VisualElement root, string name) where T : VisualElement =>
+        root.Q<T>(name) ?? throw new InvalidOperationException($"UI document has no {typeof(T).Name} '{name}'.");
+
+    /// <summary>Show the garage, or nothing; call every frame.</summary>
+    public void Refresh(Garage garage)
+    {
+        bool open = garage != null && garage.IsOpen && PartTrade.Instance != null && PartTrade.Instance.Ready;
+        panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!open)
+            return;
+        if (garage != shown)
+        {
+            shown = garage;
+            garage.OverPanel = Contains;
+            groupsShown = -1;
+        }
+        if (partButtons.Count == 0 || groupsShown != garage.Groups.Count)
+            Build(garage);
+
+        PartTrade trade = PartTrade.Instance;
+        AssemblyJob job = garage.Job;
+        Set(title, $"Garage · {garage.Vehicle.name}");
+        foreach (var (part, button) in partButtons)
+        {
+            int available = Available(trade, garage, part);
+            button.text = $"{PartCatalogue.Main.Get(part).displayName} · {available}";
+            button.SetEnabled(job == null);
+            Mark(button, garage.Selected == part);
+        }
+        foreach (var (group, button) in groupButtons)
+        {
+            button.SetEnabled(job == null);
+            Mark(button, garage.SelectedGroup == group);
+        }
+        undo.SetEnabled(job == null);
+        redo.SetEnabled(job == null);
+        mirror.SetEnabled(job == null);
+        saveGroup.SetEnabled(job == null && garage.Picked.Count > 0);
+        Mark(mirror, garage.Mirrored);
+        start.style.display = job == null ? DisplayStyle.Flex : DisplayStyle.None;
+        cancel.style.display = job != null ? DisplayStyle.Flex : DisplayStyle.None;
+        Set(status, job != null ? $"Refit under way until {NBodySimulation.FormatTime(job.end)}" : Status(trade, garage));
+        Set(hint, job != null
+            ? "Esc or V closes · the vehicle is locked until the work ends"
+            : "Click places · right click or Del removes · right drag turns the view · R/T/Y turn the part (Shift back) · M mirror · Shift+click picks a group · Ctrl+Z/Y · Enter starts · Esc closes");
+    }
+
+    /// <summary>The workshop's loose parts plus those the edits took off the vehicle, minus those they added.</summary>
+    static int Available(PartTrade trade, Garage garage, string part)
+    {
+        int n = trade.Ledger.Count(part, trade.Player.AccountId, trade.Workshop);
+        foreach (PlacedPart p in garage.Vehicle.Design.parts)
+            if (p.part == part)
+                n++;
+        foreach (PlacedPart p in garage.Draft.Design.parts)
+            if (p.part == part)
+                n--;
+        return n;
+    }
+
+    /// <summary>Why the design cannot be built, what the work takes and gives back and how long it takes.</summary>
+    public static string Status(PartTrade trade, Garage garage)
+    {
+        PartCatalogue catalogue = PartCatalogue.Main;
+        VehicleDesign before = garage.Vehicle.Design, after = garage.Draft.Design;
+        var text = new StringBuilder();
+        text.Append($"Turn {garage.Turns.x * 90}° {garage.Turns.y * 90}° {garage.Turns.z * 90}°");
+        if (garage.Mirrored)
+            text.Append(" · mirrored");
+        double seconds = AssemblyLabour.Seconds(before, after, catalogue);
+        if (seconds == 0)
+        {
+            text.Append("\nNo changes");
+            return text.ToString();
+        }
+        RefitBill bill = RefitBill.Of(before, after);
+        if (bill.needed.Count > 0)
+            text.Append($"\nTakes: {List(bill.needed)}");
+        if (bill.returned.Count > 0)
+            text.Append($"\nGives back: {List(bill.returned)}");
+        text.Append($"\nWork: {NBodySimulation.FormatTime(seconds)}");
+        var problems = new List<string>(garage.Draft.Errors);
+        problems.AddRange(bill.Missing(trade.Ledger, trade.Player.AccountId, trade.Workshop, p => catalogue.Find(p)?.displayName ?? p));
+        for (int i = 0; i < Math.Min(problems.Count, 4); i++)
+            text.Append($"\n× {problems[i]}");
+        if (problems.Count > 4)
+            text.Append($"\n× and {problems.Count - 4} more");
+        return text.ToString();
+
+        string List(List<(string part, int count)> parts)
+        {
+            var names = new List<string>();
+            foreach (var (part, count) in parts)
+            {
+                string name = catalogue.Find(part)?.displayName ?? part;
+                names.Add(count == 1 ? name : $"{count} × {name}");
+            }
+            return string.Join(", ", names);
+        }
+    }
+
+    void Build(Garage garage)
+    {
+        partList.Clear();
+        partButtons.Clear();
+        groupButtons.Clear();
+        var none = new Button { text = "Remove / pick", focusable = false };
+        none.AddToClassList("garage-part");
+        none.clicked += () => garage.Select(null);
+        partList.Add(none);
+        foreach (PartDefinition d in PartCatalogue.Main.parts)
+        {
+            if (d == null)
+                continue;
+            var button = new Button { focusable = false };
+            button.AddToClassList("garage-part");
+            string part = d.id;
+            button.clicked += () => garage.Select(part);
+            partList.Add(button);
+            partButtons.Add((part, button));
+        }
+        foreach (SubAssembly group in garage.Groups)
+        {
+            var button = new Button { text = $"{group.Name} · {group.Parts.Count} parts", focusable = false };
+            button.AddToClassList("garage-part");
+            SubAssembly chosen = group;
+            button.clicked += () => garage.SelectGroup(chosen);
+            partList.Add(button);
+            groupButtons.Add((group, button));
+        }
+        groupsShown = garage.Groups.Count;
+    }
+
+    bool Contains(Vector2 screen)
+    {
+        if (panel.panel == null || panel.resolvedStyle.display == DisplayStyle.None)
+            return false;
+        Vector2 point = RuntimePanelUtils.ScreenToPanel(panel.panel, new Vector2(screen.x, Screen.height - screen.y));
+        return panel.worldBound.Contains(point);
+    }
+
+    static void Mark(VisualElement e, bool on) => e.EnableInClassList("active", on);
+
+    static void Set(Label label, string text)
+    {
+        if (label.text != text)
+            label.text = text;
+    }
+}

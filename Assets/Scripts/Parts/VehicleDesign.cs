@@ -120,17 +120,56 @@ public class VehicleDesign
     public bool Attached(int a, int b, PartCatalogue catalogue)
     {
         PlacedPart pa = parts[a], pb = parts[b];
-        foreach (AttachPoint x in catalogue.Get(pa.part).attachPoints)
-        {
-            Vector3 at = pa.ToVehicle(x.position), facing = pa.Rotation * x.normal.normalized;
-            foreach (AttachPoint y in catalogue.Get(pb.part).attachPoints)
-                if (Compatible(x.kind, y.kind)
-                    && (pb.ToVehicle(y.position) - at).sqrMagnitude < PartDefinition.CoincidentDistance * PartDefinition.CoincidentDistance
-                    && Vector3.Dot(pb.Rotation * y.normal.normalized, facing) < -0.999f)
-                    return true;
-        }
-        return false;
+        var first = new Connections(pa, catalogue.Get(pa.part));
+        return first.AttachedTo(new Connections(pb, catalogue.Get(pb.part)));
     }
+
+    /// <summary>Attach points in vehicle axes, with unit normals for the facing test.</summary>
+    internal readonly struct Connections
+    {
+        public readonly AttachPoint[] points;
+        readonly Bounds bounds;
+
+        public Connections(PlacedPart part, PartDefinition definition)
+        {
+            points = definition == null ? Array.Empty<AttachPoint>() : (AttachPoint[])definition.attachPoints.Clone();
+            var rotation = part.Rotation;
+            var box = new Bounds(part.Position, Vector3.zero);
+            for (int i = 0; i < points.Length; i++)
+            {
+                points[i].position = part.Position + rotation * points[i].position;
+                points[i].normal = rotation * points[i].normal.normalized;
+                box.Encapsulate(points[i].position);
+            }
+            // Skip distant parts before comparing individual points, including off-grid ones.
+            box.Expand(2 * PartDefinition.CoincidentDistance);
+            bounds = box;
+        }
+
+        public bool HasMate(in AttachPoint point)
+        {
+            if (!bounds.Contains(point.position))
+                return false;
+            foreach (var other in points)
+                if (Mates(point, other))
+                    return true;
+            return false;
+        }
+
+        public bool AttachedTo(in Connections other)
+        {
+            if (!bounds.Intersects(other.bounds))
+                return false;
+            foreach (var point in points)
+                if (other.HasMate(point))
+                    return true;
+            return false;
+        }
+    }
+
+    internal static bool Mates(in AttachPoint a, in AttachPoint b) =>
+        (a.position - b.position).sqrMagnitude < PartDefinition.CoincidentDistance * PartDefinition.CoincidentDistance
+        && Compatible(a.kind, b.kind) && Vector3.Dot(a.normal, b.normal) < -0.999f;
 
     /// <summary>
     /// Problems that stop the design from being built or driven; empty when it is valid. Every
@@ -156,31 +195,49 @@ public class VehicleDesign
             return errors;
 
         List<PartDefinition> defs = parts.ConvertAll(p => catalogue.Get(p.part));
-        CheckConnections(errors, defs, catalogue);
+        CheckConnections(errors, defs);
         CheckOverlaps(errors, defs);
         CheckEquipment(errors, defs);
         CheckWheels(errors, defs);
         return errors;
     }
 
-    void CheckConnections(List<string> errors, List<PartDefinition> defs, PartCatalogue catalogue)
+    void CheckConnections(List<string> errors, List<PartDefinition> defs)
     {
-        var reached = new bool[parts.Count];
+        var connections = new Connections[parts.Count];
+        for (int i = 0; i < parts.Count; i++)
+            connections[i] = new Connections(parts[i], defs[i]);
+
+        // Label each group by its first index plus one. Keep the earlier group on a tie.
+        var group = new int[parts.Count];
         var open = new Stack<int>();
-        open.Push(0);
-        reached[0] = true;
-        while (open.Count > 0)
+        int largest = 0, most = 0;
+        for (int first = 0; first < parts.Count; first++)
         {
-            int a = open.Pop();
-            for (int b = 0; b < parts.Count; b++)
-                if (!reached[b] && Attached(a, b, catalogue))
-                {
-                    reached[b] = true;
-                    open.Push(b);
-                }
+            if (group[first] != 0)
+                continue;
+            group[first] = first + 1;
+            open.Push(first);
+            int count = 0;
+            while (open.Count > 0)
+            {
+                int a = open.Pop();
+                count++;
+                for (int b = first + 1; b < parts.Count; b++)
+                    if (group[b] == 0 && connections[a].AttachedTo(connections[b]))
+                    {
+                        group[b] = group[first];
+                        open.Push(b);
+                    }
+            }
+            if (count > most)
+            {
+                largest = group[first];
+                most = count;
+            }
         }
         for (int i = 0; i < parts.Count; i++)
-            if (!reached[i])
+            if (group[i] != largest)
                 errors.Add($"{defs[i].displayName} at {parts[i].Position} is not attached to the rest.");
     }
 

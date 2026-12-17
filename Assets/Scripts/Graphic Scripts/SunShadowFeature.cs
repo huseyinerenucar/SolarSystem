@@ -244,8 +244,14 @@ public class SunShadowFeature : ScriptableRendererFeature
                 useRenderingLayerMaskTest = UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.useRenderingLayers,
             };
             // One list per cascade, as URP does: the engine hands out the culled splits in creation order.
-            for (int i = 0; i < cascades; i++)
+            // With no caster in the light's culling volume (in space, or a camera looking away from every
+            // shadowed object) the engine logs "No valid shadow casters" for each list: the map is only cleared.
+            bool anyCasters = renderingData.cullResults.GetShadowCasterBounds(lightIndex, out _);
+            for (int i = 0; i < MaxCascades; i++)
             {
+                data.casters[i] = default;
+                if (!anyCasters || i >= cascades)
+                    continue;
                 data.casters[i] = renderGraph.CreateShadowRendererList(ref settings);
                 builder.UseRendererList(data.casters[i]);
             }

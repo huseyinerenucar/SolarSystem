@@ -146,6 +146,40 @@ CustomIconButton:disabled {
     padding: 1px 10px;
 }
 
+.garage-panel {
+    /* Right side, between the time controls and the time status. */
+    top: 20%;
+    bottom: auto;
+    max-height: 70%;
+    left: auto;
+    right: 2px;
+    width: 420px;
+}
+
+.garage-list {
+    flex-shrink: 1;
+    max-height: 45%;
+    width: 100%;
+}
+
+.garage-part {
+    align-self: stretch;
+    font-size: 16px;
+    margin: 1px 0;
+    padding: 1px 10px;
+    -unity-text-align: middle-left;
+}
+
+.garage-part.active {
+    background-color: rgba(120, 255, 140, 0.45);
+}
+
+.garage-status {
+    white-space: normal;
+    width: 100%;
+    margin-top: 6px;
+}
+
 .parts-holdings {
     margin-top: 6px;
 }

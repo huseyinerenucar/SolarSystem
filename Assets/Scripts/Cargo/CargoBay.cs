@@ -134,6 +134,9 @@ public class CargoBay : MonoBehaviour, ISaveable
     string CheckStill()
     {
         CheckBetweenSteps();
+        string busy = GetComponent<VehicleAssembly>().Busy;
+        if (busy != null)
+            return busy;
         return GetComponent<DriveStation>().AtRest && !GetComponent<Rigidbody>().isKinematic ? null : "Stop the vehicle to handle cargo";
     }
 
