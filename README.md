@@ -24,7 +24,8 @@ Derleme almak için **File → Build Profiles** menüsünde hedef platformu seç
 | Fare | Bakış yönünü değiştirir; araçta kamerayı çevirir. Fare tekerleği dış kamerayı yakınlaştırır ya da uzaklaştırır. |
 | Araçta `W` / `S`, `A` / `D` (ya da ok tuşları) | İleri / geri (harekete ters yönde fren), sola / sağa direksiyon. |
 | Araçta `B` | Park frenini çeker ya da bırakır. |
-| Oyun kolu | Tetikler: ileri / geri; sol çubuk: direksiyon; kuzey düğmesi: kumandayı al / bırak; doğu düğmesi: park freni; sağ omuz: sıradaki araç. |
+| Araçta `G` | Araç dururken 5 m içindeki yükü alır; yük varsa indirir. |
+| Oyun kolu | Tetikler: ileri / geri; sol çubuk: direksiyon; kuzey düğmesi: kumandayı al / bırak; doğu düğmesi: park freni; batı düğmesi: yük al / indir; sağ omuz: sıradaki araç. |
 | Sol `Shift` / sol `Ctrl` | Basılı tutulduğunda kamera hareket hızını artırır / azaltır. |
 | `Esc` | Serbest kamera ile arayüz modu arasında geçiş yapar. |
 | `Boşluk` | Saati duraklatır; tekrar basınca seçili hızla devam eder. |
@@ -35,12 +36,14 @@ Saat, kumanda alınınca 1×’e döner; ileri sarma yalnız araç freninde duru
 
 İnsanlı aracın sürücüsü giysisindeki oksijeni solur; sol alttaki panel kalan süreyi gösterir. Üssün anten direğine 30 m’den yakın durunca giysi dolar. Oksijen azalınca, ana tank bitince (30 dakikalık yedek kalır) ve sürücü ölünce ileri sarma durur.
 
+İlk iş üste başlar: iki aracın arasındaki sandığı yükleyip turuncu direklerle işaretli alana götürün ve alanda durun. Üst ortadaki panel sıradaki adımı, uzaklığı, yönü ve şirketin bakiyesini gösterir.
+
 ## Proje yapısı
 
 | Konum | İçerik |
 | --- | --- |
 | [Assets/Scenes](Assets/Scenes) | Ana simülasyon sahnesi |
-| [Assets/Scripts](Assets/Scripts) | N-cisim fiziği, araçlar ve sürüş, giysi oksijeni, serbest kamera ve gök cismi üretimi |
+| [Assets/Scripts](Assets/Scripts) | N-cisim fiziği, araçlar ve sürüş, yük ve kontratlar, giysi oksijeni, serbest kamera ve gök cismi üretimi |
 | [Assets/Graphics](Assets/Graphics) | URP ayarları, shader’lar ve Dünya’nın hazır arazi ve okyanus ağları |
 | [Assets/UI](Assets/UI) | UI Toolkit düzeni ve stilleri |
 

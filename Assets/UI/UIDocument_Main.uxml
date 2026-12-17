@@ -38,5 +38,10 @@
             <ui:Label name="DriveOxygen_Label" picking-mode="Ignore" class="time-status drive-status" />
             <ui:Label name="DriveKeys_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
         </ui:VisualElement>
+        <ui:VisualElement name="Contract_Panel" picking-mode="Ignore" class="translucent-element drive-panel contract-panel" style="display: none;">
+            <ui:Label name="ContractTitle_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:Label name="ContractTask_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:Label name="ContractBalance_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

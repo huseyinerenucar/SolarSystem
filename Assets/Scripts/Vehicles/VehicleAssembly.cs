@@ -22,6 +22,7 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
     Transform partsRoot;
     Transform driver;
     float gravity;
+    PartDefinition wheelPart;
 
     public VehicleDesign Design { get; private set; }
 
@@ -56,6 +57,8 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
             errors.Add("The vehicle must be parked, with nobody at the controls.");
         if (GetComponent<Rigidbody>().isKinematic)
             errors.Add("The vehicle must stand on the ground.");
+        if (TryGetComponent(out CargoBay bay) && bay.Cargo != null)
+            errors.Add("There is cargo aboard.");
         if (driver != null)
         {
             int now = Design.IndexOf(PartRole.Seat, catalogue), then = next.IndexOf(PartRole.Seat, catalogue);
@@ -118,7 +121,7 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
         partsRoot.SetParent(transform, false);
 
         var wheels = new List<SuspensionVehicle.Wheel>();
-        PartDefinition wheelPart = null;
+        wheelPart = null;
         bool seat = false, eye = false, receiver = false;
         TryGetComponent(out DriveStation station);
         bool manned = station != null && station.mode == DriveMode.Seat;
@@ -167,15 +170,59 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
         if (station != null)
             station.Equipped = manned ? seat : eye && receiver;
 
-        if (TryGetComponent(out InterpolatedBody drawn))
+        Redraw();
+    }
+
+    /// <summary>Draw the vehicle's renderers anew, after some were added or taken off.</summary>
+    public void Redraw()
+    {
+        if (!TryGetComponent(out InterpolatedBody drawn))
+            return;
+        drawn.Rebuild();
+        if (TryGetComponent(out WheelVisuals visuals))
+            visuals.Build(wheelPart.surface);
+        // As the director does for the vehicles it moves: the main camera does not draw islands.
+        bool hidden = PhysicsIsland.IsIsland(gameObject.scene);
+        foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+            r.forceRenderingOff = hidden;
+    }
+
+    /// <summary>
+    /// Where solid cargo of this size can be secured: its centre in the vehicle's axes, standing on
+    /// the first part with a cargo space that is large enough and not taken up by other parts.
+    /// </summary>
+    public bool TryPlaceCargo(Vector3 size, out Vector3 centre)
+    {
+        foreach (PlacedPart p in Design.parts)
         {
-            drawn.Rebuild();
-            if (TryGetComponent(out WheelVisuals visuals))
-                visuals.Build(wheelPart.surface);
-            // As the director does for the vehicles it moves: the main camera does not draw islands.
-            bool hidden = PhysicsIsland.IsIsland(gameObject.scene);
-            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
-                r.forceRenderingOff = hidden;
+            Bounds space = p.ToVehicle(catalogue.Get(p.part).cargoSpace);
+            centre = new Vector3(space.center.x, space.min.y + 0.5f * size.y, space.center.z);
+            if (Vector3.Min(space.size, size) == size && IsFree(new Bounds(centre, size), p))
+                return true;
+        }
+        centre = default;
+        return false;
+    }
+
+    bool IsFree(Bounds box, PlacedPart under)
+    {
+        foreach (PlacedPart p in Design.parts)
+        {
+            if (p.Equals(under))
+                continue;
+            PartDefinition d = catalogue.Get(p.part);
+            if (d.clearance.size != Vector3.zero && Overlaps(p.ToVehicle(d.clearance)))
+                return false;
+            foreach (PartShape s in d.Shapes)
+                if (s.collider && Overlaps(p.ToVehicle(s.Bounds)))
+                    return false;
+        }
+        return true;
+
+        bool Overlaps(Bounds other)
+        {
+            Vector3 depth = Vector3.Min(box.max, other.max) - Vector3.Max(box.min, other.min);
+            return Mathf.Min(depth.x, depth.y, depth.z) > 1e-3f;
         }
     }
 

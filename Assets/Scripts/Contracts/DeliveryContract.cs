@@ -1,9 +1,10 @@
 using UnityEngine;
 
 /// <summary>
-/// A delivery to a zone on a body's surface (prototype for stage 1.5). After every physics
-/// step it checks the cargo entity: inside the zone and nearly still relative to the ground
-/// for <see cref="dwellSeconds"/>, the delivery is complete and the company is paid once.
+/// A delivery to a zone on a body's surface (stages 1.5 and 3.6). After every physics
+/// step it checks the cargo, secured to a vehicle or standing on the ground: inside the zone and
+/// nearly still relative to the ground for <see cref="dwellSeconds"/>, the delivery is complete
+/// and the company is paid once. The payment is a clock event, so it ends fast-forward.
 ///
 /// The check is a state machine on the step, not a trigger: entering the zone is not an
 /// event that a load could repeat, and the dwell time and the paid state are saved. The
@@ -23,8 +24,9 @@ public class DeliveryContract : MonoBehaviour, ISaveable
     public float stoppedSpeed = 0.2f;
     [Tooltip("Time the cargo must stay stopped in the zone, seconds.")]
     public float dwellSeconds = 3f;
-    [Tooltip("Save id of the entity carrying the cargo.")]
+    [Tooltip("Id of the Cargo, or save id of an entity that is the cargo itself.")]
     public string cargoId;
+    public string title = "Delivery";
     public long payment = 100000;
     public Company company;
 
@@ -60,31 +62,21 @@ public class DeliveryContract : MonoBehaviour, ISaveable
 
     void Check(float dt)
     {
-        if (Status != State.Open || body == null)
+        if (Status != State.Open || body == null || company == null)
             return;
-        SaveId cargo = SaveId.Find(cargoId);
-        Rigidbody rb = cargo != null ? cargo.GetComponent<Rigidbody>() : null;
-        if (rb == null)
+        if (!TryLocateCargo(out Vector3D local, out double speed))
         {
             CargoInZone = false;
             Dwell = 0;
             return;
         }
 
-        // Position and velocity in the body's own axes, whatever frame the scene is in.
-        ReferenceFrame scene = PhysicsIsland.FrameOf(rb.gameObject.scene);
-        Vector3D world = scene.SceneToWorld(new Vector3D(rb.worldCenterOfMass));
-        Vector3D worldVelocity = scene.SceneToWorldVelocity(new Vector3D(rb.worldCenterOfMass), new Vector3D(rb.linearVelocity));
-        ReferenceFrame fixedFrame = ReferenceFrame.BodyFixed(body, Vector3D.zero);
-        Vector3D local = fixedFrame.WorldToScene(world);
-        Vector3D groundVelocity = fixedFrame.WorldToSceneVelocity(world, worldVelocity);
-
         Vector3D up = zoneCentre.normalized;
         Vector3D offset = local - zoneCentre;
         Vector3D lateral = offset - up * Vector3D.Dot(offset, up);
         CargoInZone = lateral.magnitude <= zoneRadius;
 
-        if (CargoInZone && groundVelocity.magnitude <= stoppedSpeed)
+        if (CargoInZone && speed <= stoppedSpeed)
             Dwell += dt;
         else
             Dwell = 0;
@@ -94,15 +86,61 @@ public class DeliveryContract : MonoBehaviour, ISaveable
             double now = loop.Clock.Time + loop.Clock.Step; // the clock ticks after this callback
             // A contract whose payment the company already holds (state lost or rolled back)
             // closes without paying again.
-            if (company != null && !company.HasPaid(Reference))
+            if (!company.HasPaid(Reference))
                 company.Pay(Reference, payment, now);
             Status = State.Delivered;
             DeliveredAt = now;
+            loop.Clock.Schedule($"{title}: delivered, {Amount(payment)} paid", now);
         }
     }
 
-    public int StateVersion => 1;
+    /// <summary>
+    /// An amount of money as the player sees it, in groups of three digits with (no-break) spaces:
+    /// a comma or a point would read as a decimal sign to half of the players.
+    /// </summary>
+    public static string Amount(long amount) =>
+        amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', '\u00a0');
 
+    /// <summary>The cargo's position in the body's axes and its speed over the ground, whatever frame its scene is in.</summary>
+    bool TryLocateCargo(out Vector3D position, out double speed)
+    {
+        position = default;
+        speed = 0;
+        Cargo cargo = Cargo.Find(cargoId);
+        if (cargo != null && cargo.Standing != null)
+        {
+            position = cargo.Standing.Anchor.bodyPosition;
+            return cargo.Standing.Anchor.body == body;
+        }
+
+        Rigidbody rb;
+        Vector3 at, velocity;
+        if (cargo != null)
+        {
+            rb = cargo.GetComponentInParent<Rigidbody>();
+            if (rb == null)
+                return false;
+            at = rb.position + rb.rotation * cargo.transform.localPosition;
+            velocity = rb.GetPointVelocity(at);
+        }
+        else
+        {
+            SaveId entity = SaveId.Find(cargoId);
+            if (entity == null || !entity.TryGetComponent(out rb))
+                return false;
+            at = rb.worldCenterOfMass;
+            velocity = rb.linearVelocity;
+        }
+        ReferenceFrame scene = PhysicsIsland.FrameOf(rb.gameObject.scene);
+        Vector3D world = scene.SceneToWorld(new Vector3D(at));
+        Vector3D worldVelocity = scene.SceneToWorldVelocity(new Vector3D(at), new Vector3D(velocity));
+        ReferenceFrame fixedFrame = ReferenceFrame.BodyFixed(body, Vector3D.zero);
+        position = fixedFrame.WorldToScene(world);
+        speed = fixedFrame.WorldToSceneVelocity(world, worldVelocity).magnitude;
+        return true;
+    }
+
+    public int StateVersion => 1;
 
     public void WriteState(SaveWriter w)
     {

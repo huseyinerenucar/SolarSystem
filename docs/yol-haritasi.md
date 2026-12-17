@@ -465,12 +465,30 @@ _Bitti sayılır:_ Ay’ın herhangi bir noktasına bırakılan bir araç doğru
 
    _Sınırlar:_
    - Parça değiştirme için arayüz, stok ve “yalnız şirket üssünde” kuralı yok; kod çağrısıdır (Aşama 4).
-   - Yük bağlama yeri yok (3.6). Batarya yalnız kütledir, enerji harcanmaz.
+   - Batarya yalnız kütledir, enerji harcanmaz.
    - Collider’ı olmayan ya da aynı bağlantı noktasını paylaşan parçalar ayrıca reddedilmez; şimdiki parçaların hepsinin collider’ı var.
    - Parçalar temel şekillerle çizilir, sürücü geçici kutulardan oluşur.
    - Eski kayıttaki uyuyan araç uyandırılır ve yeniden oturur.
    - Konsoldaki “No valid shadow casters” hatası bu aşamadan önce de vardı; nedeni araştırılmadı.
 6. **Basit kontrat ve teslim alanı.** Katı yük, araca bağlama, alana girince teslim, ödeme.
+
+   _Yapıldı:_ Oyun bir şirket ve bir işle başlar: üste duran 100 kg’lık sandık, kısa bir sürüş uzaktaki işaretli alana götürülür ve 100.000 ödenir.
+   - **Yük.** [Cargo](../Assets/Scripts/Cargo/Cargo.cs) kimliği, adı, kütlesi ve ölçüsü olan bir kutudur. Yerdeyken [StandingCargo](../Assets/Scripts/Cargo/StandingCargo.cs) ile zemine sabitlenmiş, kaydedilen bir varlıktır.
+   - **Araca bağlama.** [CargoBay](../Assets/Scripts/Cargo/CargoBay.cs) duran araca 5 m içindeki en yakın yükü `G` (oyun kolunda batı düğmesi) ile alır, tekrar basınca yanındaki boş zemine indirir. Araçtaki yük gövdenin çocuk collider’ıdır ve parçalarla birlikte tartılır; süspansiyon ve lastikler ağırlığını taşır. Yükün yeri parça tanımındadır (`PartDefinition.cargoSpace`; şimdilik yalnız batarya bölmesinin üstü). Yüklü aracın parçaları değiştirilemez.
+   - **Kontrat.** [FirstContract](../Assets/Scripts/Contracts/FirstContract.cs) şirketi, kontratı ve sandığı kurar. Teslim alanı (yarıçap 10 m) üsten 300–900 m uzakta, eğimi 5°’yi geçmeyen ve üsten düz gidilince bağlantısı hep iyi kalan en yakın yerdir; zeminden hesaplandığı için her oyunda aynıdır (307 m). Çevresinde sekiz direk, biri 6 m, ve bir platform vardır. Yük alanda 3 s durunca teslim sayılır, ödeme bir saat olayıdır ve bir kez yapılır; sandık araçtan inip platforma geçer.
+   - **Arayüz.** Üst ortadaki panel ([ContractView](../Assets/Scripts/UI%20Scripts/ContractView.cs)) işi, sıradaki adımı, uzaklığı, yönü ve bakiyeyi gösterir.
+   - **Kayıt.** Şirket, kontrat, yerdeki ve araçtaki yük kayda girer; dosya sürümü 6 kaldı. 3.6 öncesi kayıtlar yüklenince iş ve sandık eklenir.
+
+   _Test:_ `CargoTests` (PlayMode, `DrivingTests` içinde, 5: yükleme ve indirme, insanlı ve insansız teslimat, yükün ve ödemenin kaydı, eski kayıt). EditMode 148/148. Tam PlayMode koşusunda 69 testten 68’i geçti: `RealSceneBudget`’te inişteki dörtlü ağacın en kötü karesi 14,1 ms ölçüldü (bütçe 12 ms). Test tek başına iki tekrarında geçti (3,5 ve 3,7 ms); %95’lik kare süresi tam koşuda da olağandı (1,4 ms). Sıçramanın nedeni araştırılmadı. Gerçek sahnede iş iki araçla da sanal klavyeyle üsten alana sürülerek bitirildi; ödeme bir kez yapıldı ve teslimden sonra bellekteki kayıt aynı durumla geri yüklendi.
+
+   _Görüşler:_ Codex (gpt-6.3-astra, medium) ve Gemini (gemini-4-hydrogen-high, high) yükün araç gövdesine katılmasını onayladı. Uygulananlar: yük için ek bağlantı noktası yerine ayrı bir yer, araçtaki yükün kendi başına kaydedilmemesi, kontratın yüklemeden sonra yeniden bağlanması, şirketsiz kontratın tamamlanmaması, yüklemede yeniden tartmama, kaldırılan yükün hemen gövdeden ayrılması.
+
+   _Sınırlar:_
+   - Tek iş vardır. Kontrat panosu ve kısmi teslim 5.1’de, para harcama Aşama 4–5’te.
+   - Araç bir yük taşır. Sabitleme her zaman tutar; kayma, devrilme ve hasar 4.3’te.
+   - Yükün boş yeri tasarım denetiminde ayrılmış sayılmaz: başka parçayla dolu bir bölmeye yükleme o anda reddedilir.
+   - Yerdeki yükün collider’ı yalnız ana sahnededir; adadaki araçlar içinden geçer.
+   - Teslim ileri sarmayı durdurduğu anda biterse tekerlekler, saat yeniden yürüyene kadar yük inmeden önceki yerinde çizilebilir.
 
 _Bitti sayılır:_ Kabul senaryosundaki ilk iş: hazır araçla kısa teslimat yapılır, hem insanlı hem insansız araçla.
 

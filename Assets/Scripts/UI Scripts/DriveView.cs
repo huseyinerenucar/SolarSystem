@@ -45,7 +45,7 @@ public class DriveView
             Set(oxygen, OxygenLine(driver.Oxygen, driver.TimeLeft, driver.OnBaseSupply));
             oxygen.EnableInClassList(WarningClass, driver.Oxygen.State != SuitState.Good);
         }
-        Set(keys, "W/S drive · A/D steer · B brake · Tab next · F leave");
+        Set(keys, "W/S drive · A/D steer · B brake · G cargo · Tab next · F leave");
     }
 
     /// <summary>The suit's oxygen, as shown in the panel: how full, and the time left or the base that supplies it.</summary>

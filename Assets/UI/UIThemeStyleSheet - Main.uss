@@ -118,6 +118,13 @@ CustomIconButton:disabled {
     background-color: rgba(255, 255, 255, 0.18);
 }
 
+/* Top centre: the debug overlay is on the left, the time controls on the right. */
+.contract-panel {
+    top: 2px;
+    bottom: auto;
+    left: 40%;
+}
+
 .drive-status {
     -unity-text-align: middle-left;
 }

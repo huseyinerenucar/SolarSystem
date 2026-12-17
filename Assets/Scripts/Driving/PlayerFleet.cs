@@ -41,6 +41,8 @@ public class PlayerFleet : MonoBehaviour
     /// <summary>True once the base stands: the game can be saved and loaded.</summary>
     public bool Ready { get; private set; }
     public CommsAntenna Mast { get; private set; }
+    /// <summary>The base's centre, a unit direction in body axes; valid once <see cref="Ready"/>.</summary>
+    public double3 Site => site;
 
     void Awake()
     {
@@ -106,7 +108,7 @@ public class PlayerFleet : MonoBehaviour
             return;
         }
         GameObject rover = BuildRover(mode, surface);
-        double3 dir = Offset(site, metresEast, 0);
+        double3 dir = SurfaceSite.Offset(surface, site, metresEast, 0);
         Rigidbody rb = surface.Drop(rover, math.degrees(math.asin(dir.y)), math.degrees(math.atan2(dir.x, dir.z)), 0, DropClearance, RoverRadius);
         rover.GetComponent<InterpolatedBody>().Snap();
         SaveId entity = rover.GetComponent<SaveId>();
@@ -124,14 +126,6 @@ public class PlayerFleet : MonoBehaviour
         return BuildRover(mode, s);
     }
 
-    /// <summary>The unit direction <paramref name="east"/> and <paramref name="north"/> metres from another.</summary>
-    double3 Offset(double3 dir, double east, double north)
-    {
-        double3 e = math.normalize(math.cross(math.abs(dir.y) < 0.99 ? new double3(0, 1, 0) : new double3(0, 0, 1), dir));
-        double3 n = math.cross(dir, e);
-        return math.normalize(dir * surface.Body.radius + e * east + n * north);
-    }
-
     /// <summary>The nearest direction to <paramref name="wanted"/> with a gentle site around it; the gentlest found if none is.</summary>
     double3 GentleSite(double3 wanted)
     {
@@ -144,8 +138,8 @@ public class PlayerFleet : MonoBehaviour
             for (int k = 0; k < count; k++)
             {
                 double a = 2 * math.PI * k / count;
-                double3 centre = Offset(wanted, ring * math.cos(a), ring * math.sin(a));
-                double slope = Steepest(centre, math.min(bestSlope, maxSlope));
+                double3 centre = SurfaceSite.Offset(surface, wanted, ring * math.cos(a), ring * math.sin(a));
+                double slope = SurfaceSite.Steepest(surface, centre, siteRadius, math.min(bestSlope, maxSlope));
                 if (slope <= maxSlope)
                     return centre;
                 if (slope < bestSlope)
@@ -157,29 +151,6 @@ public class PlayerFleet : MonoBehaviour
         }
         Debug.LogWarning($"PlayerFleet: no site under {maxSlope}° within {searchRadius} m; the gentlest is {bestSlope:F1}°.", this);
         return best;
-    }
-
-    /// <summary>The steepest slope at the centre and on two circles around it, degrees; stops early once over <paramref name="limit"/>.</summary>
-    double Steepest(double3 centre, double limit)
-    {
-        double steepest = Slope(centre);
-        for (int c = 1; c <= 2; c++)
-            for (int k = 0; k < 12 && steepest <= limit; k++)
-            {
-                double a = 2 * math.PI * k / 12, r = 0.5 * c * siteRadius;
-                steepest = math.max(steepest, Slope(Offset(centre, r * math.cos(a), r * math.sin(a))));
-            }
-        return steepest;
-    }
-
-    /// <summary>Ground slope at a direction, degrees, from heights 2 m apart.</summary>
-    double Slope(double3 dir)
-    {
-        const double d = 2;
-        double h = math.length(surface.Ground(dir));
-        double east = math.length(surface.Ground(Offset(dir, d, 0))) - h;
-        double north = math.length(surface.Ground(Offset(dir, 0, d))) - h;
-        return math.degrees(math.atan(math.sqrt(east * east + north * north) / d));
     }
 
     CommsAntenna BuildMast(double3 dir)
@@ -266,6 +237,8 @@ public class PlayerFleet : MonoBehaviour
             driver = BuildDriver(root.transform);
             root.AddComponent<SuitedDriver>();
         }
+        // After the assembly: a load builds the cargo on the parts it has put together.
+        root.AddComponent<CargoBay>().surface = surface;
         root.AddComponent<InterpolatedBody>();
         root.AddComponent<WheelVisuals>();
 

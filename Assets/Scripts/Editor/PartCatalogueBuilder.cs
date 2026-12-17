@@ -61,6 +61,8 @@ public static class PartCatalogueBuilder
         PartDefinition battery = Fixed("battery-1000", "Battery Bay", 150, Vector3.zero, bay, 6000);
         battery.shapes = new[] { Box(Vector3.zero, bay, foil) };
         battery.attachPoints = BayPoints();
+        // Solid cargo stands on it, clear of a driver's backpack in front and a receiver at its corner.
+        battery.cargoSpace = new Bounds(new Vector3(0, 0.125f + 0.4f, 0), new Vector3(0.75f, 0.8f, 0.75f));
         parts.Add(battery);
 
         parts.Add(Wheel("wheel-mesh-400", "Wheel", false, bare, mesh));
@@ -105,6 +107,8 @@ public static class PartCatalogueBuilder
 
         PartCatalogue catalogue = Asset<PartCatalogue>(CataloguePath);
         catalogue.parts = parts.ToArray();
+        catalogue.cargoMaterial = Look("Orange Paint", new Color(0.8f, 0.25f, 0.04f), 0f, 0.35f);
+        catalogue.strapMaterial = dark;
         catalogue.starters = new[]
         {
             new VehicleDesign("starter-manned", "Manned Rover", Chassis(new PlacedPart("seat", new(0, 1, 3)))),

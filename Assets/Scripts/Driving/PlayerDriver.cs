@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// The player at a vehicle's controls (stage 3.3): reads the driving keys, hands them to the
 /// vehicle's <see cref="DriveStation"/> and gives the view to the <see cref="VehicleCamera"/>.
-/// F takes the last driven (or first) vehicle and leaves it again, Tab goes to the next one. A
+/// F takes the last driven (or first) vehicle and leaves it again, Tab goes to the next one, G
+/// loads the cargo beside a standing vehicle or unloads it (<see cref="CargoBay"/>). A
 /// manned vehicle is driven from its seat, an unmanned one from the base while it has a radio link.
 ///
 /// Taking the controls puts the clock at 1×. Pausing works while driving; fast-forward only
@@ -19,7 +20,7 @@ using UnityEngine.InputSystem;
 public class PlayerDriver : MonoBehaviour, ISaveable
 {
     InputActionMap map;
-    InputAction driveAction, steerAction, brakeAction, lookAction, zoomAction, useAction, nextAction;
+    InputAction driveAction, steerAction, brakeAction, lookAction, zoomAction, useAction, nextAction, cargoAction;
     VehicleCamera vehicleCamera;
     FreeCamera free;
     UIToolkitProcessor ui;
@@ -88,6 +89,10 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         nextAction = map.AddAction("NextVehicle", InputActionType.Button);
         nextAction.AddBinding("<Keyboard>/tab");
         nextAction.AddBinding("<Gamepad>/rightShoulder");
+
+        cargoAction = map.AddAction("Cargo", InputActionType.Button);
+        cargoAction.AddBinding("<Keyboard>/g");
+        cargoAction.AddBinding("<Gamepad>/buttonWest");
     }
 
     void Update()
@@ -111,6 +116,8 @@ public class PlayerDriver : MonoBehaviour, ISaveable
 
         if (brakeAction.WasPressedThisFrame())
             station.ParkingBrake = !station.ParkingBrake;
+        if (cargoAction.WasPressedThisFrame() && station.InControl && station.TryGetComponent(out CargoBay bay))
+            Notify($"{station.displayName}: {bay.Toggle()}");
         float drive = driveAction.ReadValue<float>();
         station.Command(drive, steerAction.ReadValue<float>());
         if (!free.InUIMode)

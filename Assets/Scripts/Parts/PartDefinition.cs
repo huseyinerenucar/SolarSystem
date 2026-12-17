@@ -183,6 +183,8 @@ public class PartDefinition : ScriptableObject
     [Tooltip("Seat: the driver's view. Camera: the eye. Receiver: the antenna. In the part's axes, m")] public Vector3 functionPoint;
     [Tooltip("Space other parts must leave free, such as a seated driver's, in the part's axes. Size 0: none.")]
     public Bounds clearance;
+    [Tooltip("Where solid cargo can be secured, in the part's axes. Size 0: none.")]
+    public Bounds cargoSpace;
     [Tooltip("What is drawn and what collides. Empty for a profile part: a box or tube of its outer size.")]
     public PartShape[] shapes = Array.Empty<PartShape>();
     [Tooltip("Profile parts without shapes: the look of the prism. Wheels: of the tyre.")] public Material surface;

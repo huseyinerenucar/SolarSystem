@@ -43,6 +43,9 @@ MonoBehaviour:
   clearance:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0, y: 0, z: 0}
+  cargoSpace:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
   shapes:
   - kind: 0
     position: {x: 0, y: 0, z: 0}

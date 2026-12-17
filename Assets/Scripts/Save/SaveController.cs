@@ -71,6 +71,9 @@ public sealed class SaveController : MonoBehaviour
         foreach (PlayerFleet fleet in FindObjectsByType<PlayerFleet>(FindObjectsSortMode.None))
             if (!fleet.Ready)
                 return "player base still starting";
+        foreach (FirstContract contract in FindObjectsByType<FirstContract>(FindObjectsSortMode.None))
+            if (!contract.Ready)
+                return "first contract still starting";
         return null;
     }
 

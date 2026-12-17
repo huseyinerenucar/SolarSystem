@@ -15,6 +15,10 @@ public class PartCatalogue : ScriptableObject
     public PartDefinition[] parts = Array.Empty<PartDefinition>();
     public VehicleDesign[] starters = Array.Empty<VehicleDesign>();
 
+    [Header("Cargo")]
+    [Tooltip("Crates and the posts of a delivery zone.")] public Material cargoMaterial;
+    [Tooltip("The straps around a crate.")] public Material strapMaterial;
+
     static PartCatalogue main;
     Dictionary<string, PartDefinition> byId;
 
