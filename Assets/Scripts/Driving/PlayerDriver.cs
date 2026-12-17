@@ -6,7 +6,8 @@ using UnityEngine.InputSystem;
 /// The player at a vehicle's controls (stage 3.3): reads the driving keys, hands them to the
 /// vehicle's <see cref="DriveStation"/> and gives the view to the <see cref="VehicleCamera"/>.
 /// F takes the last driven (or first) vehicle and leaves it again, Tab goes to the next one, G
-/// loads the cargo beside a standing vehicle or unloads it (<see cref="CargoBay"/>). A
+/// loads the cargo beside a standing vehicle or unloads it (<see cref="CargoBay"/>), or packs
+/// the parts waiting at a workshop or depot into a crate aboard (<see cref="PartTrade"/>). A
 /// manned vehicle is driven from its seat, an unmanned one from the base while it has a radio link.
 ///
 /// Taking the controls puts the clock at 1×. Pausing works while driving; fast-forward only
@@ -117,7 +118,7 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         if (brakeAction.WasPressedThisFrame())
             station.ParkingBrake = !station.ParkingBrake;
         if (cargoAction.WasPressedThisFrame() && station.InControl && station.TryGetComponent(out CargoBay bay))
-            Notify($"{station.displayName}: {bay.Toggle()}");
+            Notify($"{station.displayName}: {HandleCargo(bay)}");
         float drive = driveAction.ReadValue<float>();
         station.Command(drive, steerAction.ReadValue<float>());
         if (!free.InUIMode)
@@ -228,6 +229,15 @@ public class PlayerDriver : MonoBehaviour, ISaveable
     }
 
     static string IdOf(DriveStation s) => s.TryGetComponent(out SaveId e) && !string.IsNullOrEmpty(e.id) ? e.id : s.name;
+
+    /// <summary>Unload, load the nearest cargo, or else pack the parts of ours waiting at a workshop or depot.</summary>
+    static string HandleCargo(CargoBay bay)
+    {
+        PartTrade trade = PartTrade.Instance;
+        if (bay.Cargo == null && bay.Nearest() == null && trade != null && trade.HasWaiting(bay))
+            return trade.Collect(bay);
+        return bay.Toggle();
+    }
 
     void Notify(string text)
     {

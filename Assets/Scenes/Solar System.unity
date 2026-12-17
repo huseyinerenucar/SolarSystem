@@ -92991,6 +92991,82 @@ MonoBehaviour:
   glareMaterial: {fileID: 2100000, guid: c8ce658538fcf8a4b89cefc5010505cb, type: 2}
   shadeStartAngle: 55
   shadeEndAngle: 85
+--- !u!1 &2024735187
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2024735189}
+  - component: {fileID: 2024735188}
+  m_Layer: 0
+  m_Name: Part Trade
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2024735188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2024735187}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f759ad896bb15540b40476c8e90f26d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::PartTrade
+  contract: {fileID: 362616462}
+  supplierName: Mare Supply Co.
+  markup: 8
+  offers:
+  - part: wheel-mesh-400
+    count: 6
+  - part: wheel-mesh-400-steer
+    count: 4
+  - part: camera
+    count: 2
+  - part: receiver
+    count: 2
+  - part: seat
+    count: 1
+  - part: deck-1000
+    count: 2
+  - part: battery-1000
+    count: 1
+  - part: beam-box-250-1000-al
+    count: 4
+  startingStock:
+  - part: beam-box-250-1000-al
+    count: 2
+  - part: deck-1000
+    count: 1
+  workshopRadius: 25
+  depotRadius: 15
+  minDistance: 1000
+  maxDistance: 2500
+  zoneClearance: 300
+  maxSiteSlope: 5
+  maxWaySlope: 10
+--- !u!4 &2024735189
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2024735187}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2077297206
 GameObject:
   m_ObjectHideFlags: 0
@@ -138362,3 +138438,4 @@ SceneRoots:
   - {fileID: 1455271995}
   - {fileID: 410765156}
   - {fileID: 362616463}
+  - {fileID: 2024735189}

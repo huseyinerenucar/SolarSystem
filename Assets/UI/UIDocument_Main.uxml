@@ -43,5 +43,11 @@
             <ui:Label name="ContractTask_Label" picking-mode="Ignore" class="time-status drive-status" />
             <ui:Label name="ContractBalance_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
         </ui:VisualElement>
+        <ui:VisualElement name="Parts_Panel" class="translucent-element drive-panel parts-panel" style="display: none;">
+            <ui:Label name="PartsTitle_Label" picking-mode="Ignore" class="time-status drive-status" />
+            <ui:VisualElement name="PartsOffers_List" />
+            <ui:Label name="PartsHoldings_Label" picking-mode="Ignore" class="time-status drive-status parts-holdings" />
+            <ui:Label name="PartsHint_Label" picking-mode="Ignore" class="time-status drive-status drive-keys" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

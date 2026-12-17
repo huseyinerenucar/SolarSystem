@@ -125,6 +125,31 @@ CustomIconButton:disabled {
     left: 40%;
 }
 
+.parts-panel {
+    /* Below the debug overlay, which ends near 17% of the height. */
+    top: 20%;
+    bottom: auto;
+}
+
+.parts-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.parts-offer {
+    width: 520px;
+}
+
+.parts-buy {
+    font-size: 16px;
+    margin: 1px 0 1px 10px;
+    padding: 1px 10px;
+}
+
+.parts-holdings {
+    margin-top: 6px;
+}
+
 .drive-status {
     -unity-text-align: middle-left;
 }

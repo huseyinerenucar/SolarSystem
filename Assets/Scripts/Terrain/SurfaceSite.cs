@@ -1,8 +1,58 @@
+using System;
 using Unity.Mathematics;
 
-/// <summary>Finding gentle ground on a <see cref="MoonSurface"/> for a base or a delivery zone. Directions are unit vectors in body axes.</summary>
+/// <summary>Finding gentle ground on a <see cref="MoonSurface"/> for a base, a depot or a delivery zone. Directions are unit vectors in body axes.</summary>
 public static class SurfaceSite
 {
+    /// <summary>
+    /// The nearest gentle ground between <paramref name="minDistance"/> and <paramref name="maxDistance"/>
+    /// metres from <paramref name="from"/> that a rover can reach in a straight line on slopes up to
+    /// <paramref name="maxWaySlope"/>, with a good radio link all the way, and that
+    /// <paramref name="accept"/> (optional) allows. Rings 25 m apart, 36 headings each. If there is
+    /// none, the gentlest site found and false.
+    /// </summary>
+    public static (double3 centre, bool reachable) FindReachable(MoonSurface surface, double3 from, double minDistance, double maxDistance,
+        double radius, double maxSiteSlope, double maxWaySlope, Func<double3, bool> accept = null)
+    {
+        const int directions = 36;
+        double3 best = Offset(surface, from, minDistance, 0);
+        double bestSlope = double.MaxValue;
+        for (double distance = minDistance; distance <= maxDistance; distance += 25)
+            for (int k = 0; k < directions; k++)
+            {
+                double a = 2 * math.PI * k / directions;
+                double2 heading = new(math.cos(a), math.sin(a));
+                double3 centre = Offset(surface, from, distance * heading.x, distance * heading.y);
+                if (accept != null && !accept(centre))
+                    continue;
+                double slope = Steepest(surface, centre, radius + 2, maxSiteSlope);
+                if (slope <= maxSiteSlope && WayIsClear(surface, from, heading, distance, maxWaySlope))
+                    return (centre, true);
+                if (slope < bestSlope)
+                {
+                    bestSlope = slope;
+                    best = centre;
+                }
+            }
+        return (best, false);
+    }
+
+    /// <summary>Gentle ground and a good link every 10 m along a straight way, from 20 m out.</summary>
+    public static bool WayIsClear(MoonSurface surface, double3 from, double2 heading, double distance, double maxSlope)
+    {
+        const double receiverHeight = 1.5;
+        for (double s = 20; s <= distance; s += 10)
+        {
+            double3 dir = Offset(surface, from, s * heading.x, s * heading.y);
+            if (Slope(surface, dir) > maxSlope)
+                return false;
+            double3 receiver = surface.Ground(dir) + dir * receiverHeight;
+            if (CommsAntenna.Best(surface, new Vector3D(receiver.x, receiver.y, receiver.z)) != LinkState.Good)
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>The unit direction <paramref name="east"/> and <paramref name="north"/> metres from another.</summary>
     public static double3 Offset(MoonSurface surface, double3 dir, double east, double north)
     {

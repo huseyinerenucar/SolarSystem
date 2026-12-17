@@ -45,6 +45,8 @@ public class FirstContract : MonoBehaviour
     public bool Ready { get; private set; }
     public Company Company { get; private set; }
     public DeliveryContract Contract { get; private set; }
+    /// <summary>The zone's centre on the ground in body axes, valid once <see cref="Ready"/>.</summary>
+    public Vector3D ZoneCentre => zoneCentre;
 
     void Awake()
     {
@@ -169,40 +171,10 @@ public class FirstContract : MonoBehaviour
     /// </summary>
     double3 FindZone(double3 from)
     {
-        const int directions = 36;
-        double3 best = SurfaceSite.Offset(surface, from, minDistance, 0);
-        double bestSlope = double.MaxValue;
-        for (double distance = minDistance; distance <= maxDistance; distance += 25)
-            for (int k = 0; k < directions; k++)
-            {
-                double a = 2 * math.PI * k / directions;
-                double2 heading = new(math.cos(a), math.sin(a));
-                double3 centre = SurfaceSite.Offset(surface, from, distance * heading.x, distance * heading.y);
-                double slope = SurfaceSite.Steepest(surface, centre, zoneRadius + 2, maxZoneSlope);
-                if (slope <= maxZoneSlope && WayIsClear(from, heading, distance))
-                    return centre;
-                if (slope < bestSlope)
-                {
-                    bestSlope = slope;
-                    best = centre;
-                }
-            }
-        Debug.LogWarning($"FirstContract: no zone with a clear way within {maxDistance} m of the base; taking gentle ground ({bestSlope:F1}°).", this);
-        return best;
-    }
-
-    bool WayIsClear(double3 from, double2 heading, double distance)
-    {
-        const double receiverHeight = 1.5;
-        for (double s = 20; s <= distance; s += 10)
-        {
-            double3 dir = SurfaceSite.Offset(surface, from, s * heading.x, s * heading.y);
-            if (SurfaceSite.Slope(surface, dir) > maxWaySlope)
-                return false;
-            if (CommsAntenna.Best(surface, ToVector(surface.Ground(dir) + dir * receiverHeight)) != LinkState.Good)
-                return false;
-        }
-        return true;
+        (double3 centre, bool reachable) = SurfaceSite.FindReachable(surface, from, minDistance, maxDistance, zoneRadius, maxZoneSlope, maxWaySlope);
+        if (!reachable)
+            Debug.LogWarning($"FirstContract: no zone with a clear way within {maxDistance} m of the base; taking the gentlest ground.", this);
+        return centre;
     }
 
     static Vector3D ToVector(double3 v) => new(v.x, v.y, v.z);

@@ -1,0 +1,354 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Unity.Mathematics;
+using UnityEngine;
+
+/// <summary>
+/// Buying and carrying parts (stage 4.1). A neutral supplier sells parts at its depot a drive
+/// away from the player's base; bought parts are the player's at once but wait at the depot
+/// (design §6) until a vehicle collects them. Collecting packs what fits into one crate, which is
+/// solid cargo like any other (<see cref="CargoBay"/>); a crate that stands inside the workshop
+/// at the base is unpacked into the workshop's stock. Only parts in the workshop go into a refit
+/// (<see cref="Refit"/>), and the parts a refit removes go back to it.
+///
+/// The supplier and the stock are saved entities; a save from before stage 4.1 has neither and
+/// gets new ones, with the starting stock. The sites, the depot's buildings, the offers and the
+/// prices are not saved: they follow from the ground and the catalogue, like the base.
+/// </summary>
+public class PartTrade : MonoBehaviour
+{
+    public const string StockKind = "part-stock", StockId = "part-stock", SupplierId = "supplier-company";
+    public const string WorkshopSite = "player-workshop", DepotSite = "supplier-depot";
+
+    [Serializable]
+    public struct Lot
+    {
+        public string part;
+        public int count;
+        public Lot(string part, int count) { this.part = part; this.count = count; }
+    }
+
+    public FirstContract contract;
+    public string supplierName = "Mare Supply Co.";
+    [Tooltip("Price of a part at the depot as a multiple of its cost on Earth, rounded to 100.")]
+    public double markup = 8;
+    public Lot[] offers =
+    {
+        new("wheel-mesh-400", 6), new("wheel-mesh-400-steer", 4), new("camera", 2), new("receiver", 2),
+        new("seat", 1), new("deck-1000", 2), new("battery-1000", 1), new("beam-box-250-1000-al", 4),
+    };
+    [Tooltip("Loose parts in the workshop at the start of a game.")]
+    public Lot[] startingStock = { new("beam-box-250-1000-al", 2), new("deck-1000", 1) };
+
+    [Header("Sites")]
+    [Tooltip("Metres from the base's centre that count as the workshop.")]
+    public float workshopRadius = 25f;
+    public float depotRadius = 15f;
+    [Tooltip("Distance of the depot from the base, metres.")]
+    public float minDistance = 1000f, maxDistance = 2500f;
+    [Tooltip("Least distance of the depot from the first contract's zone, metres.")]
+    public float zoneClearance = 300f;
+    [Tooltip("Steepest ground at the depot and on the way, degrees.")]
+    public float maxSiteSlope = 5f, maxWaySlope = 10f;
+
+    MoonSurface surface;
+    Vector3D workshopCentre, depotCentre;
+    PlayerFleet fleet;
+
+    public static PartTrade Instance { get; private set; }
+
+    /// <summary>True once the depot stands: the game can be saved and loaded.</summary>
+    public bool Ready { get; private set; }
+    public PartStock Stock { get; private set; }
+    public Company Player { get; private set; }
+    public Company Supplier { get; private set; }
+    /// <summary>Site centres on the ground, in body axes; valid once <see cref="Ready"/>.</summary>
+    public Vector3D WorkshopCentre => workshopCentre;
+    public Vector3D DepotCentre => depotCentre;
+    public StockLocation Workshop => StockLocation.Site(WorkshopSite);
+    public StockLocation Depot => StockLocation.Site(DepotSite);
+    public PartLedger Ledger => Stock.Ledger;
+    public PartMarket Market => Stock.Market;
+
+    void Awake()
+    {
+        Instance = this;
+        SaveRegistry.Register(StockKind, BuildStock);
+        GameSave.Loaded += OnLoaded;
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+        SaveRegistry.Unregister(StockKind);
+        GameSave.Loaded -= OnLoaded;
+    }
+
+    IEnumerator Start()
+    {
+        while (contract != null && !contract.Ready)
+            yield return null;
+        if (contract == null)
+        {
+            Debug.LogError("PartTrade needs the first contract, whose company buys the parts.", this);
+            enabled = false;
+            yield break;
+        }
+        fleet = contract.fleet;
+        surface = MoonSurface.Of(fleet.bodyName);
+        workshopCentre = ToVector(surface.Ground(fleet.Site));
+        Vector3D zone = contract.ZoneCentre;
+        (double3 depot, bool reachable) = SurfaceSite.FindReachable(surface, fleet.Site, minDistance, maxDistance, depotRadius,
+            maxSiteSlope, maxWaySlope, d => (ToVector(surface.Ground(d)) - zone).magnitude > zoneClearance);
+        if (!reachable)
+            Debug.LogWarning($"PartTrade: no depot site with a clear way within {maxDistance} m of the base; taking the gentlest ground.", this);
+        depotCentre = ToVector(surface.Ground(depot));
+        BuildDepot(depot);
+        Adopt();
+        Ready = true;
+    }
+
+    void OnLoaded(SimulationLoop _)
+    {
+        // Before the depot is there, Start adopts them.
+        if (Ready)
+            Adopt();
+    }
+
+    /// <summary>Take over the loaded supplier and stock, make what is missing.</summary>
+    void Adopt()
+    {
+        SaveId company = SaveId.Find(FirstContract.CompanyId);
+        Player = company != null ? company.GetComponent<Company>() : null;
+        if (Player == null)
+            throw new InvalidOperationException("PartTrade: the player's company is missing; FirstContract adopts it first.");
+        Supplier = Own(SupplierId, BuildSupplier, out _).GetComponent<Company>();
+        Supplier.name = supplierName;
+        Stock = Own(StockId, BuildStock, out bool isNew).GetComponent<PartStock>();
+        if (isNew)
+            foreach (Lot lot in startingStock)
+                Ledger.Add(lot.part, Player.AccountId, Workshop, lot.count);
+        foreach (var (key, _) in Ledger.Entries)
+            if (key.location.kind == StockLocation.Kind.Cargo && Cargo.Find(key.location.id) == null)
+                Debug.LogWarning($"PartTrade: parts are listed in crate '{key.location.id}', which is not in the game.", this);
+    }
+
+    static SaveId Own(string id, Func<GameObject> build, out bool isNew)
+    {
+        SaveId entity = SaveId.Find(id);
+        isNew = entity == null;
+        if (isNew)
+        {
+            entity = build().GetComponent<SaveId>();
+            entity.id = id;
+            entity.Register();
+        }
+        return entity;
+    }
+
+    static GameObject BuildSupplier()
+    {
+        // Saved as a company: FirstContract's factory builds it again on a load.
+        var go = new GameObject("Supplier");
+        go.AddComponent<SaveId>().kind = FirstContract.CompanyKind;
+        go.AddComponent<Company>();
+        return go;
+    }
+
+    /// <summary>An empty stock with the game's offers, for a new game or for a load to fill in.</summary>
+    GameObject BuildStock()
+    {
+        var go = new GameObject("Part Stock");
+        go.AddComponent<SaveId>().kind = StockKind;
+        PartMarket market = go.AddComponent<PartStock>().Market;
+        PartCatalogue catalogue = PartCatalogue.Main;
+        foreach (Lot lot in offers)
+            market.AddOffer(new PartOffer { seller = SupplierId, site = DepotSite, part = lot.part, price = Price(catalogue.Get(lot.part)), quantity = lot.count });
+        market.SetRelation(SupplierId, FirstContract.CompanyId, Relation.Neutral);
+        return go;
+    }
+
+    /// <summary>A part's price at the depot: its cost times the markup, to the nearest 100.</summary>
+    public long Price(PartDefinition part) => Math.Max(100, (long)Math.Round(part.Cost * markup / 100) * 100);
+
+    public static string Amount(long money) => DeliveryContract.Amount(money);
+
+    /// <summary>Buy parts from the depot for the player's company. Returns what happened, for the player.</summary>
+    public string Buy(PartOffer offer, int count = 1)
+    {
+        double time = SimulationLoop.Instance != null ? SimulationLoop.Instance.Clock.Time : 0;
+        string refused = Market.Buy(Player, Supplier, offer, count, Ledger, time);
+        string name = PartCatalogue.Main.Get(offer.part).displayName;
+        return refused ?? $"Bought {(count == 1 ? name : $"{count} × {name}")} for {Amount(offer.price * count)}; it waits at the depot";
+    }
+
+    /// <summary>The site the vehicle stands in, or null.</summary>
+    public string SiteOf(Component vehicle)
+    {
+        Vector3D at = BodyAxes.FromScene(surface.Body, vehicle.gameObject.scene, vehicle.transform.position);
+        return SiteAt(at);
+    }
+
+    string SiteAt(Vector3D bodyPoint)
+    {
+        if ((bodyPoint - workshopCentre).magnitude <= workshopRadius)
+            return WorkshopSite;
+        if ((bodyPoint - depotCentre).magnitude <= depotRadius)
+            return DepotSite;
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the player has parts waiting where this vehicle stands, to <see cref="Collect"/>.
+    /// Parts in the workshop are fitted there and are not packed again.
+    /// </summary>
+    public bool HasWaiting(CargoBay bay)
+    {
+        string site = Ready ? SiteOf(bay) : null;
+        return site != null && site != WorkshopSite && Ledger.CountAt(StockLocation.Site(site), Player.AccountId) > 0;
+    }
+
+    /// <summary>
+    /// Pack the player's parts waiting where the vehicle stands into one crate and load it: as many
+    /// as fit aboard. Returns what happened, for the player.
+    /// </summary>
+    public string Collect(CargoBay bay)
+    {
+        string site = SiteOf(bay);
+        if (site == null)
+            return "Not at the depot";
+        if (site == WorkshopSite)
+            return "Parts in the workshop are fitted there";
+        if (bay.Cargo != null)
+            return "The vehicle already carries cargo";
+        StockLocation from = StockLocation.Site(site);
+        PartCatalogue catalogue = PartCatalogue.Main;
+        var waiting = new List<(PartDefinition, int)>();
+        foreach (var (part, count) in Ledger.At(from, Player.AccountId))
+            waiting.Add((catalogue.Get(part), count));
+        if (waiting.Count == 0)
+            return "No parts of ours wait here";
+        List<(PartDefinition part, int count)> chosen = PartPacking.Choose(waiting, bay.Fits);
+        if (chosen.Count == 0)
+            return "Nothing waiting here fits on this vehicle";
+        (Vector3 size, float mass) = PartPacking.Crate(chosen);
+        string id = Stock.NextCrateId();
+        var item = new Cargo.Item { id = id, displayName = $"Parts ({PartPacking.Describe(chosen)})", mass = mass, size = size };
+        string refused = bay.Take(item);
+        if (refused != null)
+            return refused;
+        int left = Ledger.CountAt(from, Player.AccountId);
+        foreach (var (part, count) in chosen)
+        {
+            Ledger.Move(part.id, Player.AccountId, from, StockLocation.InCargo(id), count);
+            left -= count;
+        }
+        return left > 0 ? $"{item.displayName} secured; {left} more wait here" : $"{item.displayName} secured";
+    }
+
+    /// <summary>
+    /// Refit a vehicle standing in the workshop with parts from its stock: the parts the new
+    /// design adds must be there, and the parts it no longer uses go back. Returns why it was
+    /// refused (nothing changes then); empty when done.
+    /// </summary>
+    public List<string> Refit(VehicleAssembly vehicle, VehicleDesign next)
+    {
+        var errors = new List<string>();
+        if (!Ready)
+        {
+            errors.Add("The part trade is still starting.");
+            return errors;
+        }
+        if (SiteOf(vehicle) != WorkshopSite)
+            errors.Add("The vehicle must stand in the workshop at the base.");
+        RefitBill bill = RefitBill.Of(vehicle.Design, next);
+        errors.AddRange(bill.Missing(Ledger, Player.AccountId, Workshop, id => PartCatalogue.Main.Find(id)?.displayName ?? id));
+        if (errors.Count > 0)
+            return errors;
+        errors = vehicle.Refit(next);
+        if (errors.Count == 0)
+            bill.Apply(Ledger, Player.AccountId, Workshop);
+        return errors;
+    }
+
+    // Cargo is handled between steps, so not from a step callback.
+    void LateUpdate()
+    {
+        if (Ready)
+            Unpack();
+    }
+
+    /// <summary>Crates of parts standing in the workshop go into its stock.</summary>
+    void Unpack()
+    {
+        List<Cargo> unpacked = null;
+        foreach (Cargo cargo in Cargo.All)
+        {
+            if (cargo.Standing == null || cargo.Standing.Anchor.body != surface.Body)
+                continue;
+            if (SiteAt(cargo.Standing.Anchor.bodyPosition) != WorkshopSite)
+                continue;
+            StockLocation crate = StockLocation.InCargo(cargo.Data.id);
+            if (Ledger.Places(Player.AccountId).Contains(crate))
+                (unpacked ??= new List<Cargo>()).Add(cargo);
+        }
+        if (unpacked == null)
+            return;
+        foreach (Cargo cargo in unpacked)
+        {
+            int parts = Ledger.MoveAll(Player.AccountId, StockLocation.InCargo(cargo.Data.id), Workshop);
+            cargo.Remove();
+            Notify($"{parts} part{(parts == 1 ? "" : "s")} unpacked into the workshop");
+        }
+    }
+
+    /// <summary>Tell the player through the time panel.</summary>
+    public static void Notify(string text)
+    {
+        var ui = FindAnyObjectByType<UIToolkitProcessor>();
+        if (ui != null)
+            ui.TimeControl?.Notify(text);
+    }
+
+    static Vector3D ToVector(double3 v) => new(v.x, v.y, v.z);
+
+    /// <summary>A concrete pad, a shed and a tall sign post at the depot. Only the shed collides.</summary>
+    void BuildDepot(double3 depot)
+    {
+        var root = new GameObject("Supplier Depot").transform;
+        var anchor = root.gameObject.AddComponent<SurfaceAnchor>();
+        anchor.body = surface.Body;
+        anchor.bodyPosition = depotCentre;
+        anchor.bodyRotation = Quaternion.FromToRotation(Vector3.up, ToVector(depot).ToVector3());
+        Quaternion toLocal = Quaternion.Inverse(anchor.bodyRotation);
+
+        Material structure = fleet.structureMaterial, paint = PartCatalogue.Main.cargoMaterial;
+        // The ground is not level: the pad and the shed reach well below it.
+        Piece("Pad", Foot(0, 0) - 0.45f * Vector3.up, new Vector3(10, 1, 10), structure, PrimitiveType.Cube, false);
+        Vector3 shed = Foot(-depotRadius + 4, 0);
+        Piece("Shed", shed + 1f * Vector3.up, new Vector3(4, 4, 6), structure, PrimitiveType.Cube, true);
+        Piece("Roof Stripe", shed + 3.02f * Vector3.up, new Vector3(4.05f, 0.1f, 6.05f), paint, PrimitiveType.Cube, false);
+        Vector3 sign = Foot(0, depotRadius - 2);
+        Piece("Sign Post", sign + 4f * Vector3.up, new Vector3(0.15f, 4f, 0.15f), paint, PrimitiveType.Cylinder, false);
+        Piece("Sign", sign + 7.5f * Vector3.up, new Vector3(1.6f, 0.8f, 0.08f), paint, PrimitiveType.Cube, false);
+        anchor.Place();
+
+        Vector3 Foot(double east, double north) =>
+            toLocal * (ToVector(surface.Ground(SurfaceSite.Offset(surface, depot, east, north))) - depotCentre).ToVector3();
+
+        void Piece(string part, Vector3 position, Vector3 scale, Material material, PrimitiveType type, bool solid)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = part;
+            if (!solid)
+                DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = position;
+            go.transform.localScale = scale;
+            if (material != null)
+                go.GetComponent<Renderer>().sharedMaterial = material;
+        }
+    }
+}

@@ -61,8 +61,10 @@ public static class PartCatalogueBuilder
         PartDefinition battery = Fixed("battery-1000", "Battery Bay", 150, Vector3.zero, bay, 6000);
         battery.shapes = new[] { Box(Vector3.zero, bay, foil) };
         battery.attachPoints = BayPoints();
-        // Solid cargo stands on it, clear of a driver's backpack in front and a receiver at its corner.
-        battery.cargoSpace = new Bounds(new Vector3(0, 0.125f + 0.4f, 0), new Vector3(0.75f, 0.8f, 0.75f));
+        // Solid cargo stands on it, clear of a driver's backpack in front and a receiver at its corner;
+        // a crated spare wheel (0.8 m lying down, 0.84 m with the crate) fits. The space reaches
+        // back past the middle so its front edge stays behind the backpack.
+        battery.cargoSpace = new Bounds(new Vector3(0, 0.125f + 0.4f, -0.02f), new Vector3(0.86f, 0.8f, 0.86f));
         parts.Add(battery);
 
         parts.Add(Wheel("wheel-mesh-400", "Wheel", false, bare, mesh));

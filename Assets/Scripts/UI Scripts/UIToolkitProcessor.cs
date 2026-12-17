@@ -42,7 +42,8 @@ public class UIToolkitProcessor : MonoBehaviour
     private TimeControlView timeView;
     private DriveView driveView;
     private ContractView contractView;
-    private InputAction pauseAction, fasterAction, slowerAction;
+    private PartsView partsView;
+    private InputAction pauseAction, fasterAction, slowerAction, partsAction;
 
     [Tooltip("Custom fast-forward ceiling at start, simulated seconds per real second.")]
     [SerializeField] private float startCustomRate = 10;
@@ -57,10 +58,14 @@ public class UIToolkitProcessor : MonoBehaviour
         timeView = new TimeControlView(root, timeControl);
         driveView = new DriveView(root);
         contractView = new ContractView(root);
+        partsView = new PartsView(root);
 
         pauseAction = new InputAction("TogglePause", binding: "<Keyboard>/space");
         fasterAction = new InputAction("Faster", binding: "<Keyboard>/period");
         slowerAction = new InputAction("Slower", binding: "<Keyboard>/comma");
+        partsAction = new InputAction("Parts", binding: "<Keyboard>/p");
+        partsAction.performed += _ => partsView.Shown = !partsView.Shown;
+        partsAction.Enable();
         pauseAction.performed += _ => timeControl.TogglePause();
         fasterAction.performed += _ => timeControl.Faster();
         slowerAction.performed += _ => timeControl.Slower();
@@ -83,6 +88,7 @@ public class UIToolkitProcessor : MonoBehaviour
         FirstContract job = FirstContract.Instance;
         Camera view = Camera.main;
         contractView.Refresh(job != null ? job.Contract : null, job != null ? job.Company : null, station, view != null ? view.transform : null);
+        partsView.Refresh(PartTrade.Instance, scriptableVariables.isUIMode);
     }
 
     void OnDestroy()
@@ -92,6 +98,7 @@ public class UIToolkitProcessor : MonoBehaviour
         pauseAction?.Dispose();
         fasterAction?.Dispose();
         slowerAction?.Dispose();
+        partsAction?.Dispose();
     }
 
     void OnEnable()

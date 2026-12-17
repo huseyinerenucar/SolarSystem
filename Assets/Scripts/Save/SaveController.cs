@@ -74,6 +74,9 @@ public sealed class SaveController : MonoBehaviour
         foreach (FirstContract contract in FindObjectsByType<FirstContract>(FindObjectsSortMode.None))
             if (!contract.Ready)
                 return "first contract still starting";
+        foreach (PartTrade trade in FindObjectsByType<PartTrade>(FindObjectsSortMode.None))
+            if (!trade.Ready)
+                return "part trade still starting";
         return null;
     }
 

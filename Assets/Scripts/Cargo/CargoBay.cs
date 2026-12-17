@@ -70,10 +70,36 @@ public class CargoBay : MonoBehaviour, ISaveable
         if (!assembly.TryPlaceCargo(item.size, out Vector3 position))
             return "No room for the cargo on this vehicle";
         standing.Remove();
+        Secure(item, position);
+        return null;
+    }
+
+    /// <summary>
+    /// Load cargo that is not standing anywhere yet, such as a crate packed at a depot. Returns
+    /// why it was refused (nothing changes then), or null when it is aboard.
+    /// </summary>
+    public string Take(in Cargo.Item item)
+    {
+        string refused = CheckStill();
+        if (refused != null)
+            return refused;
+        if (Cargo != null)
+            return "The vehicle already carries cargo";
+        if (!GetComponent<VehicleAssembly>().TryPlaceCargo(item.size, out Vector3 position))
+            return "No room for the cargo on this vehicle";
+        Secure(item, position);
+        return null;
+    }
+
+    /// <summary>Whether cargo of this size would fit aboard now, the bay being empty.</summary>
+    public bool Fits(Vector3 size) => GetComponent<VehicleAssembly>().TryPlaceCargo(size, out _);
+
+    void Secure(in Cargo.Item item, Vector3 position)
+    {
         Attach(item, position);
+        var assembly = GetComponent<VehicleAssembly>();
         assembly.Redraw();
         assembly.Reweigh();
-        return null;
     }
 
     /// <summary>Put the cargo down beside the vehicle. Returns why it was refused, or null when done.</summary>
