@@ -23,12 +23,24 @@ Hepsi `Tools/Agents` altında, Windows PowerShell 5.1 ile çalışır. Ajan kay�
 
 Ajan adları: `codex` (zor kodlama), `codex-cheap` (basit işler, olgu soruları), `gemini` (görüntü ve ses, tasarım görüşü), `gemini-low`. Her adın hangi modeli çalıştırdığı yalnız [Common.ps1](../Tools/Agents/Common.ps1) içinde yazar; yeni bir model çıkınca orası güncellenir.
 
+## Oturumlar arası uyum
+
+Aynı anda birkaç Claude oturumu bu çalışma ağacında ve tek Unity editöründe çalışabilir. Kurallar [Session-Guard.ps1](../Tools/Agents/Session-Guard.ps1) ile kanca olarak zorlanır ([.claude/settings.json](../.claude/settings.json)); kanca bir çağrıyı reddederse nedenini ve ne yapılacağını söyler.
+
+- **Editör kilidi.** Editörün durumunu değiştiren komut (test koşusu, Play Mode, yeniden derleme, `script eval`, görüntü alma, `Run-Tests.ps1`, batch mode) oturumu için kilidi alır. Kilit başka oturumdayken böyle bir komut reddedilir: komutu sürerken, son editör komutundan 2 dakika sonrasına kadar ve editör Play Mode’da bırakılmışsa 15 dakikaya kadar. Okuma (`editor status`, `console get`, `test status`) her zaman serbesttir; derleme hatası için editör gerekmez (`Compile-Check.ps1`). Kimin tuttuğu: `powershell -File Tools/Agents/Session-Guard.ps1 -Status`; işi biten oturum `-Release` ile hemen bırakabilir.
+- **Başkasının Play Mode’una ve test koşusuna dokunma.** Editörü Play Mode’da ya da koşuda bulan oturum onu durdurmaz; bekler ya da sorar. Kendi açtığı Play Mode’u işi bitince kapatır ve sahneyi kayıtlı bırakır. Başkasının kaydedilmemiş sahne değişikliğini kaydetmez (`test run --save` kullanmaz).
+- **Play Mode’da yapılan değişiklik kaybolur.** Sahne ve asset düzenlemesi Play Mode dışında yapılır; kanca, editör oynarken sahne ya da asset değiştiren `script eval` çağrısını reddeder. Editör, Play Mode sürerken betikleri derlemez (“Recompile After Finished Playing”, `EditorPrefs` `ScriptCompilationDuringPlay` = 1): bir oturumun dosya kaydetmesi başkasının test koşusunu kesmez, değişiklik Play Mode bitince derlenir.
+- **Dosya sahipliği.** Ana çalışma ağacında bir dosyayı ilk düzenleyen oturum onu sahiplenir. Değişiklik commit edilmeden başka bir oturum aynı dosyayı düzenlemek isterse ilk deneme reddedilir ve sahibi söylenir: önce anlaşılır (`ListAgents`, `SendMessage`) ya da iş worktree’de yapılır; aynı düzenleme yinelenirse geçer ve dosya el değiştirir. Kabuk komutuyla yazılan dosyalar (`sed`, betik) bu denetimden geçmez: başka oturumun dosyasına böyle de yazılmaz.
+- **Dallar.** Bir işi devreden oturum o dalın sahibidir ve birleştirmeyi o yapar. Dal yalnız `git merge` ile alınır; yama olarak uygulanırsa git bunu bilmez ve dal ikinci kez birleştirilmeye kalkılır. Başka türlü alınmışsa dal ve worktree hemen silinir ya da diğer oturumlara bildirilir. Başka oturumun görev dosyasında adı geçen bir dalın durumu değişince o oturuma haber verilir.
+- **Commit.** Çalışma ağacında birkaç oturumun commit edilmemiş işi bir arada durur: her oturum yalnız kendi dosyalarını yol vererek ekler (`git add <yol>`), `git add -A` ve başkasının dosyasını geri alma ya da biçimlendirme yok.
+- **Haberleşme.** Oturum başında `git status`, `git worktree list` ve `-Status` ile başkalarının işi görülür. Engellenen ya da başkasının işini etkileyecek bir şey yapacak oturum `ListAgents` ile oturumları bulur ve `SendMessage` ile yazar; sessizlik onay değildir.
+
 ## Akış
 
 1. **Seçim.** Aşağıdaki tablodan birbirinin dosyalarına dokunmayan işler seçilir. Kota `Quota.ps1` ile kontrol edilir.
 2. **Devir.** Her iş için `Delegate.ps1` arka planda başlatılır (ya da Claude alt ajanı aynı worktree’de çalışır). Ajan yalnız görev metninin saydığı dosyalara dokunur, `.meta`, sahne ve prefab yazmaz.
 3. **Denetim.** Rapor ve `git diff main...agent/x` okunur. Gerekirse diğer modele salt okunur gözden geçirme yaptırılır (`Ask.ps1 -Agents codex-cheap`). Ajan çıktısı denetlenmeden kullanıcıya “bitti” denmez.
-4. **Birleştirme ve test.** Dal ana checkout’ta birleştirilir (kullanıcı onayıyla), Unity `.meta` dosyalarını üretir, `assets-refresh` ve `tests-run` ile EditMode/PlayMode testleri çalıştırılır. Sahneye bağlama gibi editör işleri bu adımda yapılır.
+4. **Birleştirme ve test.** Dal ana checkout’ta birleştirilir (kullanıcı onayıyla), Unity `.meta` dosyalarını üretir, Unity CLI ile (`unity command script recompile`, `console get --level error`, `test run`; komutlar [CLAUDE.md](../CLAUDE.md)’de) derlenir ve EditMode/PlayMode testleri çalıştırılır. Sahneye bağlama gibi editör işleri bu adımda yapılır.
 5. **Belge.** Yol haritasında ilgili madde güncellenir; hangi modelin hangi parçayı yaptığı yazılır.
 
 ## İş paketleri
@@ -50,13 +62,26 @@ Her biri ayrı klasöre yazar; ortak dosya değiştirmez. Birleştirme sırası 
 
 ### Dalga 2: karar ya da dalga 1 gerektirenler
 
-| İş                                       | Neden bekliyor                                                                               | Paralel parça                                                                                                                          |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 8.2 Firmware dili                        | Tasarım belgesi §11: dilin gerçekçiliği açık                                                 | Önce `Ask.ps1 -Agents codex,gemini` ile iki dil önerisi; kullanıcı seçince yorumlayıcı + VM tek pakettir (`Assets/Scripts/Firmware/`). |
-| Kabul senaryoları → test                 | Oksijen eşiğinde ileri sarmanın durması yasam-destegi’ne, “gündüz ~2 gün” gun-isigi’ne bağlı | Senaryo başına bir test dosyası; PlayMode olanlar ana editörde.                                                                        |
-| 6.2 kabin/giysi sıcaklığı                | isi-cekirdegi ve yasam-destegi birleşince                                                    | Yaşam desteğini ısı ağına bağlayan küçük paket.                                                                                        |
-| 6.6 Sefer planlayıcısı                   | yasam-destegi ve enerji parçaları                                                            | Tahmin hesabı saf C#.                                                                                                                  |
-| Kaya çarpışması (`RockField.QueryRocks`) | Araç aşaması; `RockField` ve akış koduna dokunur                                             | Tek başına, başka arazi işi yokken.                                                                                                    |
+| İş                        | Neden bekliyor                                                                               | Paralel parça                                                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 8.2 Firmware dili         | Tasarım belgesi §11: dilin gerçekçiliği açık                                                 | Önce `Ask.ps1 -Agents codex,gemini` ile iki dil önerisi; kullanıcı seçince yorumlayıcı + VM tek pakettir (`Assets/Scripts/Firmware/`). |
+| Kabul senaryoları → test  | Oksijen eşiğinde ileri sarmanın durması yasam-destegi’ne, “gündüz ~2 gün” gun-isigi’ne bağlı | Senaryo başına bir test dosyası; PlayMode olanlar ana editörde.                                                                        |
+| 6.2 kabin/giysi sıcaklığı | isi-cekirdegi ve yasam-destegi birleşince                                                    | Yaşam desteğini ısı ağına bağlayan küçük paket.                                                                                        |
+| 6.6 Sefer planlayıcısı    | yasam-destegi ve enerji parçaları                                                            | Tahmin hesabı saf C#.                                                                                                                  |
+
+### Dalga 3: inceleme düzeltmeleri (2026-12-18)
+
+Bulgular [yol haritasının “İnceleme bulguları” bölümünde](yol-haritasi.md). Paketler mevcut kodu değiştirir; dosyaları birbirine ve süren 4.3 işine (`Assets/Scripts/Cargo`, `Contracts`, `SuspensionVehicle`, `VehicleAssembly`) değmeyecek şekilde ayrıldı. PlayMode testleri birleştirmeden sonra ana editörde koşulur.
+
+| Paket                                                                     | Dosyalar (sahiplik)                                                              | Ajan          | Dal                        |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------- | -------------------------- |
+| [garaj-ticaret-duzeltmeleri](paralel-isler/garaj-ticaret-duzeltmeleri.md) | `Garage.cs`, `GarageView.cs`, `PartsView.cs`, `PartTrade.cs`, testleri           | Claude        | `agent/garage-trade-fixes` |
+| [kayit-geri-alma](paralel-isler/kayit-geri-alma.md)                       | `GameSave.cs`, `SaveController.cs`, `PlayerDriver.OnLoaded`, `SaveRollbackTests` | Claude        | `agent/save-rollback`      |
+| [kaya-alani](paralel-isler/kaya-alani.md)                                 | `Assets/Scripts/Rocks/`, testleri (kaya çarpışması dahil)                        | codex, high   | `agent/rock-field`         |
+| [arazi-agaci-butcesi](paralel-isler/arazi-agaci-butcesi.md)               | `TerrainQuadtree.cs`, testi                                                      | Claude        | `agent/quadtree-budget`    |
+| [arac-kamerasi](paralel-isler/arac-kamerasi.md)                           | `VehicleCamera.cs`, `VehicleCameraTests`                                         | codex, medium | `agent/vehicle-camera`     |
+
+`agent/wheel-wear` da `Garage.cs`, `GarageView.cs` ve `PartTrade.cs` dosyalarına dokunur: `garage-trade-fixes` ile ikinci birleştirilen çakışmaları çözer.
 
 ### Paralel yapılmayacaklar
 
@@ -69,4 +94,4 @@ Her biri ayrı klasöre yazar; ortak dosya değiştirmez. Birleştirme sırası 
 - Kodlama devirleri Codex’e. Kotası biten ajana iş verilmez (`Quota.ps1`).
 - Gemini: ekran görüntüsü ve ses değerlendirmesi, tasarım soruları için ikinci görüş.
 - Zor kararlar: ikisine de `Ask.ps1` ile sorulur, cevaplar Claude tarafından tartılır.
-- Claude alt ajanları: Unity MCP gerektirmeyen ama projenin bağlamını çok kullanan işler (ör. mevcut kodu değiştiren yeniden düzenleme), yine `New-AgentWorktree.ps1` worktree’sinde.
+- Claude alt ajanları: Unity editörü gerektirmeyen ama projenin bağlamını çok kullanan işler (ör. mevcut kodu değiştiren yeniden düzenleme), yine `New-AgentWorktree.ps1` worktree’sinde.

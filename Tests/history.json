@@ -1,0 +1,32 @@
+﻿{
+    "FleetBudgetTests":  {
+                             "lastRun":  "2026-12-18T21:33:36Z",
+                             "lastResult":  "Passed",
+                             "tests":  13,
+                             "passStreak":  1
+                         },
+    "OrbitTransferTests":  {
+                               "lastRun":  "2026-12-18T21:25:02Z",
+                               "lastResult":  "Passed",
+                               "tests":  1,
+                               "passStreak":  1
+                           },
+    "SaveLoadTests":  {
+                          "lastRun":  "2026-12-18T21:24:16Z",
+                          "lastResult":  "Failed",
+                          "tests":  5,
+                          "passStreak":  0
+                      },
+    "SurfaceDropTests":  {
+                             "lastRun":  "2026-12-18T21:32:51Z",
+                             "lastResult":  "Passed",
+                             "tests":  3,
+                             "passStreak":  1
+                         },
+    "VehicleStabilityTests":  {
+                                  "lastRun":  "2026-12-18T21:24:05Z",
+                                  "lastResult":  "Passed",
+                                  "tests":  13,
+                                  "passStreak":  1
+                              }
+}

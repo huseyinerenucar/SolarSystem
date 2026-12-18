@@ -10,6 +10,10 @@ Read `docs/paralel-calisma.md` first: constraints, tools, the work packages and 
 That document owns the constraints (one Unity editor, no LFS in worktrees, worktrees start from the
 last commit), the tools and the package tables. This skill only lists the commands.
 
+Other Claude sessions may be using the same checkout and editor: the "Oturumlar arası uyum" section of
+that document has the rules, and `Tools/Agents/Session-Guard.ps1 -Status` shows who holds the editor
+and which files.
+
 ## Steps
 
 1. `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Agents/Quota.ps1` to see Gemini and Codex quota.
@@ -25,8 +29,12 @@ last commit), the tools and the package tables. This skill only lists the comman
    it checks out the 1.7 GB of LFS textures).
 4. When each finishes: read the report and `git diff main...agent/<name>`. Optionally have the other
    model review it: `Tools/Agents/Ask.ps1 -Agents codex-cheap -Effort medium -Prompt "Review branch agent/<name> ..."`.
-5. Ask the user before merging. Merge into the main checkout, then `assets-refresh`, read the console,
-   run `tests-run` (EditMode, then PlayMode if relevant). Fix or send back.
+5. Ask the user before merging. Merge into the main checkout with `git merge` (never by applying the
+   diff: git must know the branch is in), then with the Unity CLI
+   (`unity command ... --project-path .`, see Commands in `CLAUDE.md`): `console status` (keep the
+   cursor), `script recompile` and `script recompile_status` until `completed`,
+   `console get --since <cursor> --level error`, then `test run --mode editor` (and
+   `--mode playmode --async-tests true` with `test status` if relevant). Fix or send back.
 6. Remove the worktree and branch after merging (`git worktree remove`, `git branch -d`). Update the
    roadmap item and say which model did which part.
 
