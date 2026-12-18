@@ -2,7 +2,7 @@
 
 Oyunun adı **So!ogistics**’tir (§1). Oyuncu bir ülkeye bağlı, Ay’da çalışan bir nakliye şirketi kurar. Temel karar, belirli bir yükü iki nokta arasında hangi araçla, kaç seferde, ne kadar sürede ve hangi maliyetle taşıyacağıdır. Aynı araç ve çalışanlar hem şirket üssünü ikmal etmek hem de müşterilere hizmet vermek için kullanılır. İlerleyen aşamalarda oyuncu, yüzey araçlarına ve roketlere farklı taşıma etapları verebilir.
 
-Bu belge **hedeflenen oynanışı** tanımlar. Mevcut Unity sahnesi Güneş, Dünya ve Ay’ın hareketini, araziyi, serbest kamerayı ve zaman kontrollerini içerir. Kurulum ve mevcut kontroller [README](../README.md), teknik giriş noktaları [geliştirici rehberi](../CLAUDE.md) içindedir. Aşağıdaki örnekler kuralların nasıl oynanabileceğini gösterir. Henüz kararlaştırılmamış ayrıntılar son bölümde toplanmıştır.
+Bu belge **hedeflenen oynanışı** tanımlar. Bunların ne kadarının yapıldığı [yol haritasında](yol-haritasi.md) yazar. Kurulum ve mevcut kontroller [README](../README.md), kodun bugünkü mimarisi [geliştirici rehberi](../CLAUDE.md) içindedir. Aşağıdaki örnekler kuralların nasıl oynanabileceğini gösterir. Henüz kararlaştırılmamış ayrıntılar son bölümde toplanmıştır.
 
 ## Oyun yapısı, ölçek ve zaman
 
@@ -192,14 +192,14 @@ Haberleşme tasarımı anten, alıcı-verici, modülasyon ve IP/adres ayarların
 
 **Hareketli parçaların programlanması.** Servo, menteşe, piston ve vinç gibi parçalar teknoloji seviyelerine göre açılan yollarla kontrol edilir:
 
-| Seviye | Yöntem          | Açıklama                                                                                      |
-| ------ | --------------- | --------------------------------------------------------------------------------------------- |
-| 1      | Tuş atama       | Her parça bir tuşa veya tuş çiftine bağlanır, hedef açıya veya konuma gider.                  |
-| 1      | Sıralı komutlar | “Kolu 45°’ye indir, kıskacı kapat, kolu kaldır” gibi bir dizi tek tuşla çalışır.              |
-| 2      | Alt seviye dil  | Firmware ilk olarak donanıma yakın, zor bir dille yazılır (kayıtçılar, portlar, sıçramalar).  |
-| 3      | Üst seviye dil  | Aşağıdaki örnekteki gibi okunur, olay tabanlı metin dili.                                      |
-| 4      | Blok kodlama    | Görsel bloklarla sensör okuyan, koşula bağlı davranışlar (“yük algılanınca kapat”).           |
-| Son    | Haritadan rota  | Araç verilen rotayı kendi başına sürer.                                                       |
+| Seviye | Yöntem          | Açıklama                                                                                     |
+| ------ | --------------- | -------------------------------------------------------------------------------------------- |
+| 1      | Tuş atama       | Her parça bir tuşa veya tuş çiftine bağlanır, hedef açıya veya konuma gider.                 |
+| 1      | Sıralı komutlar | “Kolu 45°’ye indir, kıskacı kapat, kolu kaldır” gibi bir dizi tek tuşla çalışır.             |
+| 2      | Alt seviye dil  | Firmware ilk olarak donanıma yakın, zor bir dille yazılır (kayıtçılar, portlar, sıçramalar). |
+| 3      | Üst seviye dil  | Aşağıdaki örnekteki gibi okunur, olay tabanlı metin dili.                                    |
+| 4      | Blok kodlama    | Görsel bloklarla sensör okuyan, koşula bağlı davranışlar (“yük algılanınca kapat”).          |
+| Son    | Haritadan rota  | Araç verilen rotayı kendi başına sürer.                                                      |
 
 **Kodlama zordan kolaya ilerler:** önce alt seviye dil açılır, araştırma ilerledikçe üst seviye dil ve en son blok kodlama gelir. Her seviye aynı firmware’i yazar; kolay araç daha hızlı yazdırır ama yeni bir yetenek eklemez. Önceki seviyeler açık kalır.
 

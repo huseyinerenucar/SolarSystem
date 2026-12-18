@@ -7,14 +7,8 @@ description: Run roadmap tasks in parallel with Codex, Gemini or Claude sub-agen
 
 Read `docs/paralel-calisma.md` first: constraints, tools, the work packages and their order.
 
-Key facts:
-- One Unity editor, in the main checkout only. Worktrees have no Library (26 GB, the disk is nearly
-  full), so Unity never opens them. Tests, scenes, prefabs, shaders and packages are done in the main
-  checkout, one at a time, after merging.
-- `Tools/Agents/Compile-Check.ps1 -Root <worktree>` compiles the four project assemblies in ~7 s
-  without Unity (uses the main checkout's generated .csproj and Library/ScriptAssemblies).
-- Worktrees start from the last commit. Uncommitted work in the main checkout is not in them: ask the
-  user to commit it before starting parallel tasks.
+That document owns the constraints (one Unity editor, no LFS in worktrees, worktrees start from the
+last commit), the tools and the package tables. This skill only lists the commands.
 
 ## Steps
 

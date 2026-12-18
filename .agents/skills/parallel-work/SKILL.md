@@ -7,14 +7,8 @@ description: Run roadmap tasks in parallel with Codex, Gemini or Codex sub-agent
 
 Read `docs/paralel-calisma.md` first: constraints, tools, the work packages and their order.
 
-Key facts:
-- One Unity editor, in the main checkout only. Worktrees have no Library (26 GB, the disk is nearly
-  full), so Unity never opens them. Tests, scenes, prefabs, shaders and packages are done in the main
-  checkout, one at a time, after merging.
-- `Tools/Agents/Compile-Check.ps1 -Root <worktree>` compiles the four project assemblies in ~7 s
-  without Unity (uses the main checkout's generated .csproj and Library/ScriptAssemblies).
-- Worktrees start from the last commit. Uncommitted work in the main checkout is not in them: ask the
-  user to commit it before starting parallel tasks.
+That document owns the constraints (one Unity editor, no LFS in worktrees, worktrees start from the
+last commit), the tools and the package tables. This skill only lists the commands.
 
 ## Steps
 
@@ -23,7 +17,7 @@ Key facts:
    file in `docs/paralel-isler/` (goal, owned files, interface, tests, out of scope).
 3. Start each one in the background (Bash/PowerShell `run_in_background`):
    `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Agents/Delegate.ps1 -Name <kebab-name> -TaskFile docs/paralel-isler/<file>.md -Agent codex -Effort high`
-   It creates `.Codex/worktrees/<name>` on branch `agent/<name>` (LFS skipped), runs the agent in
+   It creates `.claude/worktrees/<name>` on branch `agent/<name>` (LFS skipped), runs the agent in
    write mode, compile-checks and feeds errors back (2 rounds), commits, and writes
    `Logs/Agents/<name>.report.md`.
    For a Codex sub-agent instead: create the worktree with `Tools/Agents/New-AgentWorktree.ps1 -Name x`

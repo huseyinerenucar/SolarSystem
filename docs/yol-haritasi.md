@@ -4,14 +4,16 @@ Bu plan [oyun tasarımı belgesindeki](oyun-tasarimi.md) hedefleri mevcut Unity 
 
 ## Mevcut durum
 
-| Var                                                                  | Eksik                                                                                                                                          |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Çift hassasiyetli N-cisim simülasyonu (Güneş, Dünya, Ay; 1:48 ölçek) | Simülasyondan bağımsız bir oyun saati. Simülasyon adımı şu an `fixedDeltaTime × zaman hızı`.                                                   |
-| Ay’ın Dünya’ya kütleçekimsel kilidi, düzeltilmiş yörünge yönleri     | Ay’a sabit çerçeve yalnızca prototip (Aşama 1.1); zaman hızı 1×’ten büyükken PhysX hızlanmıyor                                                 |
-| Floating origin, serbest kamera, zaman hızı arayüzü                  | Araç ölçeğinde arazi. Ay şu an tek bir küre ağı ve tek bir çarpışma ağı; `LODHandler` bu ağın convex ayarını kamera LOD’una göre değiştiriyor. |
-| Compute shader ile Ay arazisi, üç LOD ağı                            | Oyun kodu: araç, yük, kontrat, şirket, kayıt                                                                                                   |
-| URP, Input System, UI Toolkit                                        | Proje kodu için test assembly’leri                                                                                                             |
-| Ay yüzeyinde bilimsel veriye dayalı kaya dağılımı (aşağıya bakın)    | Kayalar için çarpışma ve yol bulma                                                                                                             |
+Bir maddenin durumu yalnız kendi başlığı altındaki _Yapıldı_ ya da _Karar_ notunda yazar; bu tablo oraya yönlendiren özettir. Kodun bugünkü mimarisi [CLAUDE.md](../CLAUDE.md), kontroller [README](../README.md) içindedir.
+
+| Aşama | Durum |
+| ----- | ----- |
+| 0 Temizlik ve kararlar | Yapıldı |
+| 1 Teknik denemeler | 1.1–1.8 yapıldı; 1.9 (hareketli parçalar) bekliyor |
+| 2 Teknik temel | Yapıldı |
+| 3 Araç çekirdeği ve ilk teslimat | Yapıldı |
+| 4 Atölye, parça stoğu ve katı yük | 4.1 ve 4.2 yapıldı; sıradaki 4.3 (katı yük) |
+| 5–13 | Başlanmadı |
 
 Ay, N-cisim çerçevesinde başlangıç noktasından yaklaşık 3 milyar metre uzakta ve yaklaşık 4,2 km/s hızla hareket ediyor. Bu uzaklıkta iki komşu `float` değeri arasında 256 m fark vardır. Bu yüzden yörünge durumu `double` olarak kalmalı, araç fiziği ise metre ölçeğinde, Ay’a göre sabit bir çerçevede çalışmalıdır.
 
@@ -648,7 +650,7 @@ Görsel kalite ana hedef olduğu için içerik üretimi tekrarlanabilir olmalı:
 - **Ekran görüntüsü karşılaştırması.** `ScreenshotTests` (PlayMode) kaya kütüphanesini sabit kameradan dört görünümde (yan ışık, karşıt konum, güneşe karşı, LOD2) projenin gölgelendiricileri ve ışığıyla çizer, `Tests/Screenshots` altındaki referanslarla karşılaştırır: 8/255’ten fazla farklı piksel oranı %0,2’yi ya da ortalama fark 0,5/255’i geçerse başarısız olur, gerçek ve fark görüntüsünü `Logs/Screenshots` altına yazar. Referans yoksa yazar ve uyarıyla geçer. Referanslar GPU’ya, sürücüye ve kalite düzeyine bağlıdır. Ana sahne görünümleri (arazi, Dünya, gökyüzü) henüz yok; arazi ana sahneye bağlanınca (Aşama 1.6) eklenmeli.
 - **Git LFS.** `.png` ve `.exr` dosyaları Git LFS ile tutulur (`.gitattributes`). Önceden `.gitignore` bütün `.png`’leri dışlıyordu; kaya dokuları, Dünya renk haritaları ve arayüz simgeleri depoda yoktu. Yalnız kullanılmayan dört kaynak görüntü dışlanır. Kullanılan `.png`’ler yaklaşık 1,7 GB’tır: GitHub’ın ücretsiz LFS kotası (1 GB depolama) yetmez; itmeden önce LFS veri paketi gerekir. Eski `.jpg`, `.tif`, `.psd` dosyaları düz git geçmişinde kalır.
 
-Nalana (Blender tabanlı, bulut yapay zekâlı modelleme uygulaması) değerlendirildi ve alınmadı: komut satırı, API veya MCP desteği yok, sonuçları tekrar üretilemiyor, kredi ile çalışıyor ve lisansı ticari dağıtım için belirsiz. Ayrıca GPL gereği yayımlaması gereken Blender çatalının bağlantısı çalışmıyor. Coplay paketi kaldırıldı (yerini Aura aldı; Unity MCP aynı işi yapıyor). Büyük doku ve model dosyaları için Git LFS gerekir: `.gitignore` şu an bütün `.png` dosyalarını dışarıda bırakıyor.
+Nalana (Blender tabanlı, bulut yapay zekâlı modelleme uygulaması) değerlendirildi ve alınmadı: komut satırı, API veya MCP desteği yok, sonuçları tekrar üretilemiyor, kredi ile çalışıyor ve lisansı ticari dağıtım için belirsiz. Ayrıca GPL gereği yayımlaması gereken Blender çatalının bağlantısı çalışmıyor. Coplay paketi kaldırıldı (yerini Aura aldı; Unity MCP aynı işi yapıyor).
 
 ## Ay kayaları
 
