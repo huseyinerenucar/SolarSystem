@@ -4,5 +4,5 @@ Read [CLAUDE.md](CLAUDE.md) before working in this repository. It describes the 
 
 Differences for Codex:
 
-- The Unity MCP skills are in [.agents/skills](.agents/skills), not `.claude/skills`.
+- The project skills are in [.agents/skills](.agents/skills), not `.claude/skills`.
 - Agent worktrees are in `.claude/worktrees` for every agent.

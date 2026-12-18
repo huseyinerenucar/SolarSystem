@@ -1,12 +1,5 @@
 {
   "dependencies": {
-    "com.ivanmurzak.unity.mcp": "2.1.0",
-    "com.ivanmurzak.unity.mcp.animation": "2.1.13",
-    "com.ivanmurzak.unity.mcp.cinemachine": "2.1.13",
-    "com.ivanmurzak.unity.mcp.inputsystem": "2.1.13",
-    "com.ivanmurzak.unity.mcp.navigation": "2.1.13",
-    "com.ivanmurzak.unity.mcp.probuilder": "2.1.13",
-    "com.ivanmurzak.unity.mcp.terrain": "2.1.13",
     "com.unity.2d.sprite": "1.0.0",
     "com.unity.ai.assistant": "2.23.0-pre.2",
     "com.unity.ai.inference": "2.6.1",
@@ -58,16 +51,15 @@
     "com.unity.modules.vehicles": "1.0.0",
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.unity.modules.xr": "1.0.0"
+    "com.unity.modules.xr": "1.0.0",
+    "com.unity.pipeline": "1.1.0"
   },
   "scopedRegistries": [
     {
       "name": "package.openupm.com",
       "url": "https://package.openupm.com",
       "scopes": [
-        "com.unify.unified-universal-blur",
-        "com.ivanmurzak",
-        "extensions.unity"
+        "com.unify.unified-universal-blur"
       ]
     }
   ]
