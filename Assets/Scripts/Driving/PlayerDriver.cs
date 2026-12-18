@@ -292,5 +292,13 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         }
         else if (vehicleCamera.Attached)
             vehicleCamera.Release();
+        else if (TryGetComponent(out Rigidbody rig) && rig.isKinematic)
+        {
+            // Saved while the camera followed a vehicle that is not driven (the garage) and
+            // loaded on the free camera: the load made the rig kinematic, as Attach had.
+            rig.isKinematic = false;
+            rig.linearVelocity = Vector3.zero;
+            rig.angularVelocity = Vector3.zero;
+        }
     }
 }
