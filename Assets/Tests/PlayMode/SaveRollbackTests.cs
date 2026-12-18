@@ -37,8 +37,10 @@ public class SaveRollbackTests
     /// <summary>State on a placed entity.</summary>
     class Account : MonoBehaviour, ISaveable
     {
+        /// <summary>Versions the next calls report, in order; 1 after them.</summary>
+        public static readonly Queue<int> versions = new();
         public int value;
-        public int StateVersion => 1;
+        public int StateVersion => versions.Count > 0 ? versions.Dequeue() : 1;
         public void WriteState(SaveWriter w) => w.Write(value);
         public void ReadState(SaveReader r) => value = r.ReadInt();
     }
@@ -81,6 +83,7 @@ public class SaveRollbackTests
         created.Clear();
         SaveRegistry.Unregister(CrateKind);
         CrateState.version = 1;
+        Account.versions.Clear();
         GravityBody.Sources = null;
         SceneFrame.Reset();
         Time.fixedDeltaTime = fixedDeltaTime;
@@ -335,6 +338,7 @@ public class SaveRollbackTests
             StringAssert.Contains("listener failed 1", error.Message);
             StringAssert.Contains("listener failed 2", error.Message);
             StringAssert.Contains("listener failed 2", error.ToString());
+            Assert.IsFalse(error.NoSnapshot);
         }
         finally
         {
@@ -344,5 +348,98 @@ public class SaveRollbackTests
         // The game is half loaded, but a good save still loads over it.
         GameSave.Restore(rig.loop, good);
         CollectionAssert.AreEqual(good, Capture(rig), "a good save did not load after a failed rollback");
+    }
+
+    /// <summary>The game was not touched: the same objects, and the same save.</summary>
+    void AssertUntouched(Rig rig, byte[] good, GameObject crate)
+    {
+        Assert.IsTrue(crate != null && crate.activeInHierarchy, "a refused load removed a crate");
+        Assert.AreSame(crate, SaveId.Find("crate-1").gameObject, "a refused load rebuilt a crate");
+        Assert.AreSame(rig.account.gameObject, SaveId.Find("account").gameObject);
+        Assert.AreEqual(11, rig.account.value);
+        CollectionAssert.AreEqual(good, Capture(rig), "a refused load changed the game");
+    }
+
+    /// <summary>The save with the clock's step (after its epoch and tick count) set to zero.</summary>
+    static byte[] WithZeroClockStep(byte[] save)
+    {
+        byte[] bad = (byte[])save.Clone();
+        int header = BitConverter.ToInt32(bad, 8); // after the magic and the version
+        int clock = 8 + 4 + header + 4;            // the clock block's payload
+        Assert.AreEqual((double)Step, BitConverter.ToDouble(bad, clock + 16), 1e-6, "the clock's step is not where the test expects it");
+        Array.Clear(bad, clock + 16, 8);
+        return bad;
+    }
+
+    [UnityTest]
+    public IEnumerator ZeroClockStepIsRefused()
+    {
+        Rig rig = BuildWorld();
+        yield return Prepare(rig);
+        byte[] bad = WithZeroClockStep(Capture(rig));
+        byte[] good = null;
+        yield return MoveOn(rig, save => good = save);
+        GameObject crate = Crate("crate-1").gameObject;
+
+        var error = Assert.Throws<InvalidDataException>(() => GameSave.Restore(rig.loop, bad));
+        StringAssert.Contains("clock step", error.Message);
+        Assert.IsNull(error.InnerException, "the save was applied and rolled back, not refused");
+        AssertUntouched(rig, good, crate);
+        Assert.Greater(rig.loop.Clock.Step, 0.0);
+    }
+
+    [UnityTest]
+    public IEnumerator SpawnedRecordWithPlacedIdIsRefused()
+    {
+        Rig rig = BuildWorld();
+        yield return Prepare(rig);
+        // A save in which a crate has the placed account's id, and the account has no record.
+        SaveId account = rig.account.GetComponent<SaveId>();
+        account.enabled = false;
+        CrateState impostor = Spawn("account", new Vector3(8f, 0.5f, 0f), 9);
+        byte[] bad = Capture(rig);
+        Object.DestroyImmediate(impostor.gameObject);
+        account.enabled = true;
+        Assert.AreSame(account, SaveId.Find("account"));
+        byte[] good = null;
+        yield return MoveOn(rig, save => good = save);
+        GameObject crate = Crate("crate-1").gameObject;
+
+        var error = Assert.Throws<InvalidDataException>(() => GameSave.Restore(rig.loop, bad));
+        StringAssert.Contains("'account'", error.Message);
+        Assert.IsNull(error.InnerException, "the save was applied and rolled back, not refused");
+        AssertUntouched(rig, good, crate);
+    }
+
+    /// <summary>
+    /// A copy of the game that cannot be read back is found before the load changes anything:
+    /// the load goes on without it, and when it then fails, the error says there was no copy.
+    /// </summary>
+    [UnityTest]
+    public IEnumerator UnreadableSnapshotIsFoundBeforeTheLoad()
+    {
+        Rig rig = BuildWorld();
+        yield return Prepare(rig);
+        Crate("crate-2").poison = true;
+        byte[] bad = Capture(rig);
+        Crate("crate-2").poison = false;
+        byte[] good = null;
+        yield return MoveOn(rig, save => good = save);
+
+        // The account's version is asked for once as the save is checked, once as the game is
+        // saved, and then as that copy is checked: the copy says 2 where the build reads 1.
+        Account.versions.Clear();
+        Account.versions.Enqueue(1);
+        Account.versions.Enqueue(2);
+        var error = Assert.Throws<SaveRollbackException>(() => GameSave.Restore(rig.loop, bad));
+        Assert.IsTrue(error.NoSnapshot, "the copy was only found unreadable after the load failed");
+        Assert.AreEqual(0, Account.versions.Count);
+        Assert.AreEqual(CrateState.PoisonMessage, error.LoadError.Message);
+        StringAssert.Contains(typeof(Account).FullName, error.RollbackError.Message);
+
+        // Without a version from a later build the same game is kept and put back.
+        GameSave.Restore(rig.loop, good);
+        Assert.Throws<InvalidDataException>(() => GameSave.Restore(rig.loop, bad));
+        CollectionAssert.AreEqual(good, Capture(rig));
     }
 }

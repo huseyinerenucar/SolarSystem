@@ -63,6 +63,7 @@ public static class GameSave
         if (loop.Stepping)
             throw new InvalidOperationException("Save between physics steps, not from a step callback.");
 
+        writing = null;
         using var buffer = new MemoryStream();
         using (var w = new SaveWriter(buffer))
         {
@@ -86,8 +87,12 @@ public static class GameSave
             w.Block(WriteEntities);
             w.Block(b => b.Write(ReferenceId(loop.FloatingOrigin)));
         }
+        writing = null;
         return buffer.ToArray();
     }
+
+    // What Capture is writing ("entity" or "entity: component"), to name it if it throws.
+    static string writing;
 
     static void WriteOrbits(SaveWriter w, SimulationLoop loop)
     {
@@ -154,6 +159,7 @@ public static class GameSave
 
     static void WriteEntity(SaveWriter w, SaveId e)
     {
+        writing = e.id;
         Transform t = e.transform;
         w.Write(t.position);
         w.Write(t.rotation);
@@ -208,6 +214,7 @@ public static class GameSave
         w.Write(parts.Count);
         foreach ((string key, ISaveable part) in parts)
         {
+            writing = $"{e.id}: {key}";
             w.Write(key);
             w.Write(part.StateVersion);
             w.Block(part.WriteState);
@@ -378,19 +385,23 @@ public static class GameSave
 
         Parsed p = Parse(loop, save);
 
-        // The game as it is, taken only once the save has parsed. A game that cannot be saved
-        // (a component that throws while writing) can still be loaded over, without the net.
-        byte[] before = null;
+        // The game as it is, taken only once the save has parsed, and parsed here too, while
+        // the game is whole: what is found wrong with it now cannot fail the way back later.
+        // A game that cannot be saved (a component that throws while writing) can still be
+        // loaded over, without the net.
+        Parsed before = null;
         Exception captureError = null;
         Transform reference = loop.FloatingOrigin != null ? loop.FloatingOrigin.Reference : null;
         try
         {
-            before = Capture(loop);
+            before = Parse(loop, Capture(loop));
         }
         catch (Exception e)
         {
-            captureError = e;
-            Debug.LogWarning($"Save: the game could not be saved before the load, so a failed load cannot be undone.\n{e}");
+            string at = writing != null ? $" (while writing {writing})" : "";
+            writing = null;
+            captureError = new InvalidOperationException($"the game could not be saved before the load{at}: {e.Message}", e);
+            Debug.LogWarning($"Save: {captureError.Message}; a failed load cannot be undone.\n{e}");
         }
 
         try
@@ -401,22 +412,21 @@ public static class GameSave
         {
             if (before == null)
                 throw new SaveRollbackException(
-                    $"The save could not be applied ({error.Message}), and the game from before the load had not been kept ({captureError.Message}).",
-                    error, captureError);
+                    $"The save could not be applied ({error.Message}), and there is no copy of the game from before the load: {captureError.Message}.",
+                    error, captureError, noSnapshot: true);
             try
             {
                 // Apply does not roll back: a failure here is reported, not undone again.
-                Parsed q = Parse(loop, before);
-                Apply(loop, q);
+                Apply(loop, before);
                 // A reference without a save id is not in the save.
-                if (q.referenceId == null && loop.FloatingOrigin != null)
+                if (before.referenceId == null && loop.FloatingOrigin != null)
                     loop.FloatingOrigin.Reference = reference;
             }
             catch (Exception rollbackError)
             {
                 throw new SaveRollbackException(
                     $"The save could not be applied ({error.Message}), and the game from before the load could not be put back ({rollbackError.Message}).",
-                    error, rollbackError);
+                    error, rollbackError, noSnapshot: false);
             }
             throw new InvalidDataException($"The save could not be applied, and the game is as it was before the load: {error.Message}", error);
         }
@@ -639,6 +649,16 @@ public static class GameSave
             // Check the pure-state blocks parse too, on throwaway objects.
             var clock = new GameClock(loop.Clock.Step);
             SaveReader.Open(p.clock, clock.Read);
+            // GameClock.Read takes what the block says: a step that is not a positive number
+            // would stop the loop, and no clock could be made from it again.
+            if (!(clock.Step > 0) || double.IsInfinity(clock.Step))
+                throw new InvalidDataException($"Bad clock step {clock.Step}.");
+            if (double.IsNaN(clock.Time) || double.IsInfinity(clock.Time))
+                throw new InvalidDataException($"Bad clock time {clock.Time}.");
+            if (!Enum.IsDefined(typeof(ClockMode), clock.Mode))
+                throw new InvalidDataException($"Bad clock mode {(int)clock.Mode}.");
+            if (double.IsNaN(clock.FastForwardRate))
+                throw new InvalidDataException("Bad fast-forward rate.");
             SaveReader.Open(p.random, new SimRandom(0).Read);
         }
         catch (EndOfStreamException e)
@@ -776,6 +796,11 @@ public static class GameSave
                 throw new InvalidDataException($"No factory for saved kind '{e.kind}' (entity {e.id}).");
             if (e.kind == null && SaveId.Find(e.id) == null)
                 throw new InvalidDataException($"The scene has no placed entity '{e.id}'.");
+            // Built under that id, it would take the placed entity's place in the registry.
+            if (e.kind != null && SaveId.Find(e.id) is SaveId taken && !taken.Spawned)
+                throw new InvalidDataException($"Spawned entity '{e.id}' ({e.kind}) has the id of the placed entity {taken.name}.");
+            if (e.kind == null && SaveId.Find(e.id).Spawned)
+                throw new InvalidDataException($"Placed entity '{e.id}' has the id of a spawned entity ({SaveId.Find(e.id).kind}).");
             r.Block(b => ParseEntity(b, e, p.version));
             if (e.kind == null)
                 CheckStateVersions(e);
@@ -1112,11 +1137,17 @@ public sealed class SaveRollbackException : Exception
 {
     public Exception LoadError { get; }
     public Exception RollbackError { get; }
+    /// <summary>
+    /// True if there was nothing to go back to: the game could not be saved before the load
+    /// (<see cref="RollbackError"/> says why), and the load went on without that copy.
+    /// </summary>
+    public bool NoSnapshot { get; }
 
-    public SaveRollbackException(string message, Exception loadError, Exception rollbackError) : base(message, loadError)
+    public SaveRollbackException(string message, Exception loadError, Exception rollbackError, bool noSnapshot) : base(message, loadError)
     {
         LoadError = loadError;
         RollbackError = rollbackError;
+        NoSnapshot = noSnapshot;
     }
 
     public override string ToString() => $"{base.ToString()}\n---> The game could not be put back: {RollbackError}";

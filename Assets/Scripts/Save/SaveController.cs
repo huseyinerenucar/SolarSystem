@@ -123,7 +123,9 @@ public sealed class SaveController : MonoBehaviour
         }
         catch (SaveRollbackException e)
         {
-            return Report($"Load failed and the game could not be put back; load another save or restart. {e.Message}", false, e);
+            return Report(e.NoSnapshot
+                ? $"Load failed, and the game could not be saved before the load, so it could not be put back; load another save or restart. {e.Message}"
+                : $"Load failed and the game could not be put back; load another save or restart. {e.Message}", false, e);
         }
         catch (Exception e)
         {
