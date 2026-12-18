@@ -46,6 +46,7 @@ MonoBehaviour:
   cargoSpace:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0, y: 0, z: 0}
+  cargoTieDown: 0
   shapes: []
   surface: {fileID: 2100000, guid: 236f5be54ceea8b4b9f20d2ad881db78, type: 2}
   cost: 30

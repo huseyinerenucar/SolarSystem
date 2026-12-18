@@ -54,6 +54,7 @@ public class FirstContract : MonoBehaviour
         SaveRegistry.Register(CompanyKind, BuildCompany);
         SaveRegistry.Register(ContractKind, BuildContract);
         SaveRegistry.Register(StandingCargo.Kind, () => StandingCargo.BuildForLoad(MoonSurface.Of(fleet.bodyName).Body));
+        SaveRegistry.Register(LooseCargo.Kind, () => LooseCargo.BuildForLoad(MoonSurface.Of(fleet.bodyName)));
         GameSave.Loaded += OnLoaded;
     }
 
@@ -64,6 +65,7 @@ public class FirstContract : MonoBehaviour
         SaveRegistry.Unregister(CompanyKind);
         SaveRegistry.Unregister(ContractKind);
         SaveRegistry.Unregister(StandingCargo.Kind);
+        SaveRegistry.Unregister(LooseCargo.Kind);
         GameSave.Loaded -= OnLoaded;
     }
 
@@ -87,6 +89,8 @@ public class FirstContract : MonoBehaviour
 
     void OnLoaded(SimulationLoop _)
     {
+        // Loose cargo is managed like a vehicle, where the save put it.
+        LooseCargo.AdoptAll();
         // Before the zone is there, Start adopts them.
         if (Ready)
             Adopt();

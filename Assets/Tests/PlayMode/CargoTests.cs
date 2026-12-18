@@ -40,7 +40,7 @@ public partial class DrivingTests
         if (job == null)
             return;
         foreach (SaveId id in Object.FindObjectsByType<SaveId>(FindObjectsSortMode.None))
-            if (id.kind == StandingCargo.Kind || id.kind == FirstContract.CompanyKind || id.kind == FirstContract.ContractKind
+            if (id.kind == StandingCargo.Kind || id.kind == LooseCargo.Kind || id.kind == FirstContract.CompanyKind || id.kind == FirstContract.ContractKind
                 || id.kind == PartTrade.StockKind)
                 Object.DestroyImmediate(id.gameObject);
         foreach (string name in new[] { "Delivery Zone", "Supplier Depot" })

@@ -46,6 +46,7 @@ MonoBehaviour:
   cargoSpace:
     m_Center: {x: 0, y: 0.525, z: -0.02}
     m_Extent: {x: 0.43, y: 0.4, z: 0.43}
+  cargoTieDown: 8000
   shapes:
   - kind: 0
     position: {x: 0, y: 0, z: 0}

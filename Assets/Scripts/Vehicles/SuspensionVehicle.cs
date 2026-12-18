@@ -47,6 +47,8 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         public Collider Ground { get; internal set; }
         /// <summary>Wheel spin, rad/s; positive rolls the vehicle forward.</summary>
         public float Spin { get; internal set; }
+        /// <summary>Fraction of the wheel's life spent on loose ground, from 0 to 1.</summary>
+        public float Wear { get; internal set; }
         /// <summary>Ground speed of the contact along the tyre's heading in the last step, m/s.</summary>
         public float GroundSpeed { get; internal set; }
         /// <summary>Soil sinkage under the tyre in the last step, m (0 on hard ground).</summary>
@@ -78,6 +80,8 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     }
 
     public Wheel[] wheels = Array.Empty<Wheel>();
+
+    public void SetWear(int wheel, float wear) => wheels[wheel].Wear = Mathf.Clamp01(wear);
 
     [Header("Suspension")]
     public float wheelRadius = 0.4f;
@@ -365,7 +369,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             SoilOf(w).Contact(w.Load, wheelWidth, diameter, w.Sliding, tyrePressure,
                 out float sinkage, out float traction, out float resistance);
             w.Sinkage = sinkage;
-            w.TractionLimit = traction;
+            w.TractionLimit = traction * WheelWear.Grip(w.Wear);
             w.limit = w.TractionLimit * dt;
             // The brake acts on the wheel's spin, up to this angular impulse; the soil's
             // compaction resistance on the body, against its motion along the heading.
@@ -463,6 +467,15 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.Traction = w.jForward / dt;
             Vector3 impulse = w.forward * (w.jForward + w.jRoll) + w.side * w.jSide;
             rb.AddForceAtPosition(impulse / dt, w.ContactPoint, ForceMode.Force);
+            if (w.soil.kind == Soil.Kind.Loose)
+            {
+                // Slip as the solver left it: zero while the tyre holds and rolls, the speed the
+                // tread scrubs through the soil once it slides or spins. The impulses hold dt.
+                Vector3 contact = v + Vector3.Cross(omega, w.arm);
+                float slipForward = w.Spin * r - Vector3.Dot(contact, w.forward), slipSide = Vector3.Dot(contact, w.side);
+                float work = Mathf.Abs(w.jForward * slipForward) + Mathf.Abs(w.jSide * slipSide);
+                w.Wear = WheelWear.Add(w.Wear, Mathf.Abs(w.GroundSpeed) * dt, work);
+            }
         }
     }
 
@@ -548,9 +561,9 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     /// <summary>
     /// Controls and the wheel state carried from one step to the next: contact, the last
     /// compression (the damper's rate), sliding (static or sliding limit) and, from version 2,
-    /// the wheel's spin. The rest of a wheel's state is recomputed every step.
+    /// the wheel's spin. Version 3 adds wear. The rest is recomputed every step.
     /// </summary>
-    public int StateVersion => 2;
+    public int StateVersion => 3;
 
     public void WriteState(SaveWriter w)
     {
@@ -569,6 +582,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.Write(wheel.Load);
             w.Write(wheel.Sliding);
             w.Write(wheel.Spin);
+            w.Write(wheel.Wear);
         }
     }
 
@@ -592,6 +606,7 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             wheel.Sliding = r.ReadBool();
             // Version 1 had no wheel spin: start rolling with the ground (the solver matches it).
             wheel.Spin = r.StateVersion >= 2 ? r.ReadFloat() : 0f;
+            wheel.Wear = r.StateVersion >= 3 ? Mathf.Clamp01(r.ReadFloat()) : 0f;
         }
     }
 

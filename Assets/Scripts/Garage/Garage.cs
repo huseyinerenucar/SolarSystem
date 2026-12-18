@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 /// places it, Delete or a right click removes the part under the pointer, R/T/Y turn the part
 /// about the vehicle's x, y and z axes (Shift turns back), M places a mirrored copy as well,
 /// Ctrl+Z and Ctrl+Y undo and redo, Shift+click picks parts for a group that can be saved and
-/// placed again as one, Enter starts the work, Esc or V closes.
+/// placed again as one, Enter starts the refit, N renews worn wheels, Esc or V closes.
 ///
 /// The design may be unbuildable while it is edited; the panel lists why. The work is an
 /// <see cref="AssemblyJob"/>: the vehicle stays as it is until it ends. The clock keeps running.
@@ -26,7 +26,8 @@ public class Garage : MonoBehaviour
         added = new(0.35f, 0.65f, 1f, 0.6f), removed = new(1f, 0.1f, 0.1f, 0.3f);
 
     InputActionMap map;
-    InputAction openAction, closeAction, turnX, turnY, turnZ, mirrorAction, removeAction, undoAction, redoAction, startAction, placeAction, orbitAction, pointAction, lookAction, zoomAction;
+    InputAction openAction, closeAction, turnX, turnY, turnZ, mirrorAction, removeAction, undoAction, redoAction, startAction, renewAction;
+    InputAction placeAction, orbitAction, pointAction, lookAction, zoomAction;
     VehicleCamera vehicleCamera;
     PlayerDriver driver;
     FreeCamera free;
@@ -114,6 +115,7 @@ public class Garage : MonoBehaviour
         redoAction = map.AddAction("Redo", InputActionType.Button, "<Keyboard>/y");
         startAction = map.AddAction("Start", InputActionType.Button, "<Keyboard>/enter");
         startAction.AddBinding("<Keyboard>/numpadEnter");
+        renewAction = map.AddAction("Renew wheels", InputActionType.Button, "<Keyboard>/n");
         placeAction = map.AddAction("Place", InputActionType.Button, "<Mouse>/leftButton");
         orbitAction = map.AddAction("Orbit", InputActionType.Button, "<Mouse>/rightButton");
         pointAction = map.AddAction("Point", InputActionType.Value, "<Mouse>/position");
@@ -149,8 +151,16 @@ public class Garage : MonoBehaviour
             Hovered = -1;
             return;
         }
+        if (!Ctrl && renewAction.WasPressedThisFrame())
+        {
+            // The job uses the fitted wheels. Keep the garage open so the draft survives it.
+            List<string> errors = PartTrade.Instance.StartRenewal(Vehicle);
+            Notify(errors.Count > 0 ? string.Join(" ", errors) : $"{Vehicle.name}: {Vehicle.Busy}");
+            return;
+        }
         HandleKeys();
-        HandlePointer();
+        if (IsOpen)
+            HandlePointer();
     }
 
     /// <summary>The vehicle V opens: the one being driven, else the nearest one in the workshop.</summary>
@@ -285,8 +295,9 @@ public class Garage : MonoBehaviour
         if (job == null)
             return "No work under way";
         PartTrade.Instance.CancelAssembly(job);
-        Draft = new GarageDraft(PartCatalogue.Main, Vehicle.Design);
-        return $"{Vehicle.name}: refit cancelled, its parts are back in the workshop";
+        if (!job.IsRenewal)
+            Draft = new GarageDraft(PartCatalogue.Main, Vehicle.Design);
+        return $"{Vehicle.name}: {job.Work} cancelled, its parts are back in the workshop";
     }
 
     void HandleView()

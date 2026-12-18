@@ -8,7 +8,7 @@ using UnityEngine;
 /// A saved entity of kind <see cref="PartTrade.StockKind"/>; <see cref="PartTrade"/> builds it
 /// with the game's offers already set up, so a load only fills in the numbers. Since state
 /// version 2 it also holds the refits under way in the workshop and the groups of parts saved
-/// in the garage (stage 4.2).
+/// in the garage (stage 4.2). Version 3 records the wheels selected for renewal.
 /// </summary>
 public class PartStock : MonoBehaviour, ISaveable
 {
@@ -29,7 +29,7 @@ public class PartStock : MonoBehaviour, ISaveable
     /// <summary>A new id for an assembly job.</summary>
     public string NextJobId() => $"assembly-{++jobs}";
 
-    public int StateVersion => 2;
+    public int StateVersion => 3;
 
     public void WriteState(SaveWriter w)
     {

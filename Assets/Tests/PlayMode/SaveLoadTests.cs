@@ -459,8 +459,10 @@ public class SaveLoadTests
             w.Write(key);
             int version = r.ReadInt();
             byte[] block = r.ReadBlockBytes();
-            if (key == typeof(SuspensionVehicle).FullName && version == 2)
+            if (key == typeof(SuspensionVehicle).FullName && version == 3)
                 w.Block(b => SaveReader.Open(block, v => VehicleAsVersion1(v, b)));
+            else if (key == typeof(DeliveryContract).FullName && version == 2)
+                w.Block(b => SaveReader.Open(block, v => ContractAsVersion1(v, b)));
             else
             {
                 Assert.AreEqual(1, version, "this rewrite only knows version 1 component blocks");
@@ -471,7 +473,7 @@ public class SaveLoadTests
     }
 
     /// <summary>
-    /// A version 2 SuspensionVehicle block as version 1 wrote it: without the wheels' spin.
+    /// A version 3 SuspensionVehicle block as version 1 wrote it: without the wheels' spin and wear.
     /// The save is taken with the brakes on, so every wheel is locked and version 1 (spin 0)
     /// loads the same state.
     /// </summary>
@@ -493,7 +495,20 @@ public class SaveLoadTests
             w.Write(r.ReadFloat());
             w.Write(r.ReadBool());
             Assert.AreEqual(0f, r.ReadFloat(), "a braked wheel spins at the save");
+            // Version 3 added wear; version 1 wheels were always new.
+            r.ReadFloat();
         }
+        Assert.IsTrue(r.AtEnd);
+    }
+
+    /// <summary>A version 2 DeliveryContract block as version 1 wrote it: without the delivered cargo's damage.</summary>
+    static void ContractAsVersion1(SaveReader r, SaveWriter w)
+    {
+        w.Write(r.ReadInt());
+        w.Write(r.ReadDouble());
+        w.Write(r.ReadBool());
+        w.Write(r.ReadDouble());
+        Assert.AreEqual(0f, r.ReadFloat(), "the test's cargo is not damaged");
         Assert.IsTrue(r.AtEnd);
     }
 

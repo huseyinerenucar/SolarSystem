@@ -23,6 +23,7 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
     Transform driver;
     float gravity;
     PartDefinition wheelPart;
+    SuspensionVehicle.Wheel[] wheelByPart;
 
     public VehicleDesign Design { get; private set; }
 
@@ -109,10 +110,46 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
         List<string> errors = CheckRefit(next);
         if (errors.Count > 0)
             return errors;
-        Build(next);
+        float[] wear = CarryWear(next, out _);
+        Build(next, wear);
         Reweigh();
         if (TryGetComponent(out DriveStation station))
             station.CheckLink();
+        return errors;
+    }
+
+    /// <summary>Wear in design order, zero for parts other than wheels.</summary>
+    public float[] WheelWearByPart()
+    {
+        var wear = new float[wheelByPart.Length];
+        for (int i = 0; i < wear.Length; i++)
+            wear[i] = WearOf(i);
+        return wear;
+    }
+
+    public float WearOf(int partIndex) => wheelByPart[partIndex]?.Wear ?? 0f;
+
+    internal float[] CarryWear(VehicleDesign next, out SortedDictionary<string, int> scrapped) =>
+        WheelWear.Carry(Design, WheelWearByPart(), next, id => catalogue.Find(id)?.role == PartRole.Wheel, out scrapped);
+
+    /// <summary>Design indices of the wheels that qualify for replacement in the workshop.</summary>
+    internal List<int> WornWheels()
+    {
+        var worn = new List<int>();
+        for (int i = 0; i < wheelByPart.Length; i++)
+            if (WearOf(i) >= WheelWear.ScrapAt)
+                worn.Add(i);
+        return worn;
+    }
+
+    /// <summary>Replace only the wheels reserved for this job. The running gear has the same mass and geometry.</summary>
+    internal List<string> RenewWheels(IReadOnlyList<int> parts)
+    {
+        List<string> errors = CheckRefit(Design);
+        if (errors.Count > 0)
+            return errors;
+        foreach (int index in parts)
+            wheelByPart[index].Wear = 0f;
         return errors;
     }
 
@@ -152,7 +189,7 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
     }
 
     /// <summary>Replace every part. Does not touch the body's mass properties: a load has already set them.</summary>
-    void Build(VehicleDesign design)
+    void Build(VehicleDesign design, float[] wear = null)
     {
         if (partsRoot != null)
         {
@@ -166,19 +203,26 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
         partsRoot.SetParent(transform, false);
 
         var wheels = new List<SuspensionVehicle.Wheel>();
+        wheelByPart = new SuspensionVehicle.Wheel[Design.parts.Count];
         wheelPart = null;
         bool seat = false, eye = false, receiver = false;
         TryGetComponent(out DriveStation station);
         bool manned = station != null && station.mode == DriveMode.Seat;
-        foreach (PlacedPart p in Design.parts)
+        for (int i = 0; i < Design.parts.Count; i++)
         {
+            PlacedPart p = Design.parts[i];
             PartDefinition d = catalogue.Get(p.part);
             BuildPart(d, p);
             switch (d.role)
             {
                 case PartRole.Wheel:
                     wheelPart = d;
-                    wheels.Add(new SuspensionVehicle.Wheel { mount = p.ToVehicle(d.wheel.mount), steer = d.wheel.steer, drive = d.wheel.driveForce > 0 });
+                    wheelByPart[i] = new SuspensionVehicle.Wheel
+                    {
+                        mount = p.ToVehicle(d.wheel.mount), steer = d.wheel.steer, drive = d.wheel.driveForce > 0,
+                        Wear = wear?[i] ?? 0f,
+                    };
+                    wheels.Add(wheelByPart[i]);
                     break;
                 case PartRole.Seat:
                     seat = true;

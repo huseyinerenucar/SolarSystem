@@ -39,12 +39,14 @@ public class ContractView
     public static string TaskLine(DeliveryContract contract, DriveStation station, Transform from)
     {
         if (contract.Status == DeliveryContract.State.Delivered)
-            return "Delivered and paid";
+            return contract.DeliveredDamage > 0f ? $"Delivered ({CargoDamage.Describe(contract.DeliveredDamage)}) and paid" : "Delivered and paid";
         Cargo cargo = Cargo.Find(contract.cargoId);
         if (cargo == null)
             return "Cargo lost";
         if (contract.CargoInZone)
             return contract.Dwell > 0 ? "In the zone: handing over" : "In the zone: stop";
+        if (cargo.Loose != null)
+            return $"The cargo broke loose{Where(contract.body, cargo.Loose.BodyPosition(out _), from)}";
         if (cargo.Standing == null)
             return $"Bring the cargo to the zone{Where(contract.body, contract.zoneCentre, from)}";
         if (station != null && station.TryGetComponent(out CargoBay bay) && bay.Cargo == null && bay.Nearest() == cargo)

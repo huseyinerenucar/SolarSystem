@@ -16,6 +16,15 @@ public static class AssemblyLabour
 
     public static double Seconds(PartDefinition part) => PerPart + PerKilogram * part.Mass;
 
+    /// <summary>Unbolt each worn wheel and fit its replacement, s.</summary>
+    public static double RenewalSeconds(VehicleDesign design, IReadOnlyList<int> wheels, PartCatalogue catalogue)
+    {
+        double seconds = 0;
+        foreach (int index in wheels)
+            seconds += 2 * Seconds(catalogue.Get(design.parts[index].part));
+        return seconds;
+    }
+
     /// <summary>Time to change <paramref name="from"/> into <paramref name="to"/>, s.</summary>
     public static double Seconds(VehicleDesign from, VehicleDesign to, PartCatalogue catalogue)
     {
@@ -54,6 +63,10 @@ public sealed class AssemblyJob
     public VehicleDesign from;
     public VehicleDesign to;
     public double start, end;
+    /// <summary>Part indices fixed when stock was reserved. Empty for a design change.</summary>
+    public List<int> renew = new();
+    public bool IsRenewal => renew.Count > 0;
+    public string Work => IsRenewal ? "Wheel renewal" : "Refit";
 
     /// <summary>Where the parts taken for this job wait in the ledger.</summary>
     public StockLocation Reserved => StockLocation.Site(id);
@@ -66,6 +79,9 @@ public sealed class AssemblyJob
         WriteDesign(w, to);
         w.Write(start);
         w.Write(end);
+        w.Write(renew.Count);
+        foreach (int index in renew)
+            w.Write(index);
     }
 
     public static AssemblyJob Read(SaveReader r)
@@ -83,6 +99,22 @@ public sealed class AssemblyJob
             throw new InvalidDataException("Assembly job without an id or a vehicle.");
         if (!(job.end >= job.start) || double.IsInfinity(job.end))
             throw new InvalidDataException($"Assembly job {job.id}: bad times {job.start}–{job.end}.");
+        if (r.StateVersion >= 3)
+        {
+            int count = r.ReadInt();
+            if (count < 0 || count > job.from.parts.Count || (count > 0 && !job.from.SameParts(job.to)))
+                throw new InvalidDataException($"Assembly job {job.id}: invalid wheel renewal.");
+            int previous = -1;
+            for (int i = 0; i < count; i++)
+            {
+                int index = r.ReadInt();
+                if (index <= previous || index >= job.from.parts.Count ||
+                    PartCatalogue.Main.Find(job.from.parts[index].part)?.role != PartRole.Wheel)
+                    throw new InvalidDataException($"Assembly job {job.id}: invalid wheel index {index}.");
+                job.renew.Add(index);
+                previous = index;
+            }
+        }
         return job;
     }
 

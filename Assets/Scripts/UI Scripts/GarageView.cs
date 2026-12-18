@@ -63,10 +63,11 @@ public class GarageView
 
         PartTrade trade = PartTrade.Instance;
         AssemblyJob job = garage.Job;
+        RefitBill bill = RefitBill.Of(garage.Vehicle, garage.Draft.Design);
         Set(title, $"Garage · {garage.Vehicle.name}");
         foreach (var (part, button) in partButtons)
         {
-            int available = Available(trade, garage, part);
+            int available = Available(trade, bill, part);
             button.text = $"{PartCatalogue.Main.Get(part).displayName} · {available}";
             button.SetEnabled(job == null);
             Mark(button, garage.Selected == part);
@@ -83,32 +84,63 @@ public class GarageView
         Mark(mirror, garage.Mirrored);
         start.style.display = job == null ? DisplayStyle.Flex : DisplayStyle.None;
         cancel.style.display = job != null ? DisplayStyle.Flex : DisplayStyle.None;
-        Set(status, job != null ? $"Refit under way until {NBodySimulation.FormatTime(job.end)}" : Status(trade, garage));
+        Set(status, Status(trade, garage, bill));
         Set(hint, job != null
             ? "Esc or V closes · the vehicle is locked until the work ends"
             : "Click places · right click or Del removes · right drag turns the view · R/T/Y turn the part (Shift back) · M mirror · Shift+click picks a group · Ctrl+Z/Y · Enter starts · Esc closes");
     }
 
     /// <summary>The workshop's loose parts plus those the edits took off the vehicle, minus those they added.</summary>
-    static int Available(PartTrade trade, Garage garage, string part)
+    static int Available(PartTrade trade, RefitBill bill, string part)
     {
         int n = trade.Ledger.Count(part, trade.Player.AccountId, trade.Workshop);
-        foreach (PlacedPart p in garage.Vehicle.Design.parts)
-            if (p.part == part)
-                n++;
-        foreach (PlacedPart p in garage.Draft.Design.parts)
-            if (p.part == part)
-                n--;
+        foreach (var (id, count) in bill.returned)
+            if (id == part)
+                n += count;
+        foreach (var (id, count) in bill.needed)
+            if (id == part)
+                n -= count;
         return n;
     }
 
+    static void WheelStatus(StringBuilder text, VehicleAssembly vehicle, PartCatalogue catalogue)
+    {
+        text.Append("Wheel wear");
+        int number = 0;
+        for (int i = 0; i < vehicle.Design.parts.Count; i++)
+        {
+            if (catalogue.Get(vehicle.Design.parts[i].part).role != PartRole.Wheel)
+                continue;
+            float wear = vehicle.WearOf(i);
+            text.Append($" · {++number}: {Mathf.FloorToInt(wear * 100)}%");
+            if (wear >= WheelWear.ScrapAt)
+                text.Append('*');
+        }
+        if (vehicle.Busy != null)
+            return;
+        List<int> worn = vehicle.WornWheels();
+        if (worn.Count == 0)
+            text.Append($"\nN renews wheels at {WheelWear.ScrapAt * 100:0}% wear");
+        else
+        {
+            double seconds = AssemblyLabour.RenewalSeconds(vehicle.Design, worn, catalogue);
+            text.Append($"\nN · Renew {worn.Count} marked wheel{(worn.Count == 1 ? "" : "s")} (*) · {NBodySimulation.FormatTime(seconds)}");
+        }
+    }
+
     /// <summary>Why the design cannot be built, what the work takes and gives back and how long it takes.</summary>
-    public static string Status(PartTrade trade, Garage garage)
+    public static string Status(PartTrade trade, Garage garage) =>
+        Status(trade, garage, RefitBill.Of(garage.Vehicle, garage.Draft.Design));
+
+    static string Status(PartTrade trade, Garage garage, RefitBill bill)
     {
         PartCatalogue catalogue = PartCatalogue.Main;
         VehicleDesign before = garage.Vehicle.Design, after = garage.Draft.Design;
         var text = new StringBuilder();
-        text.Append($"Turn {garage.Turns.x * 90}° {garage.Turns.y * 90}° {garage.Turns.z * 90}°");
+        WheelStatus(text, garage.Vehicle, catalogue);
+        if (garage.Job != null)
+            return text.Append($"\n{garage.Vehicle.Busy}").ToString();
+        text.Append($"\nTurn {garage.Turns.x * 90}° {garage.Turns.y * 90}° {garage.Turns.z * 90}°");
         if (garage.Mirrored)
             text.Append(" · mirrored");
         double seconds = AssemblyLabour.Seconds(before, after, catalogue);
@@ -117,11 +149,12 @@ public class GarageView
             text.Append("\nNo changes");
             return text.ToString();
         }
-        RefitBill bill = RefitBill.Of(before, after);
         if (bill.needed.Count > 0)
             text.Append($"\nTakes: {List(bill.needed)}");
         if (bill.returned.Count > 0)
             text.Append($"\nGives back: {List(bill.returned)}");
+        if (bill.scrapped > 0)
+            text.Append($"\nScraps {bill.scrapped} worn wheel{(bill.scrapped == 1 ? "" : "s")}");
         text.Append($"\nWork: {NBodySimulation.FormatTime(seconds)}");
         var problems = new List<string>(garage.Draft.Errors);
         problems.AddRange(bill.Missing(trade.Ledger, trade.Player.AccountId, trade.Workshop, p => catalogue.Find(p)?.displayName ?? p));

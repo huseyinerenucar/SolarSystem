@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// A delivery to a zone on a body's surface (stages 1.5 and 3.6). After every physics
-/// step it checks the cargo, secured to a vehicle or standing on the ground: inside the zone and
+/// step it checks the cargo, secured to a vehicle, standing on the ground or lying loose: inside the zone and
 /// nearly still relative to the ground for <see cref="dwellSeconds"/>, the delivery is complete
 /// and the company is paid once. The payment is a clock event, so it ends fast-forward.
 ///
@@ -36,6 +36,11 @@ public class DeliveryContract : MonoBehaviour, ISaveable
     public bool CargoInZone { get; private set; }
     /// <summary>Clock time of the payment, or NaN.</summary>
     public double DeliveredAt { get; private set; } = double.NaN;
+    /// <summary>
+    /// Damage of the cargo when it was handed over, 0 intact to 1 destroyed (stage 4.3). Recorded
+    /// only: the cut from the payment is stage 5.2.
+    /// </summary>
+    public float DeliveredDamage { get; private set; }
 
     SimulationLoop loop;
 
@@ -90,7 +95,10 @@ public class DeliveryContract : MonoBehaviour, ISaveable
                 company.Pay(Reference, payment, now);
             Status = State.Delivered;
             DeliveredAt = now;
-            loop.Clock.Schedule($"{title}: delivered, {Amount(payment)} paid", now);
+            Cargo cargo = Cargo.Find(cargoId);
+            DeliveredDamage = cargo != null ? cargo.Data.damage : 0f;
+            string condition = DeliveredDamage > 0f ? $", cargo {CargoDamage.Describe(DeliveredDamage)}" : "";
+            loop.Clock.Schedule($"{title}: delivered{condition}, {Amount(payment)} paid", now);
         }
     }
 
@@ -115,7 +123,14 @@ public class DeliveryContract : MonoBehaviour, ISaveable
 
         Rigidbody rb;
         Vector3 at, velocity;
-        if (cargo != null)
+        if (cargo != null && cargo.Loose != null)
+        {
+            // Broken loose: a body of its own, wherever it lies or rolls.
+            rb = cargo.Loose.Body;
+            at = rb.worldCenterOfMass;
+            velocity = rb.linearVelocity;
+        }
+        else if (cargo != null)
         {
             rb = cargo.GetComponentInParent<Rigidbody>();
             if (rb == null)
@@ -140,7 +155,8 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         return true;
     }
 
-    public int StateVersion => 1;
+    /// <summary>Version 2: the damage of the delivered cargo.</summary>
+    public int StateVersion => 2;
 
     public void WriteState(SaveWriter w)
     {
@@ -148,6 +164,7 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         w.Write(Dwell);
         w.Write(CargoInZone);
         w.Write(DeliveredAt);
+        w.Write(DeliveredDamage);
     }
 
     public void ReadState(SaveReader r)
@@ -156,5 +173,6 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         Dwell = r.ReadDouble();
         CargoInZone = r.ReadBool();
         DeliveredAt = r.ReadDouble();
+        DeliveredDamage = r.StateVersion >= 2 ? r.ReadFloat() : 0f;
     }
 }

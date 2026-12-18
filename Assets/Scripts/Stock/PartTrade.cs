@@ -10,7 +10,7 @@ using UnityEngine;
 /// (design §6) until a vehicle collects them. Collecting packs what fits into one crate, which is
 /// solid cargo like any other (<see cref="CargoBay"/>); a crate that stands inside the workshop
 /// at the base is unpacked into the workshop's stock. Only parts in the workshop go into a refit
-/// (<see cref="Refit"/>), and the parts a refit removes go back to it.
+/// (<see cref="Refit"/>), and the parts a refit removes go back to it unless worn out.
 ///
 /// The supplier and the stock are saved entities; a save from before stage 4.1 has neither and
 /// gets new ones, with the starting stock. The sites, the depot's buildings, the offers and the
@@ -270,7 +270,7 @@ public class PartTrade : MonoBehaviour
 
     /// <summary>
     /// Refit a vehicle standing in the workshop with parts from its stock: the parts the new
-    /// design adds must be there, and the parts it no longer uses go back. Returns why it was
+    /// design adds must be there, and serviceable parts it no longer uses go back. Returns why it was
     /// refused (nothing changes then); empty when done.
     /// </summary>
     public List<string> Refit(VehicleAssembly vehicle, VehicleDesign next)
@@ -283,13 +283,17 @@ public class PartTrade : MonoBehaviour
         }
         if (SiteOf(vehicle) != WorkshopSite)
             errors.Add("The vehicle must stand in the workshop at the base.");
-        RefitBill bill = RefitBill.Of(vehicle.Design, next);
+        RefitBill bill = RefitBill.Of(vehicle, next);
         errors.AddRange(bill.Missing(Ledger, Player.AccountId, Workshop, id => PartCatalogue.Main.Find(id)?.displayName ?? id));
         if (errors.Count > 0)
             return errors;
         errors = vehicle.Refit(next);
         if (errors.Count == 0)
+        {
             bill.Apply(Ledger, Player.AccountId, Workshop);
+            if (bill.scrapped > 0)
+                Notify($"{vehicle.name}: {ScrapText(bill.scrapped)}");
+        }
         return errors;
     }
 
@@ -308,7 +312,14 @@ public class PartTrade : MonoBehaviour
     /// the new design adds leave the workshop's stock now. Returns why it was refused (nothing
     /// changes then); empty when the work has started.
     /// </summary>
-    public List<string> StartAssembly(VehicleAssembly vehicle, VehicleDesign next, out AssemblyJob job)
+    public List<string> StartAssembly(VehicleAssembly vehicle, VehicleDesign next, out AssemblyJob job) =>
+        StartJob(vehicle, next, false, out job);
+
+    /// <summary>Reserve matching replacements for all worn wheels, leaving the design alone.</summary>
+    public List<string> StartRenewal(VehicleAssembly vehicle) =>
+        StartJob(vehicle, vehicle.Design, true, out _);
+
+    List<string> StartJob(VehicleAssembly vehicle, VehicleDesign next, bool renewal, out AssemblyJob job)
     {
         job = null;
         var errors = new List<string>();
@@ -326,16 +337,22 @@ public class PartTrade : MonoBehaviour
             errors.Add("The vehicle must stand in the workshop at the base.");
         errors.AddRange(vehicle.CheckRefit(next, driverLeaves: true));
         PartCatalogue catalogue = PartCatalogue.Main;
-        double seconds = AssemblyLabour.Seconds(vehicle.Design, next, catalogue);
+        List<int> wheels = renewal ? vehicle.WornWheels() : new List<int>();
+        double seconds = renewal ? AssemblyLabour.RenewalSeconds(vehicle.Design, wheels, catalogue)
+                                 : AssemblyLabour.Seconds(vehicle.Design, next, catalogue);
         if (seconds == 0)
-            errors.Add("The design is the same as the vehicle's.");
-        RefitBill bill = RefitBill.Of(vehicle.Design, next);
+            errors.Add(renewal ? "No wheels need renewal." : "The design is the same as the vehicle's.");
+        RefitBill bill = renewal ? RefitBill.Renewal(vehicle.Design, wheels) : RefitBill.Of(vehicle.Design, next);
         errors.AddRange(bill.Missing(Ledger, Player.AccountId, Workshop, p => catalogue.Find(p)?.displayName ?? p));
         if (errors.Count > 0)
             return errors;
 
         double now = SimulationLoop.Instance != null ? SimulationLoop.Instance.Clock.Time : 0;
-        job = new AssemblyJob { id = Stock.NextJobId(), vehicle = id.id, from = vehicle.Design, to = next, start = now, end = now + seconds };
+        job = new AssemblyJob
+        {
+            id = Stock.NextJobId(), vehicle = id.id, from = vehicle.Design, to = next,
+            start = now, end = now + seconds, renew = wheels,
+        };
         foreach (var (part, count) in bill.needed)
             Ledger.Move(part, Player.AccountId, Workshop, job.Reserved, count);
         Stock.Jobs.Add(job);
@@ -351,6 +368,7 @@ public class PartTrade : MonoBehaviour
     {
         if (!Stock.Jobs.Remove(job))
             return;
+        waiting.Remove(job.id);
         Ledger.MoveAll(Player.AccountId, job.Reserved, Workshop);
         if (Event(job) is ClockEvent e)
             SimulationLoop.Instance.Clock.Cancel(e);
@@ -359,10 +377,12 @@ public class PartTrade : MonoBehaviour
             vehicle.Busy = null;
     }
 
-    static string EventName(AssemblyJob job) => $"Refit done ({job.id})";
+    static string EventName(AssemblyJob job) => $"{job.Work} done ({job.id})";
 
     static string BusyText(AssemblyJob job) =>
-        $"Refit under way until {NBodySimulation.FormatTime(job.end)}";
+        $"{job.Work} under way until {NBodySimulation.FormatTime(job.end)}";
+
+    static string ScrapText(int count) => $"{count} worn wheel{(count == 1 ? "" : "s")} scrapped";
 
     static ClockEvent Event(AssemblyJob job)
     {
@@ -404,11 +424,13 @@ public class PartTrade : MonoBehaviour
             if (vehicle == null || !vehicle.Design.SameParts(job.from))
             {
                 CancelAssembly(job);
-                Notify($"Refit stopped: the vehicle is gone or changed; its parts are back in the workshop");
+                Notify($"{job.Work} stopped: the vehicle is gone or changed; its parts are back in the workshop");
                 continue;
             }
             vehicle.Busy = null;
-            List<string> errors = vehicle.Refit(job.to);
+            // Count scrap at removal, before the refit rebuilds the wheels.
+            RefitBill bill = job.IsRenewal ? RefitBill.Renewal(job.from, job.renew) : RefitBill.Of(vehicle, job.to);
+            List<string> errors = job.IsRenewal ? vehicle.RenewWheels(job.renew) : vehicle.Refit(job.to);
             if (errors.Count > 0)
             {
                 // A vehicle pushed out of place waits; the parts stay taken.
@@ -416,20 +438,20 @@ public class PartTrade : MonoBehaviour
                 if (!waiting.Contains(job.id))
                 {
                     waiting.Add(job.id);
-                    Notify($"{vehicle.name}: refit waits: {string.Join(" ", errors)}");
+                    Notify($"{vehicle.name}: {job.Work} waits: {string.Join(" ", errors)}");
                 }
                 continue;
             }
             waiting.Remove(job.id);
             Stock.Jobs.Remove(job);
-            RefitBill bill = RefitBill.Of(job.from, job.to);
             foreach (var (part, count) in bill.needed)
                 Ledger.Remove(part, Player.AccountId, job.Reserved, count);
             foreach (var (part, count) in bill.returned)
                 Ledger.Add(part, Player.AccountId, Workshop, count);
-            if (vehicle.TryGetComponent(out Rigidbody body))
+            if (!job.IsRenewal && vehicle.TryGetComponent(out Rigidbody body))
                 surface.Director.SetRadius(body, PlayerFleet.TrackRadius(vehicle));
-            Notify($"{vehicle.name}: refit done");
+            string scrap = bill.scrapped > 0 ? $" · {ScrapText(bill.scrapped)}" : "";
+            Notify($"{vehicle.name}: {job.Work} done{scrap}");
         }
     }
 

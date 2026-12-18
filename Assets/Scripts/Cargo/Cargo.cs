@@ -4,7 +4,8 @@ using UnityEngine;
 /// <summary>
 /// One piece of solid cargo (stage 3.6): its id, name, mass and size. The component sits on a box
 /// whose transform is at its centre, either standing on the ground (<see cref="StandingCargo"/>)
-/// or secured to a vehicle (<see cref="CargoBay"/>). Loading destroys the one and builds the
+/// secured to a vehicle (<see cref="CargoBay"/>) or loose after breaking away from one
+/// (<see cref="LooseCargo"/>). Going from one to another destroys the one and builds the
 /// other, so there is never more than one with an id. It holds no state of its own for a save:
 /// whichever of the two has it writes it with <see cref="Write"/>.
 /// </summary>
@@ -64,6 +65,9 @@ public class Cargo : MonoBehaviour
     /// <summary>The standing entity, or null while the cargo is on a vehicle.</summary>
     public StandingCargo Standing { get; private set; }
 
+    /// <summary>The loose entity, or null unless the cargo broke loose and has not come to rest (stage 4.3).</summary>
+    public LooseCargo Loose { get; private set; }
+
     /// <summary>Every piece of cargo in the game, standing or carried.</summary>
     public static IReadOnlyList<Cargo> All => all;
 
@@ -80,6 +84,7 @@ public class Cargo : MonoBehaviour
     {
         Data = item;
         Standing = GetComponent<StandingCargo>();
+        Loose = GetComponent<LooseCargo>();
         name = item.displayName;
         if (!TryGetComponent(out BoxCollider box))
             box = gameObject.AddComponent<BoxCollider>();
