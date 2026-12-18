@@ -14,7 +14,8 @@ using UnityEngine.SceneManagement;
 /// changes anything; then it restores the orbits before the frame (a body-fixed frame is
 /// built from its body), removes spawned entities and builds them again in id order, puts
 /// every body at its saved pose, syncs the transforms, and sets velocities or sleep last
-/// (writing a velocity wakes a body, sleeping clears its velocity).
+/// (writing a velocity wakes a body, sleeping clears its velocity). If anything throws while
+/// the save is applied, the game from before the load is loaded back (see <see cref="Restore"/>).
 ///
 /// Save and load only between steps, never from a step callback.
 /// See docs/yol-haritasi.md, stages 1.5 and 2.4.
@@ -358,6 +359,15 @@ public static class GameSave
     /// Replace the running game's state with <paramref name="save"/>. Throws, changing
     /// nothing, if the save is damaged or does not fit the scene (an unknown body, a placed
     /// entity missing, a kind without a factory).
+    ///
+    /// A save that passes those checks can still fail while it is applied (a component that
+    /// cannot read its block, a <see cref="Loaded"/> listener that throws). The game is saved
+    /// in memory before the first change, and on such a failure that save is loaded back: the
+    /// error then comes as an <see cref="InvalidDataException"/> around the first one, and the
+    /// game is what a save and load at that moment would have left (spawned entities are new
+    /// objects, and what a save does not hold, such as an open screen, is as after any load).
+    /// If the game cannot be put back either, a <see cref="SaveRollbackException"/> carries
+    /// both errors and the game is left as the failed load left it.
     /// </summary>
     public static void Restore(SimulationLoop loop, byte[] save)
     {
@@ -368,6 +378,58 @@ public static class GameSave
 
         Parsed p = Parse(loop, save);
 
+        // The game as it is, taken only once the save has parsed. A game that cannot be saved
+        // (a component that throws while writing) can still be loaded over, without the net.
+        byte[] before = null;
+        Exception captureError = null;
+        Transform reference = loop.FloatingOrigin != null ? loop.FloatingOrigin.Reference : null;
+        try
+        {
+            before = Capture(loop);
+        }
+        catch (Exception e)
+        {
+            captureError = e;
+            Debug.LogWarning($"Save: the game could not be saved before the load, so a failed load cannot be undone.\n{e}");
+        }
+
+        try
+        {
+            Apply(loop, p);
+        }
+        catch (Exception error)
+        {
+            if (before == null)
+                throw new SaveRollbackException(
+                    $"The save could not be applied ({error.Message}), and the game from before the load had not been kept ({captureError.Message}).",
+                    error, captureError);
+            try
+            {
+                // Apply does not roll back: a failure here is reported, not undone again.
+                Parsed q = Parse(loop, before);
+                Apply(loop, q);
+                // A reference without a save id is not in the save.
+                if (q.referenceId == null && loop.FloatingOrigin != null)
+                    loop.FloatingOrigin.Reference = reference;
+            }
+            catch (Exception rollbackError)
+            {
+                throw new SaveRollbackException(
+                    $"The save could not be applied ({error.Message}), and the game from before the load could not be put back ({rollbackError.Message}).",
+                    error, rollbackError);
+            }
+            throw new InvalidDataException($"The save could not be applied, and the game is as it was before the load: {error.Message}", error);
+        }
+    }
+
+    /// <summary>
+    /// Put a parsed save into the game. May throw part-way and leave the game half loaded:
+    /// <see cref="Restore"/> then loads the game from before. It works from such a half loaded
+    /// game too: it depends on the scene only for placed entities, bodies, factories and
+    /// islands, which it finds by id or name.
+    /// </summary>
+    static void Apply(SimulationLoop loop, Parsed p)
+    {
         // Pure state first: clock, random, orbits.
         SaveReader.Open(p.clock, loop.Clock.Read);
         SaveReader.Open(p.random, loop.Random.Read);
@@ -400,7 +462,11 @@ public static class GameSave
             {
                 GameObject built = SaveRegistry.Build(state.kind);
                 if (built == null || !built.TryGetComponent(out e))
+                {
+                    if (built != null)
+                        UnityEngine.Object.Destroy(built);
                     throw new InvalidOperationException($"Factory for '{state.kind}' built no object with a SaveId.");
+                }
                 e.kind = state.kind;
                 e.id = state.id;
                 e.Register();
@@ -411,7 +477,7 @@ public static class GameSave
         }
 
         // Islands: rebuild them at their saved origins and put each entity in its scene.
-        List<Scene> scenes = RestoreIslands(loop, p);
+        List<Scene> scenes = RestoreIslands(loop, p, out List<PhysicsIsland> closing);
         foreach ((SaveId e, Entity s) in restored)
         {
             Scene target = s.island < 0 ? loop.gameObject.scene : scenes[s.island];
@@ -473,12 +539,10 @@ public static class GameSave
                     continue;
                 }
                 // Placed entities were checked in Parse; a spawned one's factory may have built
-                // an older component than the save's.
+                // an older component than the save's. Skipping the block would leave the
+                // component without its state, so the load fails.
                 if (version > parts[i].part.StateVersion)
-                {
-                    Debug.LogWarning($"Save: {e.id}'s '{key}' state is version {version}, this build reads {parts[i].part.StateVersion}; skipped.", e);
-                    continue;
-                }
+                    throw new InvalidDataException($"Entity {e.id}: '{key}' state is version {version}, this build reads {parts[i].part.StateVersion}.");
                 SaveReader.Open(state, parts[i].part.ReadState, version);
             }
         }
@@ -535,6 +599,15 @@ public static class GameSave
             SaveId reference = SaveId.Find(p.referenceId);
             if (reference != null)
                 loop.FloatingOrigin.Reference = reference.transform;
+        }
+
+        // Nothing above can fail any more: now the islands the save does not have go.
+        if (closing.Count > 0)
+        {
+            IslandDirector director = IslandDirector.Instance;
+            var keep = new HashSet<PhysicsIsland>(director.Islands.Keys);
+            keep.ExceptWith(closing);
+            director.CloseIslandsExcept(keep, loop.gameObject.scene);
         }
 
         loop.ResetAfterLoad();
@@ -638,10 +711,15 @@ public static class GameSave
     /// <summary>
     /// Make the scene's islands those of the save: an island with the same name takes its saved
     /// origin, a missing one is made (by the island director, if there is one, with its
-    /// streamer), and a director's island the save does not have is closed. Returns the scene
-    /// of each saved island, in save order.
+    /// streamer), and a director's island the save does not have is emptied into the main
+    /// scene and listed in <paramref name="closing"/>. Returns the scene of each saved island,
+    /// in save order.
+    ///
+    /// The caller closes those islands only when the load can no longer fail. A closed island's
+    /// scene is unloaded asynchronously, and until then no scene of that name can be created:
+    /// loading the game from before a failed load could not make its island again.
     /// </summary>
-    static List<Scene> RestoreIslands(SimulationLoop loop, Parsed p)
+    static List<Scene> RestoreIslands(SimulationLoop loop, Parsed p, out List<PhysicsIsland> closing)
     {
         IslandDirector director = IslandDirector.Instance;
         var scenes = new List<Scene>(p.islands.Count);
@@ -662,8 +740,24 @@ public static class GameSave
             kept.Add(island);
             scenes.Add(island.Scene);
         }
+        closing = new List<PhysicsIsland>();
         if (director != null)
-            director.CloseIslandsExcept(kept, loop.gameObject.scene);
+        {
+            Scene main = loop.gameObject.scene;
+            var streamers = new HashSet<TerrainChunkStreamer>(director.Islands.Values);
+            foreach (PhysicsIsland island in director.Islands.Keys)
+            {
+                if (kept.Contains(island))
+                    continue;
+                // As IslandDirector.CloseIslandsExcept moves them; it finds nothing left to move.
+                foreach (GameObject root in island.Scene.GetRootGameObjects())
+                    if (root != island.gameObject && !(root.TryGetComponent(out TerrainChunkStreamer s) && streamers.Contains(s)))
+                        SceneManager.MoveGameObjectToScene(root, main);
+                // Without a reference the director puts no vehicle in it meanwhile.
+                island.Reference = null;
+                closing.Add(island);
+            }
+        }
         return scenes;
     }
 
@@ -1006,4 +1100,24 @@ public sealed class SaveHeader
         build = r.ReadString();
         label = r.ReadString();
     }
+}
+
+/// <summary>
+/// A load failed while the save was applied, and the game from before the load could not be
+/// put back either: the game is half loaded. <see cref="LoadError"/> (also the inner
+/// exception) is why the save could not be applied, <see cref="RollbackError"/> why the game
+/// could not be put back.
+/// </summary>
+public sealed class SaveRollbackException : Exception
+{
+    public Exception LoadError { get; }
+    public Exception RollbackError { get; }
+
+    public SaveRollbackException(string message, Exception loadError, Exception rollbackError) : base(message, loadError)
+    {
+        LoadError = loadError;
+        RollbackError = rollbackError;
+    }
+
+    public override string ToString() => $"{base.ToString()}\n---> The game could not be put back: {RollbackError}";
 }

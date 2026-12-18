@@ -6,8 +6,9 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Quick save (F5) and quick load (F9) to the <see cref="SaveSlots.QuickSlot"/> slot. Both wait
 /// until the scene can be saved (see <see cref="CanSave"/>) and run between physics steps. A save
-/// keeps the previous quick save as a backup; a load that fails validation changes nothing and
-/// leaves the files as they are. Results go to the time panel's notice line and the Console.
+/// keeps the previous quick save as a backup; a load that fails, in validation or while the
+/// save is applied, leaves the game as it was (<see cref="GameSave.Restore"/> puts it back) and
+/// the files as they are. Results go to the time panel's notice line and the Console.
 /// </summary>
 public sealed class SaveController : MonoBehaviour
 {
@@ -103,7 +104,9 @@ public sealed class SaveController : MonoBehaviour
 
     /// <summary>
     /// Loads the quick slot into the running game. Returns false and reports why if it could not;
-    /// a save that does not validate leaves the game and the files unchanged.
+    /// a save that does not validate, or that fails while it is applied, leaves the game and
+    /// the files unchanged. Only if the game could not be put back after such a failure is it
+    /// left half loaded, and the report says so.
     /// </summary>
     public bool QuickLoad()
     {
@@ -118,13 +121,14 @@ public sealed class SaveController : MonoBehaviour
             GameSave.Restore(SimulationLoop.Instance, save);
             return Report("Loaded", true);
         }
-        catch (InvalidDataException e)
+        catch (SaveRollbackException e)
         {
-            return Report($"Load failed: {e.Message}", false, e);
+            return Report($"Load failed and the game could not be put back; load another save or restart. {e.Message}", false, e);
         }
-        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        catch (Exception e)
         {
-            return Report($"Load failed: {e.Message}", false, e);
+            // Reading the file, validation, or a failed load that was rolled back.
+            return Report($"Load failed: {e.Message} (game unchanged)", false, e);
         }
     }
 
