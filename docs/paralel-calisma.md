@@ -83,7 +83,7 @@ Bulgular [yol haritasının “İnceleme bulguları” bölümünde](yol-haritas
 | [arazi-agaci-butcesi](paralel-isler/arazi-agaci-butcesi.md)               | `TerrainQuadtree.cs`, testi                                                      | Claude        | `agent/quadtree-budget`    |
 | [arac-kamerasi](paralel-isler/arac-kamerasi.md)                           | `VehicleCamera.cs`, `VehicleCameraTests`                                         | codex, medium | `agent/vehicle-camera`     |
 
-`agent/wheel-wear` da `Garage.cs`, `GarageView.cs` ve `PartTrade.cs` dosyalarına dokunur: `garage-trade-fixes` ile ikinci birleştirilen çakışmaları çözer.
+Beşi de birleştirildi (2026-12-19), dalları ve worktree’leri silindi; test sonuçları ve açık kalanlar yol haritasının “İnceleme bulguları” bölümündedir.
 
 ### Paralel yapılmayacaklar
 
