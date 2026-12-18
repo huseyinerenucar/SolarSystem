@@ -312,6 +312,9 @@ public class RockColliders : MonoBehaviour, SimulationLoop.IStepGate
             if (!entry.known)
             {
                 entry = (true, false, default);
+                // Collider.bounds is PhysX's: stale for a body moved by its transform since the
+                // last step (a drop, a load, a transfer between scenes).
+                Physics.SyncTransforms();
                 rb.GetComponentsInChildren(colliderBuffer);
                 foreach (Collider c in colliderBuffer)
                 {

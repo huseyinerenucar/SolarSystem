@@ -192,8 +192,11 @@ public class RockCollisionTests
                 Assert.Less(++held, 1000, "A step gate never opened");
                 yield return null;
             }
+            // The drop lets the body fall the last centimetres (about 0.6 m/s down as it lands);
+            // a rock appearing around it would throw it up and out.
             if (done > 0)
-                Assert.Less(rb.linearVelocity.magnitude, 0.5f, $"Thrown out of the rock at step {steps}");
+                Assert.Less(Vector3.Dot(rb.linearVelocity, rb.transform.up), 0.3f,
+                    $"Thrown out of the rock at step {steps}");
         }
         Assert.AreEqual(HalfHeight, Height(rb), 0.03, "The body should stay on the terrain inside the rock");
         Assert.Less(rb.linearVelocity.magnitude, 0.05f);
