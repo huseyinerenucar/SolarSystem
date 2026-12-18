@@ -146,6 +146,64 @@ public partial class DrivingTests
     }
 
     [UnityTest]
+    [Timeout(600000)]
+    public IEnumerator ARefitDueWhenSavedEndsOnceAfterALoad()
+    {
+        yield return BuildTrade();
+        StockTwoWheels();
+        VehicleAssembly rover = AssemblyOf(PlayerFleet.RemoteId);
+        VehicleDesign axle = ThirdAxle(rover.Design);
+        yield return Run(1);
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, axle, out AssemblyJob work));
+        string name = $"Refit done ({work.id})";
+
+        // As in ARefitEndsOnTheFrameItsEventStopsTheClock: the end one ulp above its step.
+        const double seconds = 344.4;
+        double step = loop.Clock.Step;
+        long ticks = (long)System.Math.Round(loop.Clock.Time / step), last = ticks + (long)System.Math.Round(seconds / step);
+        double end = work.start + seconds;
+        if (ticks * step == loop.Clock.Time)
+            end = System.BitConverter.Int64BitsToDouble(System.BitConverter.DoubleToInt64Bits(last * step) + 1);
+        foreach (ClockEvent e in new List<ClockEvent>(loop.Clock.Scheduled))
+            if (e.Name == name)
+                loop.Clock.Cancel(e);
+        work.end = end;
+        loop.Clock.Schedule(name, work.end);
+
+        // Save between the event and the LateUpdate that ends the work.
+        byte[] saved = null;
+        double limit = loop.Clock.Time + 2 * seconds;
+        loop.SetSpeed(1000f);
+        while (saved == null && loop.Clock.Time < limit)
+        {
+            loop.Advance(Step);
+            if (loop.Clock.Mode != ClockMode.FastForward)
+                saved = GameSave.Capture(loop, null, SaveTime);
+            else
+                yield return null;
+        }
+        Assert.IsNotNull(saved, "fast-forward did not stop for the refit");
+        Assert.IsNotNull(trade.JobOf(rover), "the work ended before the frame's LateUpdate");
+        yield return null;
+        Assert.IsNull(trade.JobOf(rover));
+
+        GameSave.Restore(loop, saved);
+        foreach (ClockEvent e in loop.Clock.Scheduled)
+            Assert.AreNotEqual(name, e.Name, "a job already due got a second clock event");
+        yield return null;
+        rover = AssemblyOf(PlayerFleet.RemoteId);
+        Assert.IsNull(trade.JobOf(rover), "the loaded job, already due, did not end");
+        Assert.IsNull(rover.Busy);
+        Assert.IsTrue(rover.Design.SameParts(axle));
+        Assert.AreEqual(0, Have(Wheel, work.Reserved));
+        Assert.AreEqual(0, Have(Wheel, trade.Workshop));
+
+        var events = new List<string>();
+        yield return FastForward(60, events);
+        CollectionAssert.DoesNotContain(events, name, "the finished refit stopped fast-forward again");
+    }
+
+    [UnityTest]
     [Timeout(300000)]
     public IEnumerator ACancelledRefitGivesThePartsBack()
     {

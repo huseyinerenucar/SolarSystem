@@ -19,6 +19,7 @@ public class PartsView
     readonly List<bool> tooLarge = new();
     readonly List<VehicleDesign> designs = new(), measured = new();
     PartTrade shownTrade;
+    PartMarket shownMarket;
 
     public bool Shown { get; set; }
 
@@ -42,7 +43,8 @@ public class PartsView
         panel.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
         if (!shown)
             return;
-        if (trade != shownTrade)
+        // A load makes a new stock with new offers: rows of the old ones could not buy.
+        if (trade != shownTrade || trade.Market != shownMarket)
             Build(trade);
 
         PartCatalogue catalogue = PartCatalogue.Main;
@@ -119,6 +121,7 @@ public class PartsView
     void Build(PartTrade trade)
     {
         shownTrade = trade;
+        shownMarket = trade.Market;
         offerList.Clear();
         rows.Clear();
         tooLarge.Clear();

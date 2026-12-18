@@ -151,8 +151,9 @@ public class PartTrade : MonoBehaviour
                 continue;
             }
             vehicle.Busy = BusyText(job);
-            // The clock's save holds the job's event; a save without it gets a new one.
-            if (Event(job) == null && SimulationLoop.Instance != null && job.end > SimulationLoop.Instance.Clock.Time)
+            // The clock's save holds the job's event; a save without it gets a new one, unless the
+            // event has fired already (a save between it and the LateUpdate that ends the work).
+            if (Event(job) == null && SimulationLoop.Instance != null && !SimulationLoop.Instance.Clock.IsDue(job.end))
                 SimulationLoop.Instance.Clock.Schedule(EventName(job), job.end);
         }
     }
