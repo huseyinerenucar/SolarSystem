@@ -46,7 +46,13 @@ public class RockSelectionTests
         {
             int first = selection.Count;
             foreach (float d in new[] { 0.2f, 0.3f, 1f, 2f })
-            foreach (float x in new[] { 1, 24.99f * d, 25 * d, 80 * d, reach + d, reach + d + 1, 300 * d, 301 * d })
+            // Either side of each threshold, never on it: the job takes the distance as a float
+            // square root, Mono through a double, and the two can differ by an ulp there.
+            foreach (float x in new[]
+            {
+                1, 24.99f * d, 25.01f * d, 79.99f * d, 80.01f * d, reach + d - 0.01f, reach + d + 1,
+                299.9f * d, 301 * d
+            })
             {
                 int ground = selection.Count % RockSelection.GroundLevels;
                 var rock = new RockInstance
