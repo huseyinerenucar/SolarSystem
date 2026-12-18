@@ -214,8 +214,10 @@ struct ChunkSkirtJob : IJob
 ///
 /// A chunk splits when the camera is within <see cref="splitDistance"/> chunk sizes of it, and
 /// is drawn until all four children are built. Chunks behind the horizon are neither drawn
-/// nor split. Builds run in Burst jobs (a budget in flight), meshes are uploaded a few per
-/// frame, and chunks unused for a while are dropped. Each chunk is drawn with
+/// nor split. Which chunks are drawn, built next and kept loaded is decided by
+/// <see cref="TerrainChunkSelector"/> (the rules are in its comment). Builds run in Burst jobs
+/// (a budget in flight, chunks in the camera's view first) and meshes are uploaded a few per
+/// frame. Each chunk is drawn with
 /// Graphics.RenderMesh at a matrix computed in double from its pivot, the body's pose and the
 /// scene frame, like <see cref="SurfaceAnchor"/>; skirts are a second submesh without shadows.
 /// </summary>
@@ -244,10 +246,16 @@ public class TerrainQuadtree : MonoBehaviour
     public int maxJobs = 12;
     [Tooltip("Meshes uploaded per frame at most.")]
     public int maxUploadsPerFrame = 6;
-    [Tooltip("Real seconds an unused chunk stays loaded.")]
+    [Tooltip("Real seconds a chunk the camera has left behind stays loaded.")]
     public float keepSeconds = 5f;
-    [Tooltip("Chunks kept loaded at most (each about 160 kB on the GPU: vertices and indices).")]
+    [Tooltip("Chunks kept loaded at most (each about 160 kB on the GPU: vertices and indices). A still camera stays under it: it holds the chunks in use and maxAncestors.")]
     public int maxChunks = 900;
+    [Tooltip("Built chunks kept although their children are drawn instead: those nearest to joining again.")]
+    public int maxAncestors = 48;
+    [Tooltip("Chunks behind the horizon are not built or kept while their parent is loaded to stand in for them.")]
+    public bool standInBehindHorizon = true;
+    [Tooltip("Chunks within the camera's view cone widened by this many degrees are built first.")]
+    public float buildViewMargin = 10f;
     public int layer;
     public uint renderingLayerMask = 1;
 
@@ -268,6 +276,7 @@ public class TerrainQuadtree : MonoBehaviour
         public Mesh mesh;
         public bool split;
         public double lastUsed;
+        internal double sortKey;
         internal JobHandle job;
         internal NativeArray<double> tanU, tanV;
         internal NativeArray<double3> positions;
@@ -288,16 +297,14 @@ public class TerrainQuadtree : MonoBehaviour
         public override string ToString() => $"L{level} face {face} ({i}, {j})";
     }
 
-    readonly Node[] roots = new Node[6];
-    readonly List<Node> loaded = new();
+    readonly TerrainChunkSelector selector = new(DestroyMesh);
     readonly List<Node> building = new();
-    readonly List<Node> requests = new();
-    readonly List<Node> scratch = new();
     readonly ushort[][] indices = new ushort[6][];
     readonly Stopwatch watch = new();
     MoonHeightField heightField;
     MoonShadingField shadingField;
-    double3 cameraBody;
+    Node[] roots => selector.Roots;
+    List<Node> loaded => selector.Loaded;
     double radius;
     double minSurfaceRadius;
     bool fixedFrame;
@@ -320,6 +327,12 @@ public class TerrainQuadtree : MonoBehaviour
     public int LoadedChunks => loaded.Count;
     public int DrawnChunks { get; private set; }
     public int BuildsInFlight => building.Count;
+    /// <summary>Built chunks kept although their children are drawn instead (at most <see cref="maxAncestors"/>).</summary>
+    public int AncestorChunks => selector.KeptAncestors;
+    /// <summary>Built chunks behind the horizon that are kept (near it, or their parent was dropped).</summary>
+    public int HiddenChunks => selector.HiddenChunks;
+    /// <summary>Built chunks kept to stand in for a child behind the horizon.</summary>
+    public int StandInChunks => selector.StandInChunks;
     public int ChunksBuilt { get; private set; }
     public int DeepestDrawnLevel { get; private set; }
     public double MillisecondsLastFrame { get; private set; }
@@ -329,7 +342,7 @@ public class TerrainQuadtree : MonoBehaviour
     public static int VertexCount => Side * Side + 4 * Side;
 
     /// <summary>Chunks drawn last frame (tests and tools).</summary>
-    public readonly List<Node> Drawn = new();
+    public List<Node> Drawn => selector.Drawn;
 
     /// <summary>Set the fields to draw from; builds the six roots now. The quadtree does not own the fields.</summary>
     public void Initialise(MoonHeightField height, MoonShadingField shading)
@@ -337,6 +350,7 @@ public class TerrainQuadtree : MonoBehaviour
         heightField = height;
         shadingField = shading;
         radius = body.radius;
+        selector.Radius = radius;
         for (int f = 0; f < 6; f++)
         {
             roots[f] = new Node(f, 0, 0, 0, null);
@@ -385,9 +399,7 @@ public class TerrainQuadtree : MonoBehaviour
         building.Clear();
         foreach (Node n in loaded)
             DestroyMesh(n);
-        loaded.Clear();
-        requests.Clear();
-        Array.Clear(roots, 0, roots.Length);
+        selector.Clear();
     }
 
     void LateUpdate()
@@ -400,7 +412,7 @@ public class TerrainQuadtree : MonoBehaviour
         watch.Restart();
         double now = Time.realtimeSinceStartupAsDouble;
         PrepareFrame();
-        cameraBody = SceneToBody(cam.transform.position);
+        double3 cameraBody = SceneToBody(cam.transform.position);
         Vector3 centre = BodyToScene(double3.zero).ToVector3();
         Shader.SetGlobalVector(BodyCentreId, centre);
         Shader.SetGlobalVector(BodyShadowSphereId, new Vector4(centre.x, centre.y, centre.z, (float)lowestGround));
@@ -416,138 +428,37 @@ public class TerrainQuadtree : MonoBehaviour
             Shader.SetGlobalVector(HeightParamsId, Vector4.zero);
 
         Collect(now);
-        requests.Clear();
-        Drawn.Clear();
-        foreach (Node root in roots)
-            Select(root, now);
+        selector.maxLevel = maxLevel;
+        selector.splitDistance = splitDistance;
+        selector.mergeHysteresis = mergeHysteresis;
+        selector.keepSeconds = keepSeconds;
+        selector.maxChunks = maxChunks;
+        selector.maxAncestors = maxAncestors;
+        selector.standInBehindHorizon = standInBehindHorizon;
+        selector.MinSurfaceRadius = minSurfaceRadius;
+        // The view cone only orders the builds: the half angle to the frame's corner, and a margin.
+        Vector3 viewBody = Quaternion.Inverse(sceneRotation) * cam.transform.forward;
+        double corner = Math.Atan(Math.Tan(cam.fieldOfView * 0.5 * Mathf.Deg2Rad) * Math.Sqrt(1.0 + (double)cam.aspect * cam.aspect));
+        selector.SetCamera(cameraBody, new double3(viewBody.x, viewBody.y, viewBody.z), corner + buildViewMargin * Mathf.Deg2Rad);
+        selector.Select(now);
         Draw();
         StartBuilds();
-        Evict(now);
+        selector.Evict(now);
         MillisecondsLastFrame = watch.Elapsed.TotalMilliseconds;
         MaxMillisecondsPerFrame = Math.Max(MaxMillisecondsPerFrame, MillisecondsLastFrame);
     }
 
     public void ResetStatistics() => MaxMillisecondsPerFrame = 0;
 
-    // ---- selection --------------------------------------------------------------------
-
-    /// <summary>Is a chunk wholly behind the horizon, seen from the camera over the lowest ground?</summary>
-    bool Hidden(Node n)
-    {
-        double d = math.length(cameraBody);
-        double r0 = minSurfaceRadius;
-        if (d <= r0)
-            return false;
-        double horizon = Math.Sqrt(d * d - r0 * r0);
-        double top = math.length(n.centre) + n.boundRadius;
-        double beyond = Math.Sqrt(Math.Max(0, top * top - r0 * r0));
-        return math.distance(cameraBody, n.centre) - n.boundRadius > horizon + beyond;
-    }
-
-    double Distance(Node n) => Math.Max(0, math.distance(cameraBody, n.centre) - n.boundRadius);
-
-    void Select(Node n, double now)
-    {
-        n.lastUsed = now;
-        if (Hidden(n))
-        {
-            n.split = false;
-            return;
-        }
-        double factor = n.split ? splitDistance * mergeHysteresis : splitDistance;
-        if (n.level < maxLevel && Distance(n) < factor * n.size)
-        {
-            n.children ??= CreateChildren(n);
-            if (ChildrenReady(n, now, true))
-            {
-                SelectChildren(n, now);
-                return;
-            }
-        }
-        if (n.state == Node.State.Ready)
-        {
-            n.split = false;
-            Drawn.Add(n);
-            return;
-        }
-        // An inner chunk dropped to keep under maxChunks: rebuild it, and draw its children meanwhile.
-        if (n.state == Node.State.Empty)
-            requests.Add(n);
-        if (n.children != null && ChildrenReady(n, now, false))
-            SelectChildren(n, now);
-        else
-            n.split = false;
-    }
-
-    /// <summary>
-    /// Can every child be drawn: built, or dropped with children that can be drawn instead?
-    /// Requests the missing ones if asked.
-    /// </summary>
-    bool ChildrenReady(Node n, double now, bool request)
-    {
-        bool ready = true;
-        foreach (Node c in n.children)
-        {
-            c.lastUsed = now;
-            if (!Covered(c))
-            {
-                ready = false;
-                if (request && c.state == Node.State.Empty)
-                    requests.Add(c);
-            }
-        }
-        return ready;
-    }
-
-    static bool Covered(Node n)
-    {
-        if (n.state == Node.State.Ready)
-            return true;
-        if (n.children == null)
-            return false;
-        foreach (Node c in n.children)
-            if (!Covered(c))
-                return false;
-        return true;
-    }
-
-    void SelectChildren(Node n, double now)
-    {
-        n.split = true;
-        foreach (Node c in n.children)
-            Select(c, now);
-    }
-
-    Node[] CreateChildren(Node n)
-    {
-        var children = new Node[4];
-        for (int c = 0; c < 4; c++)
-        {
-            var child = new Node(n.face, n.level + 1, 2 * n.i + (c & 1), 2 * n.j + (c >> 1), n);
-            InitialiseNode(child);
-            children[c] = child;
-        }
-        return children;
-    }
-
-    void InitialiseNode(Node n)
-    {
-        var grid = new TerrainTileGrid(1 << n.level, QuadsPerChunk);
-        n.size = grid.TileSize(radius);
-        n.pivot = grid.Pivot(new TileKey(n.face, n.i, n.j), radius);
-        // Until built: the pivot and a sphere around the chunk and its relief.
-        n.centre = n.pivot;
-        n.boundRadius = n.size * 0.75 + 0.02 * radius;
-    }
-
     // ---- building -----------------------------------------------------------------------
 
     void StartBuilds()
     {
+        List<Node> requests = selector.Requests;
         if (building.Count >= maxJobs || requests.Count == 0)
             return;
-        // Coarse levels first (they fill gaps), then nearest.
-        requests.Sort((a, b) => a.level != b.level ? a.level.CompareTo(b.level) : Distance(a).CompareTo(Distance(b)));
+        // In view first, then coarse levels, then nearest.
+        selector.SortRequests();
         foreach (Node n in requests)
         {
             if (building.Count >= maxJobs)
@@ -561,7 +472,7 @@ public class TerrainQuadtree : MonoBehaviour
     void Schedule(Node n)
     {
         if (n.size == 0)
-            InitialiseNode(n);
+            TerrainChunkSelector.InitialiseNode(n, radius);
         var grid = new TerrainTileGrid(1 << n.level, QuadsPerChunk);
         int m = grid.PointsPerFace;
         n.tanU = new NativeArray<double>(Ext, Allocator.Persistent);
@@ -733,47 +644,6 @@ public class TerrainQuadtree : MonoBehaviour
         2 => (Side - 1) * Side + k,
         _ => k * Side,
     };
-
-    void Evict(double now)
-    {
-        // Chunks not used this frame and without loaded children, least recently used first.
-        scratch.Clear();
-        foreach (Node n in loaded)
-            if (n.level > 0 && n.lastUsed < now &&
-                (n.children == null || Array.TrueForAll(n.children, c => c.state == Node.State.Empty)))
-                scratch.Add(n);
-        scratch.Sort((a, b) => a.lastUsed.CompareTo(b.lastUsed));
-        foreach (Node n in scratch)
-        {
-            if (now - n.lastUsed < keepSeconds && loaded.Count <= maxChunks)
-                break;
-            DestroyMesh(n);
-            n.children = null;
-            loaded.Remove(n);
-            if (n.parent != null && n.parent.children != null &&
-                Array.TrueForAll(n.parent.children, c => c.state == Node.State.Empty))
-                n.parent.children = null;
-        }
-        if (loaded.Count <= maxChunks)
-            return;
-
-        // Still over: drop inner chunks covered by their drawn children, finest first. They
-        // are only needed again when the camera backs away, and their children are drawn
-        // until they are rebuilt.
-        scratch.Clear();
-        foreach (Node n in loaded)
-            if (n.level > 0 && n.split && n.children != null &&
-                Array.TrueForAll(n.children, c => c.state == Node.State.Ready))
-                scratch.Add(n);
-        scratch.Sort((a, b) => b.level.CompareTo(a.level));
-        foreach (Node n in scratch)
-        {
-            if (loaded.Count <= maxChunks)
-                break;
-            DestroyMesh(n);
-            loaded.Remove(n);
-        }
-    }
 
     // ---- drawing --------------------------------------------------------------------------
 
