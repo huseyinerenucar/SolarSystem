@@ -19,6 +19,8 @@ public class VehicleCamera : MonoBehaviour
     public float followRate = 2f;
     [Tooltip("Least height of the outside camera above the ground, metres.")]
     public float groundClearance = 0.5f;
+    [Tooltip("Radius swept by the outside camera to keep its near plane clear, metres.")]
+    [Min(0.01f)] public float collisionRadius = 0.3f;
 
     /// <summary>View angles: outside, about the vehicle's heading; on board, about its axes. Degrees.</summary>
     [HideInInspector] public float yaw, pitch;
@@ -27,6 +29,7 @@ public class VehicleCamera : MonoBehaviour
 
     const float OutsidePitch = 18f;
     const double PivotHeight = 1.2;
+    const float BoomReturnTime = 0.5f;
 
     FreeCamera free;
     Rigidbody rb;
@@ -35,6 +38,8 @@ public class VehicleCamera : MonoBehaviour
     InterpolatedBody drawn;
     CelestialBody body;
     readonly List<Collider> switchedOff = new();
+    readonly RaycastHit[] boomHits = new RaycastHit[128];
+    double boomLength;
     // Heading the outside camera looks along, body axes.
     Vector3 heading;
 
@@ -76,6 +81,7 @@ public class VehicleCamera : MonoBehaviour
                 switchedOff.Add(c);
             }
         heading = Vector3.zero;
+        boomLength = distance;
         if (bring)
         {
             yaw = 0f;
@@ -212,8 +218,31 @@ public class VehicleCamera : MonoBehaviour
         Quaternion look = Quaternion.LookRotation(heading, up) * Quaternion.Euler(pitch, yaw, 0f);
         Vector3D pivot = at + vertical * PivotHeight;
         Vector3D back = new(look * Vector3.back);
-        Vector3D eye = pivot + back * Boom(pivot, back);
+        double limit = Boom(pivot, back);
+        if (!Showroom)
+        {
+            Vector3 start = BodyAxes.ToScene(body, station.gameObject.scene, pivot);
+            limit = ObstacleLimit(start, toScene * back.ToVector3(), limit);
+            // Retract immediately, but ease back out even while the simulation is paused.
+            if (limit > boomLength)
+                limit -= (limit - boomLength) * Mathf.Exp(-Time.unscaledDeltaTime / BoomReturnTime);
+        }
+        boomLength = limit;
+        Vector3D eye = pivot + back * boomLength;
         transform.SetPositionAndRotation(BodyAxes.ToScene(body, gameObject.scene, eye), toScene * look);
+    }
+
+    double ObstacleLimit(Vector3 start, Vector3 direction, double limit)
+    {
+        PhysicsScene physics = PhysicsIsland.PhysicsOf(station.gameObject.scene);
+        int count = physics.SphereCast(start, collisionRadius, direction, boomHits, (float)limit,
+            ~0, QueryTriggerInteraction.Ignore);
+        Rigidbody vehicle = station.Vehicle.Body;
+        // Multi-hit sweeps are unordered and can include several parts of our own vehicle.
+        for (int i = 0; i < count; i++)
+            if (boomHits[i].distance < limit && boomHits[i].rigidbody != vehicle)
+                limit = boomHits[i].distance;
+        return limit;
     }
 
     /// <summary>How far back the camera can go before the ground comes closer than <see cref="groundClearance"/>.</summary>
