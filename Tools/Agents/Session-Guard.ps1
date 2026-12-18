@@ -2,7 +2,8 @@
 .SYNOPSIS
 Keeps the Claude sessions that share this checkout out of each other's way. Runs as a hook
 (.claude/settings.json); also by hand: -Status shows who holds what; -Release, run from a session's
-own shell tool, gives up that session's editor lock and file claims (by hand: -Release -Session <id>).
+own shell tool, gives up that session's editor lock and file claims (by hand: -Release -Session <id>);
+-Classify '<command>' says whether a shell command would take the editor lock.
 
 .DESCRIPTION
 One Unity editor and one working tree serve every session.
@@ -28,6 +29,7 @@ param(
     [switch]$Status,
     [switch]$Release,
     [string]$Session,
+    [string]$Classify,
     [int]$IdleSeconds = 120,
     [int]$PlaySeconds = 900,
     [int]$BusySeconds = 2400,
@@ -69,6 +71,21 @@ function Test-Running {
         $out = & unity command test status --project-path $root 2>$null | Out-String
         return $out -match 'status:\s*running'
     } catch { return $false }
+}
+
+# The commands in a shell call that change the editor's state. Only where a command can start
+# (line start, after ; & | ( or do/then/else), so that the words inside a commit message or an
+# echo do not count. Test-SessionGuard.ps1 holds the cases.
+function Get-EditorChanges([string]$command) {
+    $at = '(?<=^|[;&|(\r\n]\s*|\b(?:do|then|else)\s+)(?:&\s*)?["'']?[^\s"'';|&]*'
+    return [regex]::Matches($command, $at + 'unity(\.exe)?["'']?\s+command\s+(test\s+run|editor\.playmode\s+\w+|script\s+(recompile(?!_status)|eval)|capture\s+\w+)|' +
+        $at + 'Run-Tests\.ps1(?![^\r\n|;&]*-List)|-File\s+["'']?[^\s"'']*Run-Tests\.ps1(?![^\r\n|;&]*-List)|Unity\.exe["'']?\s[^\r\n]*-batchmode', 'IgnoreCase')
+}
+
+if ($PSBoundParameters.ContainsKey('Classify')) {
+    $found = Get-EditorChanges $Classify
+    if ($found.Count -gt 0) { 'changes' } else { 'reads' }
+    return
 }
 
 function Refuse([string]$message) {
@@ -133,7 +150,8 @@ try {
                 $claim | Add-Member -NotePropertyName warned -NotePropertyValue $me -Force
                 $refuse = "Another session ($(Short $claim.session)) edited $relative $([int]((Age $claim.time) / 60)) min ago and its change is not committed. " +
                     "Agree with it first (ListAgents, SendMessage) or make your change in a worktree (Tools/Agents/New-AgentWorktree.ps1). " +
-                    "If the edit must go here, repeat it: it goes through and the file becomes yours."
+                    "If the edit must go here, repeat it: it goes through and the file becomes yours." +
+                    $(if ($relative -match '\.md$') { " A document shared by several sessions is committed right after it is edited (git add that path only), so ask that session to commit its change first; then this edit is not refused and each session's text lands in its own commit." } else { '' })
             }
         }
         if (-not $refuse) { $table[$relative] = [pscustomobject]@{ session = $me; time = (Stamp $now) } }
@@ -144,11 +162,7 @@ try {
 
     $command = "$($call.tool_input.command)"
     $lock = Read-Json $lockPath
-    # Only where a command can start (line start, after ; & | ( or do/then/else), so that the
-    # words inside a commit message or an echo do not count.
-    $at = '(?<=^|[;&|(\r\n]\s*|\b(?:do|then|else)\s+)(?:&\s*)?["'']?[^\s"'';|&]*'
-    $changes = [regex]::Matches($command, $at + 'unity(\.exe)?["'']?\s+command\s+(test\s+run|editor\.playmode\s+\w+|script\s+(recompile(?!_status)|eval)|capture\s+\w+)|' +
-        $at + 'Run-Tests\.ps1(?![^\r\n|;&]*-List)|-File\s+["'']?[^\s"'']*Run-Tests\.ps1(?![^\r\n|;&]*-List)|' + $at + 'Unity\.exe["'']?\s[^\r\n]*-batchmode', 'IgnoreCase')
+    $changes = Get-EditorChanges $command
 
     if ($Event -eq 'Pre' -and $command -match 'Session-Guard\.ps1["'']?\s+-Release(?!\s+-Session)') {
         Clear-Session $me
