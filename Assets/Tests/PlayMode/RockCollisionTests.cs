@@ -102,8 +102,7 @@ public class RockCollisionTests
         Assert.IsNull(rock.GetComponentInParent<SaveId>());
     }
 
-    [UnityTest]
-    public IEnumerator BodyRestsOnRockAcrossIslandTransferThenFallsToTerrain()
+    MoonSurface MakeMoon(out SimulationLoop loop, out RockInstance rock, out RockColliders colliders)
     {
         SceneFrame.Reset();
         GameObject root = Make("Moon");
@@ -118,7 +117,7 @@ public class RockCollisionTests
 
         var controller = Make("Frame Controller").AddComponent<FloatingOriginController>();
         controller.SurfaceBody = moon;
-        var loop = Make("Simulation Loop").AddComponent<SimulationLoop>();
+        loop = Make("Simulation Loop").AddComponent<SimulationLoop>();
         loop.AdvanceInUpdate = false;
         loop.FloatingOrigin = controller;
         loop.SetSpeed(1f);
@@ -127,14 +126,27 @@ public class RockCollisionTests
         controller.SwitchFrame(ReferenceFrame.BodyFixed(moon, Vector3D.forward * Radius));
         controller.Reference = Make("Reference").transform;
         surface.Director.focus = Make("Focus").transform;
-        RockInstance rock = MakeRocks(out RockColliders colliders);
+        rock = MakeRocks(out colliders);
 
-        // A station without wheels lets the chassis collider alone support the body.
+        return surface;
+    }
+
+    // A station without wheels lets the chassis collider alone support the body.
+    GameObject MakeProbe(MoonSurface surface)
+    {
         GameObject vehicle = Make("Probe");
         vehicle.AddComponent<BoxCollider>().size = Vector3.one * (2 * HalfHeight);
         vehicle.AddComponent<Rigidbody>();
         vehicle.AddComponent<GravityBody>();
         vehicle.AddComponent<DriveStation>().surface = surface;
+        return vehicle;
+    }
+
+    [UnityTest]
+    public IEnumerator BodyRestsOnRockAcrossIslandTransferThenFallsToTerrain()
+    {
+        MoonSurface surface = MakeMoon(out SimulationLoop loop, out RockInstance rock, out RockColliders colliders);
+        GameObject vehicle = MakeProbe(surface);
         Vector3 dir = rock.position.normalized;
         Rigidbody rb = surface.Drop(vehicle, Mathf.Asin(dir.y) * Mathf.Rad2Deg,
             Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, 0, 3f, 1f);
@@ -155,5 +167,53 @@ public class RockCollisionTests
         rb.WakeUp();
         yield return Settle(loop);
         Assert.AreEqual(HalfHeight, Height(rb), 0.03, "With rocks removed the body should rest on terrain");
+    }
+
+    [UnityTest]
+    public IEnumerator BodyStandingInRockIsNotThrownAndRockCollidesAfterItLeaves()
+    {
+        MoonSurface surface = MakeMoon(out SimulationLoop loop, out RockInstance rock, out RockColliders colliders);
+        GameObject vehicle = MakeProbe(surface);
+        Vector3 dir = rock.position.normalized;
+        // On the ground at the rock's place: inside the rock, as after an old save.
+        Rigidbody rb = surface.Drop(vehicle, Mathf.Asin(dir.y) * Mathf.Rad2Deg,
+            Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, 0, HalfHeight + 0.02f, 1f);
+        Assert.IsFalse(PhysicsIsland.IsIsland(vehicle.scene));
+
+        PhysicsScene physics = PhysicsIsland.PhysicsOf(vehicle.scene);
+        var hits = new RaycastHit[8];
+        int held = 0;
+        for (int steps = 0; steps < 100;)
+        {
+            int done = loop.Advance(loop.PhysicsStep);
+            steps += done;
+            if (loop.HeldLastFrame)
+            {
+                Assert.Less(++held, 1000, "A step gate never opened");
+                yield return null;
+            }
+            if (done > 0)
+                Assert.Less(rb.linearVelocity.magnitude, 0.5f, $"Thrown out of the rock at step {steps}");
+        }
+        Assert.AreEqual(HalfHeight, Height(rb), 0.03, "The body should stay on the terrain inside the rock");
+        Assert.Less(rb.linearVelocity.magnitude, 0.05f);
+        int count = physics.SphereCast(rb.position + rb.transform.up * 5f, 0.04f, -rb.transform.up, hits, 10f,
+            ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            Assert.IsFalse(RockColliders.IsRock(hits[i].collider), "The rock got its collider around the body");
+
+        // Lifted clear of the rock, the body falls back onto it.
+        rb.transform.position += rb.transform.up * (rock.diameter + 1f);
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        Physics.SyncTransforms();
+        rb.WakeUp();
+        yield return Settle(loop);
+        CheckSupport(rb, HalfHeight + (1 - Burial) * rock.diameter);
+        count = physics.SphereCast(rb.position, 0.04f, -rb.transform.up, hits, 1f, ~0, QueryTriggerInteraction.Ignore);
+        bool onRock = false;
+        for (int i = 0; i < count; i++)
+            onRock |= RockColliders.IsRock(hits[i].collider);
+        Assert.IsTrue(onRock, "IsRock should know the collider under the body");
     }
 }
