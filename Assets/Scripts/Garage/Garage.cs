@@ -67,6 +67,8 @@ public class Garage : MonoBehaviour
 
     readonly List<PlacedPart> ghost = new();
     readonly HashSet<int> picked = new();
+    // The vehicle's design the draft was made from.
+    VehicleDesign draftOf;
 
     void Awake()
     {
@@ -145,6 +147,7 @@ public class Garage : MonoBehaviour
             return;
         }
         HandleView();
+        SyncDraft();
         if (Job != null)
         {
             ghost.Clear();
@@ -209,7 +212,7 @@ public class Garage : MonoBehaviour
         vehicleCamera.distance = Mathf.Max(vehicleCamera.distance, 8f);
         vehicleCamera.Attach(station);
         Vehicle = vehicle;
-        Draft = new GarageDraft(PartCatalogue.Main, vehicle.Design);
+        Redraft();
         Selected = null;
         SelectedGroup = null;
         Turns = Vector3Int.zero;
@@ -266,6 +269,11 @@ public class Garage : MonoBehaviour
     {
         if (picked.Count == 0)
             return "Shift+click parts first";
+        if (Draft.CheckCapture(picked) is string refused)
+        {
+            picked.Clear();
+            return refused;
+        }
         PartTrade.Instance.Stock.Groups.Add(Draft.Capture(name, picked));
         int count = picked.Count;
         picked.Clear();
@@ -295,9 +303,47 @@ public class Garage : MonoBehaviour
         if (job == null)
             return "No work under way";
         PartTrade.Instance.CancelAssembly(job);
+        // A renewal leaves the design as it is: the draft being edited stays.
         if (!job.IsRenewal)
-            Draft = new GarageDraft(PartCatalogue.Main, Vehicle.Design);
+            Redraft();
         return $"{Vehicle.name}: {job.Work} cancelled, its parts are back in the workshop";
+    }
+
+    /// <summary>Start the draft again from the vehicle as it is now; the picked parts and the ghost belonged to the old one.</summary>
+    void Redraft()
+    {
+        draftOf = Vehicle.Design;
+        Draft = new GarageDraft(PartCatalogue.Main, draftOf);
+        picked.Clear();
+        ghost.Clear();
+        Hovered = -1;
+    }
+
+    /// <summary>
+    /// The vehicle changed under the open garage (its work ended): the draft still held the design
+    /// from before, which would show the new parts as removed and start the work back.
+    /// </summary>
+    void SyncDraft()
+    {
+        if (Draft == null || ReferenceEquals(Vehicle.Design, draftOf))
+            return;
+        if (Vehicle.Design.SameParts(draftOf))
+            draftOf = Vehicle.Design;
+        else
+            Redraft();
+    }
+
+    /// <summary>Undo the last edit. The picked parts are indices into the design, so they are dropped.</summary>
+    public void Undo()
+    {
+        if (Draft != null && Job == null && Draft.Undo())
+            picked.Clear();
+    }
+
+    public void Redo()
+    {
+        if (Draft != null && Job == null && Draft.Redo())
+            picked.Clear();
     }
 
     void HandleView()
@@ -324,9 +370,9 @@ public class Garage : MonoBehaviour
         if (Ctrl)
         {
             if (undoAction.WasPressedThisFrame())
-                Draft.Undo();
+                Undo();
             if (redoAction.WasPressedThisFrame())
-                Draft.Redo();
+                Redo();
             return;
         }
         if (turnX.WasPressedThisFrame())
@@ -417,6 +463,8 @@ public class Garage : MonoBehaviour
     {
         if (!IsOpen || Vehicle == null || !Vehicle.TryGetComponent(out InterpolatedBody drawn))
             return;
+        // PartTrade finishes work in its LateUpdate, before this one.
+        SyncDraft();
         Matrix4x4 toScene = Matrix4x4.TRS(drawn.DrawnPosition, drawn.DrawnRotation, Vector3.one);
         foreach (PlacedPart p in ghost)
             Draw(toScene, p, GhostFits ? fits : refused, 0.005f);

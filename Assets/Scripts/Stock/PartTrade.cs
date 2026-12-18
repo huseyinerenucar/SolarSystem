@@ -70,6 +70,8 @@ public class PartTrade : MonoBehaviour
     public StockLocation Depot => StockLocation.Site(DepotSite);
     public PartLedger Ledger => Stock.Ledger;
     public PartMarket Market => Stock.Market;
+    /// <summary>The body the sites are on; valid once <see cref="Ready"/>.</summary>
+    public CelestialBody Body => surface.Body;
 
     void Awake()
     {
@@ -149,8 +151,9 @@ public class PartTrade : MonoBehaviour
                 continue;
             }
             vehicle.Busy = BusyText(job);
-            // The clock's save holds the job's event; a save without it gets a new one.
-            if (Event(job) == null && SimulationLoop.Instance != null && job.end > SimulationLoop.Instance.Clock.Time)
+            // The clock's save holds the job's event; a save without it gets a new one, unless the
+            // event has fired already (a save between it and the LateUpdate that ends the work).
+            if (Event(job) == null && SimulationLoop.Instance != null && !SimulationLoop.Instance.Clock.IsDue(job.end))
                 SimulationLoop.Instance.Clock.Schedule(EventName(job), job.end);
         }
     }
@@ -414,11 +417,13 @@ public class PartTrade : MonoBehaviour
     void FinishAssemblies()
     {
         SimulationLoop loop = SimulationLoop.Instance;
-        if (loop == null || loop.Stepping)
+        // No copy of the list on the frames without work.
+        if (loop == null || loop.Stepping || Stock.Jobs.Count == 0)
             return;
         foreach (AssemblyJob job in Stock.Jobs.ToArray())
         {
-            if (loop.Clock.Time < job.end)
+            // As the job's clock event: it stops fast-forward, and the work must be done by then.
+            if (!loop.Clock.IsDue(job.end))
                 continue;
             VehicleAssembly vehicle = VehicleOf(job);
             if (vehicle == null || !vehicle.Design.SameParts(job.from))
@@ -526,6 +531,67 @@ public class PartTrade : MonoBehaviour
             go.transform.localScale = scale;
             if (material != null)
                 go.GetComponent<Renderer>().sharedMaterial = material;
+        }
+    }
+}
+
+/// <summary>
+/// Whether a loose part can be carried home (stage 4.1): crated on its own, it must stand in a
+/// cargo space of the vehicle, as <see cref="VehicleAssembly.TryPlaceCargo(Vector3, out Vector3)"/>
+/// places cargo on an empty vehicle. Pure C#, from the design alone.
+/// </summary>
+public static class PartCarrying
+{
+    /// <summary>Whether cargo of this size can be secured on an empty vehicle of this design.</summary>
+    public static bool Fits(Vector3 size, VehicleDesign design, PartCatalogue catalogue)
+    {
+        foreach (PlacedPart p in design.parts)
+        {
+            PartDefinition d = catalogue.Find(p.part);
+            if (d == null || d.cargoSpace.size == Vector3.zero)
+                continue;
+            Bounds space = p.ToVehicle(d.cargoSpace);
+            var box = new Bounds(new Vector3(space.center.x, space.min.y + 0.5f * size.y, space.center.z), size);
+            if (Vector3.Min(space.size, size) == size && IsFree(box, p, design, catalogue))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether one of this part, in its crate, can be secured on an empty vehicle of this design.</summary>
+    public static bool Fits(PartDefinition part, VehicleDesign design, PartCatalogue catalogue) =>
+        Fits(PartPacking.Crate(new[] { (part, 1) }).size, design, catalogue);
+
+    /// <summary>True if there are vehicles and none of them can carry the part: it would wait at the depot.</summary>
+    public static bool TooLarge(PartDefinition part, IReadOnlyList<VehicleDesign> designs, PartCatalogue catalogue)
+    {
+        for (int i = 0; i < designs.Count; i++)
+            if (Fits(part, designs[i], catalogue))
+                return false;
+        return designs.Count > 0;
+    }
+
+    static bool IsFree(Bounds box, PlacedPart under, VehicleDesign design, PartCatalogue catalogue)
+    {
+        foreach (PlacedPart p in design.parts)
+        {
+            if (p.Equals(under))
+                continue;
+            PartDefinition d = catalogue.Find(p.part);
+            if (d == null)
+                continue;
+            if (d.clearance.size != Vector3.zero && Overlaps(p.ToVehicle(d.clearance)))
+                return false;
+            foreach (PartShape s in d.Shapes)
+                if (s.collider && Overlaps(p.ToVehicle(s.Bounds)))
+                    return false;
+        }
+        return true;
+
+        bool Overlaps(Bounds other)
+        {
+            Vector3 depth = Vector3.Min(box.max, other.max) - Vector3.Max(box.min, other.min);
+            return Mathf.Min(depth.x, depth.y, depth.z) > 1e-3f;
         }
     }
 }

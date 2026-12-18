@@ -221,9 +221,26 @@ public sealed class GarageDraft
             PlaceAll(new List<PlacedPart> { p, other });
     }
 
-    /// <summary>Keep design order and use the first selected part in that order as the origin.</summary>
+    /// <summary>
+    /// Why these parts cannot be captured, or null: an index picked before an undo or a redo may
+    /// no longer be in the design.
+    /// </summary>
+    public string CheckCapture(IEnumerable<int> indices)
+    {
+        foreach (int i in indices)
+            if (i < 0 || i >= design.parts.Count)
+                return "A picked part is no longer in the design; pick the parts again";
+        return null;
+    }
+
+    /// <summary>
+    /// Keep design order and use the first selected part in that order as the origin. Throws
+    /// <see cref="System.ArgumentException"/> where <see cref="CheckCapture"/> refuses.
+    /// </summary>
     public SubAssembly Capture(string name, IEnumerable<int> indices)
     {
+        if (CheckCapture(indices) is string refused)
+            throw new System.ArgumentException(refused, nameof(indices));
         var selected = new SortedSet<int>(indices);
         var parts = new List<PlacedPart>(selected.Count);
         var origin = Vector3Int.zero;

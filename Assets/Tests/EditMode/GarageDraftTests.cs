@@ -210,6 +210,28 @@ public class GarageDraftTests
     }
 
     [Test]
+    public void CaptureRefusesAPartAnUndoTookAway()
+    {
+        var draft = new GarageDraft(Catalogue, Starter);
+        int added = Starter.parts.Count;
+        draft.Place(new PlacedPart("camera", new(3, 9, 3)));
+        Assert.IsNull(draft.CheckCapture(new[] { 0, added }));
+        Assert.AreEqual(2, draft.Capture("Pair", new[] { 0, added }).Parts.Count);
+
+        // The index picked before the undo points past the design now.
+        Assert.IsTrue(draft.Undo());
+        StringAssert.Contains("no longer in the design", draft.CheckCapture(new[] { 0, added }));
+        var refused = Assert.Throws<System.ArgumentException>(() => draft.Capture("Pair", new[] { 0, added }));
+        StringAssert.Contains("no longer in the design", refused.Message);
+        Assert.IsNotNull(draft.CheckCapture(new[] { -1 }));
+        Assert.IsNull(draft.CheckCapture(new[] { 0 }));
+        Assert.AreEqual(Starter.parts.Count, draft.Design.parts.Count, "a refused capture changed the draft");
+
+        Assert.IsTrue(draft.Redo());
+        Assert.IsNull(draft.CheckCapture(new[] { added }));
+    }
+
+    [Test]
     public void CapturedWheelRoundTripsAndSnapsBackIntoPlace()
     {
         var draft = new GarageDraft(Catalogue, Starter);
