@@ -185,6 +185,8 @@ public class PartDefinition : ScriptableObject
     public Bounds clearance;
     [Tooltip("Where solid cargo can be secured, in the part's axes. Size 0: none.")]
     public Bounds cargoSpace;
+    [Tooltip("Direct capacity of the lashings at the cargo space, N (0: the cargo is held by friction alone).")]
+    [Min(0f)] public float cargoTieDown;
     [Tooltip("What is drawn and what collides. Empty for a profile part: a box or tube of its outer size.")]
     public PartShape[] shapes = Array.Empty<PartShape>();
     [Tooltip("Profile parts without shapes: the look of the prism. Wheels: of the tyre.")] public Material surface;

@@ -123,6 +123,21 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
         GetComponent<SuspensionVehicle>().Resettle();
     }
 
+    /// <summary>
+    /// Weigh the vehicle again while it moves, after cargo broke loose from it: the new centre of
+    /// mass takes the velocity of that point of the body, the spin stays, and the wheels keep what
+    /// they carry from step to step (unlike <see cref="Reweigh"/>, which settles a vehicle at rest).
+    /// </summary>
+    public void ReweighInMotion()
+    {
+        var rb = GetComponent<Rigidbody>();
+        Vector3 omega = rb.angularVelocity, velocity = rb.linearVelocity, centre = rb.worldCenterOfMass;
+        // PhysX keeps the velocity of the centre of mass, wherever that moves.
+        Weigh();
+        rb.linearVelocity = velocity + Vector3.Cross(omega, rb.worldCenterOfMass - centre);
+        rb.angularVelocity = omega;
+    }
+
     void Weigh()
     {
         PartMass.Recompute(GetComponent<Rigidbody>());
@@ -219,19 +234,48 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
 
     /// <summary>
     /// Where solid cargo of this size can be secured: its centre in the vehicle's axes, standing on
-    /// the first part with a cargo space that is large enough and not taken up by other parts.
+    /// a part with a cargo space that is large enough and not taken up by other parts.
     /// </summary>
-    public bool TryPlaceCargo(Vector3 size, out Vector3 centre)
+    public bool TryPlaceCargo(Vector3 size, out Vector3 centre) => TryPlaceCargo(size, out centre, out _);
+
+    /// <summary>
+    /// As <see cref="TryPlaceCargo(Vector3, out Vector3)"/>, with the lashing capacity of the place
+    /// (<see cref="PartDefinition.cargoTieDown"/>, N). The best tied-down place that fits is
+    /// taken; among equal ones, the first in the design.
+    /// </summary>
+    public bool TryPlaceCargo(Vector3 size, out Vector3 centre, out float tieDown)
+    {
+        centre = default;
+        tieDown = -1f;
+        foreach (PlacedPart p in Design.parts)
+        {
+            PartDefinition d = catalogue.Get(p.part);
+            if (d.cargoSpace.size == Vector3.zero || d.cargoTieDown <= tieDown)
+                continue;
+            Bounds space = p.ToVehicle(d.cargoSpace);
+            var at = new Vector3(space.center.x, space.min.y + 0.5f * size.y, space.center.z);
+            if (Vector3.Min(space.size, size) == size && IsFree(new Bounds(at, size), p))
+            {
+                centre = at;
+                tieDown = d.cargoTieDown;
+            }
+        }
+        if (tieDown >= 0f)
+            return true;
+        tieDown = 0f;
+        return false;
+    }
+
+    /// <summary>Lashing capacity of the cargo space that holds a point (vehicle axes), N; 0 if none does.</summary>
+    public float TieDownAt(Vector3 point)
     {
         foreach (PlacedPart p in Design.parts)
         {
-            Bounds space = p.ToVehicle(catalogue.Get(p.part).cargoSpace);
-            centre = new Vector3(space.center.x, space.min.y + 0.5f * size.y, space.center.z);
-            if (Vector3.Min(space.size, size) == size && IsFree(new Bounds(centre, size), p))
-                return true;
+            PartDefinition d = catalogue.Get(p.part);
+            if (d.cargoSpace.size != Vector3.zero && p.ToVehicle(d.cargoSpace).Contains(point))
+                return d.cargoTieDown;
         }
-        centre = default;
-        return false;
+        return 0f;
     }
 
     bool IsFree(Bounds box, PlacedPart under)

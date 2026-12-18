@@ -57,6 +57,8 @@ public static class PartCatalogueBuilder
         PartDefinition deck = Fixed("deck-1000", "Deck Panel", 12, Vector3.zero, bay, 250);
         deck.shapes = new[] { Box(Vector3.zero, bay, white) };
         deck.attachPoints = BayPoints();
+        // A bare panel: cargo stands on it but nothing ties it down (stage 4.3).
+        deck.cargoSpace = new Bounds(new Vector3(0, 0.125f + 0.4f, 0), new Vector3(1, 0.8f, 1));
         parts.Add(deck);
         PartDefinition battery = Fixed("battery-1000", "Battery Bay", 150, Vector3.zero, bay, 6000);
         battery.shapes = new[] { Box(Vector3.zero, bay, foil) };
@@ -65,6 +67,9 @@ public static class PartCatalogueBuilder
         // a crated spare wheel (0.8 m lying down, 0.84 m with the crate) fits. The space reaches
         // back past the middle so its front edge stays behind the backpack.
         battery.cargoSpace = new Bounds(new Vector3(0, 0.125f + 0.4f, -0.02f), new Vector3(0.86f, 0.8f, 0.86f));
+        // Four lashing points and two 25 mm ratchet straps of 4 kN direct capacity each
+        // (a common 2-part lashing strap's rating, EN 12195-2).
+        battery.cargoTieDown = 8000;
         parts.Add(battery);
 
         parts.Add(Wheel("wheel-mesh-400", "Wheel", false, bare, mesh));

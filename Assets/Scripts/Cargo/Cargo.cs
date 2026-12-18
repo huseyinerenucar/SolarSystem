@@ -19,6 +19,42 @@ public class Cargo : MonoBehaviour
         public float mass;
         /// <summary>Metres.</summary>
         public Vector3 size;
+        /// <summary>Centre of mass from the box's centre, metres, cargo axes (stage 4.3).</summary>
+        public Vector3 centreOfMass;
+        /// <summary>Friction coefficient against a vehicle's deck.</summary>
+        public float friction;
+        /// <summary>Specific force it takes without harm, m/s² (0: it cannot be damaged).</summary>
+        public float fragility;
+        /// <summary>Velocity change above <see cref="fragility"/> that destroys it, m/s.</summary>
+        public float breakDeltaV;
+        /// <summary>0 intact, 1 destroyed.</summary>
+        public float damage;
+
+        /// <summary>
+        /// A packed crate: centre of mass at its middle, a steel-shod crate on an aluminium deck
+        /// (μ 0.3; UNECE CTU Code appendix 2 gives 0.25–0.4 for crates on metal, on Earth), a
+        /// design shock level of 15 g, and 4 m/s of excess shock that wrecks it.
+        /// </summary>
+        public static Item Crate(string id, string displayName, float mass, Vector3 size) => new()
+        {
+            id = id,
+            displayName = displayName,
+            mass = mass,
+            size = size,
+            friction = 0.3f,
+            fragility = 15f * 9.80665f,
+            breakDeltaV = 4f,
+        };
+
+        /// <summary>What the restraint needs to know of it, with the lashings of the place it stands on.</summary>
+        public CargoRestraint.Load Restraint(float tieDown) => new()
+        {
+            mass = mass,
+            size = size,
+            centreOfMass = centreOfMass,
+            friction = friction,
+            tieDown = tieDown,
+        };
     }
 
     static readonly List<Cargo> all = new();
@@ -45,7 +81,9 @@ public class Cargo : MonoBehaviour
         Data = item;
         Standing = GetComponent<StandingCargo>();
         name = item.displayName;
-        gameObject.AddComponent<BoxCollider>().size = item.size;
+        if (!TryGetComponent(out BoxCollider box))
+            box = gameObject.AddComponent<BoxCollider>();
+        box.size = item.size;
         BuildLook(transform, item.size);
     }
 
@@ -79,19 +117,49 @@ public class Cargo : MonoBehaviour
         Destroy(gameObject);
     }
 
+    /// <summary>The item as its owners save it; their state version 2 added the stage 4.3 fields.</summary>
     public static void Write(SaveWriter w, in Item item)
     {
         w.Write(item.id);
         w.Write(item.displayName);
         w.Write(item.mass);
         w.Write(item.size);
+        w.Write(item.centreOfMass);
+        w.Write(item.friction);
+        w.Write(item.fragility);
+        w.Write(item.breakDeltaV);
+        w.Write(item.damage);
     }
 
-    public static Item Read(SaveReader r) => new()
+    /// <summary>
+    /// Read an item written by an owner at <paramref name="version"/>: before 2 it was a box
+    /// with no more than its mass and size, read as an intact crate.
+    /// </summary>
+    public static Item Read(SaveReader r, int version)
     {
-        id = r.ReadString(),
-        displayName = r.ReadString(),
-        mass = r.ReadFloat(),
-        size = r.ReadVector3(),
-    };
+        string id = r.ReadString(), displayName = r.ReadString();
+        float mass = r.ReadFloat();
+        Vector3 size = r.ReadVector3();
+        Item item = Item.Crate(id, displayName, mass, size);
+        if (version < 2)
+            return item;
+        item.centreOfMass = r.ReadVector3();
+        item.friction = r.ReadFloat();
+        item.fragility = r.ReadFloat();
+        item.breakDeltaV = r.ReadFloat();
+        item.damage = r.ReadFloat();
+        if (!(mass > 0f) || !(item.friction >= 0f) || !(item.damage >= 0f && item.damage <= 1f)
+            || Mathf.Abs(item.centreOfMass.x) > 0.5f * size.x || Mathf.Abs(item.centreOfMass.y) > 0.5f * size.y
+            || Mathf.Abs(item.centreOfMass.z) > 0.5f * size.z)
+            throw new System.IO.InvalidDataException($"Cargo '{id}': bad mass, friction, damage or centre of mass.");
+        return item;
+    }
+
+    /// <summary>Damage the cargo took, kept with its other data wherever it goes.</summary>
+    public void SetDamage(float damage)
+    {
+        Item item = Data;
+        item.damage = Mathf.Clamp01(damage);
+        Data = item;
+    }
 }

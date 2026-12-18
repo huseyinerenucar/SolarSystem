@@ -31,9 +31,17 @@ public class StandingCargo : MonoBehaviour, ISaveable
     /// <summary>Stand cargo on the ground at a direction in body axes.</summary>
     public static StandingCargo Place(MoonSurface surface, in Cargo.Item item, double3 direction)
     {
-        GameObject root = BuildForLoad(surface.Body);
+        (Vector3D centre, Quaternion rotation) = Pose(surface, item.size, direction);
+        return Place(surface.Body, item, centre, rotation);
+    }
+
+    /// <summary>Stand cargo at a pose in body axes, such as where loose cargo came to rest.</summary>
+    public static StandingCargo Place(CelestialBody body, in Cargo.Item item, Vector3D centre, Quaternion rotation)
+    {
+        GameObject root = BuildForLoad(body);
         var standing = root.GetComponent<StandingCargo>();
-        (standing.Anchor.bodyPosition, standing.Anchor.bodyRotation) = Pose(surface, item.size, direction);
+        standing.Anchor.bodyPosition = centre;
+        standing.Anchor.bodyRotation = rotation;
         standing.Anchor.Place();
         root.GetComponent<Cargo>().Build(item);
         var entity = root.GetComponent<SaveId>();
@@ -50,7 +58,8 @@ public class StandingCargo : MonoBehaviour, ISaveable
         return (new Vector3D(centre.x, centre.y, centre.z), Quaternion.FromToRotation(Vector3.up, new Vector3((float)up.x, (float)up.y, (float)up.z)));
     }
 
-    public int StateVersion => 1;
+    /// <summary>Version 2: the cargo's stage 4.3 data (<see cref="Cargo.Write"/>).</summary>
+    public int StateVersion => 2;
 
     public void WriteState(SaveWriter w)
     {
@@ -61,7 +70,7 @@ public class StandingCargo : MonoBehaviour, ISaveable
 
     public void ReadState(SaveReader r)
     {
-        Cargo.Item item = Cargo.Read(r);
+        Cargo.Item item = Cargo.Read(r, r.StateVersion);
         Anchor.bodyPosition = r.ReadVector3D();
         Anchor.bodyRotation = r.ReadQuaternion();
         Anchor.Place();

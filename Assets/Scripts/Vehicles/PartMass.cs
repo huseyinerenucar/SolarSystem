@@ -14,6 +14,8 @@ public class PartMass : MonoBehaviour
     [Min(0f)] public float mass = 10f;
     [Tooltip("Optional: mass, centre of mass and inertia come from here instead of the collider.")]
     public PartDefinition definition;
+    [Tooltip("Parts with a BoxCollider: centre of mass from the box's centre, in the part's axes, m (cargo whose mass is off-centre).")]
+    public Vector3 centreOffset;
 
     /// <summary>The definition's mass if there is one, else <see cref="mass"/>.</summary>
     public float Mass => definition != null ? (float)definition.Mass : mass;
@@ -21,7 +23,8 @@ public class PartMass : MonoBehaviour
     /// <summary>
     /// Set <paramref name="body"/>'s mass properties from every enabled <see cref="PartMass"/>
     /// under it. A part with a <see cref="definition"/> has that definition's mass properties (its
-    /// transform must be unscaled), one with a BoxCollider is a solid box; any other part is a
+    /// transform must be unscaled), one with a BoxCollider is a solid box (its centre of mass moved
+    /// by <see cref="centreOffset"/>, its inertia still the uniform box's); any other part is a
     /// point mass at its transform. Call after adding, removing or moving parts.
     /// </summary>
     public static void Recompute(Rigidbody body)
@@ -38,7 +41,7 @@ public class PartMass : MonoBehaviour
             PartMass part = parts[i];
             var box = part.GetComponent<BoxCollider>();
             Vector3 world = part.definition != null ? part.transform.TransformPoint(part.definition.CentreOfMass.ToVector3())
-                : box != null ? part.transform.TransformPoint(box.center) : part.transform.position;
+                : box != null ? part.transform.TransformPoint(box.center + part.centreOffset) : part.transform.position;
             centres[i] = root.InverseTransformPoint(world);
             total += part.Mass;
             weighted += part.Mass * centres[i];

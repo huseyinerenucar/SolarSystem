@@ -106,7 +106,7 @@ public class FirstContract : MonoBehaviour
         Contract.company = Company;
         // Only with a new contract: cargo missing under an old one is gone for a reason.
         if (isNew)
-            StandingCargo.Place(surface, new Cargo.Item { id = CargoId, displayName = cargoName, mass = cargoMass, size = cargoSize },
+            StandingCargo.Place(surface, Cargo.Item.Crate(CargoId, cargoName, cargoMass, cargoSize),
                 SurfaceSite.Offset(surface, fleet.Site, cargoPlace.x, cargoPlace.y));
         HandOver();
     }

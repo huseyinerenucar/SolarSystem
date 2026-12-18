@@ -255,7 +255,7 @@ public class PartTrade : MonoBehaviour
             return "Nothing waiting here fits on this vehicle";
         (Vector3 size, float mass) = PartPacking.Crate(chosen);
         string id = Stock.NextCrateId();
-        var item = new Cargo.Item { id = id, displayName = $"Parts ({PartPacking.Describe(chosen)})", mass = mass, size = size };
+        var item = Cargo.Item.Crate(id, $"Parts ({PartPacking.Describe(chosen)})", mass, size);
         string refused = bay.Take(item);
         if (refused != null)
             return refused;

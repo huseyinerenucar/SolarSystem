@@ -113,7 +113,7 @@ public partial class DrivingTests
 
         // A crate packed at the base stands in for one packed at the depot.
         trade.Ledger.Move(Wheel, job.Company.AccountId, trade.Depot, StockLocation.Site("test-site"));
-        var item = new Cargo.Item { id = trade.Stock.NextCrateId(), displayName = "Parts (Wheel)", mass = 40, size = PartPacking.Crate(new[] { (PartCatalogue.Main.Get(Wheel), 1) }).size };
+        var item = Cargo.Item.Crate(trade.Stock.NextCrateId(), "Parts (Wheel)", 40, PartPacking.Crate(new[] { (PartCatalogue.Main.Get(Wheel), 1) }).size);
         Assert.IsNull(bay.Take(item));
         trade.Ledger.Move(Wheel, job.Company.AccountId, StockLocation.Site("test-site"), StockLocation.InCargo(item.id));
         yield return Run(3);

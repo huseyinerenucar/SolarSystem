@@ -153,7 +153,9 @@ public class CargoBay : MonoBehaviour, ISaveable
         root.transform.localPosition = position;
         Cargo = root.AddComponent<Cargo>();
         Cargo.Build(item);
-        root.AddComponent<PartMass>().mass = item.mass;
+        var weight = root.AddComponent<PartMass>();
+        weight.mass = item.mass;
+        weight.centreOffset = item.centreOfMass;
     }
 
     /// <summary>Ground beside, behind or in front of the vehicle with nothing else on it.</summary>
@@ -180,7 +182,8 @@ public class CargoBay : MonoBehaviour, ISaveable
         return false;
     }
 
-    public int StateVersion => 1;
+    /// <summary>Version 2: the cargo's stage 4.3 data (<see cref="Cargo.Write"/>).</summary>
+    public int StateVersion => 2;
 
     public void WriteState(SaveWriter w)
     {
@@ -195,7 +198,7 @@ public class CargoBay : MonoBehaviour, ISaveable
     {
         if (!r.ReadBool())
             return;
-        Cargo.Item item = Cargo.Read(r);
+        Cargo.Item item = Cargo.Read(r, r.StateVersion);
         Attach(item, r.ReadVector3());
         GetComponent<VehicleAssembly>().Redraw();
     }
