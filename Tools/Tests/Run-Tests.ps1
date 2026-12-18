@@ -177,15 +177,14 @@ $failures = 0
 foreach ($name in $plan.Keys) {
     $mode = Get-Mode $name
     if ($mode -eq 'playmode' -and $SkipPlayMode) { continue }
-    if ($mode -eq 'editor') {
-        $json = Read-Results (Invoke-Unity @('test', 'run', '--mode', 'editor', '--filter', $name, '--timeout', "$TimeoutSeconds"))
-    } else {
-        $started = Invoke-Unity @('test', 'run', '--mode', 'playmode', '--async-tests', 'true', '--filter', $name, '--timeout', "$TimeoutSeconds")
+    # Both modes start the run and poll: the synchronous form prints one object per test.
+    if ($true) {
+        $started = Invoke-Unity @('test', 'run', '--mode', $mode, '--async-tests', 'true', '--filter', $name, '--timeout', "$TimeoutSeconds")
         if ($started -match 'unsaved changes') { throw "The editor has unsaved changes; save or discard them first.`n$($started.Trim())" }
         $begun = Get-Date
         $deadline = $begun.AddSeconds($TimeoutSeconds)
         do {
-            Start-Sleep -Seconds 3
+            Start-Sleep -Seconds 2
             Update-EditorLock
             $json = Read-Results (Invoke-Unity @('test', 'status'))
             # Right after the start the editor may not have the run yet.

@@ -1,8 +1,20 @@
 ﻿{
+    "DrivingTests":  {
+                         "lastRun":  "2026-12-18T22:21:50Z",
+                         "lastResult":  "Passed",
+                         "tests":  34,
+                         "passStreak":  1
+                     },
     "FleetBudgetTests":  {
                              "lastRun":  "2026-12-18T21:33:36Z",
                              "lastResult":  "Passed",
                              "tests":  13,
+                             "passStreak":  1
+                         },
+    "GarageDraftTests":  {
+                             "lastRun":  "2026-12-18T22:18:36Z",
+                             "lastResult":  "Passed",
+                             "tests":  18,
                              "passStreak":  1
                          },
     "OrbitTransferTests":  {
@@ -11,6 +23,12 @@
                                "tests":  1,
                                "passStreak":  1
                            },
+    "PartStockTests":  {
+                           "lastRun":  "2026-12-18T22:19:15Z",
+                           "lastResult":  "Passed",
+                           "tests":  13,
+                           "passStreak":  1
+                       },
     "SaveLoadTests":  {
                           "lastRun":  "2026-12-18T21:24:16Z",
                           "lastResult":  "Failed",
