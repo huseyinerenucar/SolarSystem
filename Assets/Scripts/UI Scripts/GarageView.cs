@@ -34,8 +34,8 @@ public class GarageView
         start = Find<Button>(root, "GarageStart_Button");
         cancel = Find<Button>(root, "GarageCancel_Button");
         panel.style.display = DisplayStyle.None;
-        undo.clicked += () => shown?.Draft?.Undo();
-        redo.clicked += () => shown?.Draft?.Redo();
+        undo.clicked += () => shown?.Undo();
+        redo.clicked += () => shown?.Redo();
         mirror.clicked += () => { if (shown != null) shown.Mirrored = !shown.Mirrored; };
         saveGroup.clicked += () => { if (shown != null) PartTrade.Notify(shown.SaveGroup($"Group {shown.Groups.Count + 1}")); };
         start.clicked += () => { if (shown != null && shown.IsOpen) PartTrade.Notify(shown.StartWork()); };
@@ -175,12 +175,16 @@ public class GarageView
         groupsShown = garage.Groups.Count;
     }
 
+    // Over any element that takes the pointer: a click on the parts or the time panel must not
+    // reach the vehicle behind it. The elements that hold the garage panel are the screen-wide
+    // layout, not a panel.
     bool Contains(Vector2 screen)
     {
-        if (panel.panel == null || panel.resolvedStyle.display == DisplayStyle.None)
+        if (panel.panel == null)
             return false;
         Vector2 point = RuntimePanelUtils.ScreenToPanel(panel.panel, new Vector2(screen.x, Screen.height - screen.y));
-        return panel.worldBound.Contains(point);
+        VisualElement hit = panel.panel.Pick(point);
+        return hit != null && (hit == panel || !hit.Contains(panel));
     }
 
     static void Mark(VisualElement e, bool on) => e.EnableInClassList("active", on);

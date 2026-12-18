@@ -291,6 +291,30 @@ public class PartStockTests
         }
     }
 
+    [Test]
+    public void OffersNoStarterCanCarryAreKnown()
+    {
+        PartDefinition wheel = Catalogue.Get("wheel-mesh-400"), deck = Catalogue.Get("deck-1000");
+        var starters = new List<VehicleDesign>();
+        foreach (string id in new[] { PlayerFleet.SeatStarter, PlayerFleet.RemoteStarter })
+        {
+            VehicleDesign design = Catalogue.Starter(id);
+            starters.Add(design);
+            Assert.IsTrue(PartCarrying.Fits(wheel, design, Catalogue), $"{id}: a crated wheel does not fit");
+            Assert.IsFalse(PartCarrying.Fits(deck, design, Catalogue), $"{id}: a crated 1 m deck fits a 1 m cargo space");
+            // The crate itself, not only the part: the same answer as for its size.
+            Assert.AreEqual(PartCarrying.Fits(deck, design, Catalogue),
+                PartCarrying.Fits(PartPacking.Crate(new[] { (deck, 1) }).size, design, Catalogue));
+        }
+        Assert.IsFalse(PartCarrying.TooLarge(wheel, starters, Catalogue));
+        Assert.IsTrue(PartCarrying.TooLarge(deck, starters, Catalogue));
+        Assert.IsFalse(PartCarrying.TooLarge(deck, new List<VehicleDesign>(), Catalogue), "without vehicles nothing is marked");
+
+        // A vehicle without a cargo space carries nothing.
+        var bare = new VehicleDesign("bare", "Bare", starters[0].parts.FindAll(p => Catalogue.Get(p.part).cargoSpace.size == Vector3.zero));
+        Assert.IsFalse(PartCarrying.Fits(wheel, bare, Catalogue));
+    }
+
     static bool Overlaps(Bounds a, Bounds b)
     {
         Vector3 depth = Vector3.Min(a.max, b.max) - Vector3.Max(a.min, b.min);

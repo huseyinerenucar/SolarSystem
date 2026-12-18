@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 
 /// <summary>
@@ -61,6 +62,87 @@ public partial class DrivingTests
         yield return Run(3);
         AssertStands(rover, "after the timed refit");
         Assert.IsTrue(StationOf(PlayerFleet.SeatId).Take(), "the vehicle stayed locked");
+    }
+
+    [UnityTest]
+    [Timeout(600000)]
+    public IEnumerator TheOpenGarageTakesTheFinishedRefit()
+    {
+        yield return BuildTrade();
+        StockTwoWheels();
+        VehicleAssembly rover = AssemblyOf(PlayerFleet.RemoteId);
+        VehicleDesign before = rover.Design, axle = ThirdAxle(before);
+        Garage garage = driver.gameObject.AddComponent<Garage>();
+        yield return Run(1);
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, axle, out AssemblyJob work));
+        StringAssert.Contains("Refit under way", garage.Open(rover));
+        Assert.IsTrue(garage.IsOpen, "the garage did not open on a vehicle being refitted");
+        Assert.AreSame(work, garage.Job);
+        Assert.IsTrue(garage.Draft.Design.SameParts(before));
+        // The garage's view brings the vehicle into the main scene.
+        yield return Run(1);
+
+        var events = new List<string>();
+        yield return FastForward(2 * (work.end - work.start), events);
+        Assert.Contains($"Refit done ({work.id})", events, "fast-forward did not stop for the refit");
+        yield return null;
+        Assert.IsTrue(garage.IsOpen);
+        Assert.IsNull(garage.Job);
+        Assert.IsTrue(rover.Design.SameParts(axle), "the refit did not end");
+        Assert.IsTrue(garage.Draft.Design.SameParts(rover.Design), "the draft still holds the design from before the refit");
+        CollectionAssert.IsEmpty(garage.Picked);
+
+        // Enter on the untouched draft must not start the work back to the old design.
+        yield return Tap(Key.Enter);
+        yield return null;
+        Assert.IsNull(trade.JobOf(rover), "Enter started a refit back to the old design");
+        Assert.IsNull(rover.Busy);
+        StringAssert.Contains("same as the vehicle's", garage.StartWork());
+        Assert.IsTrue(rover.Design.SameParts(axle));
+        Assert.AreEqual(0, Have(Wheel, trade.Workshop));
+        garage.Close();
+        Assert.IsFalse(garage.IsOpen);
+    }
+
+    [UnityTest]
+    [Timeout(600000)]
+    public IEnumerator ARefitEndsOnTheFrameItsEventStopsTheClock()
+    {
+        yield return BuildTrade();
+        StockTwoWheels();
+        VehicleAssembly rover = AssemblyOf(PlayerFleet.RemoteId);
+        VehicleDesign axle = ThirdAxle(rover.Design);
+        yield return Run(1);
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, axle, out AssemblyJob work));
+
+        // 344.4 s of work: start + seconds can round one ulp above the tick count times the step.
+        // Where the clock counts from zero the end is put exactly there; the event still fires on
+        // that step (GameClock's tolerance) while the clock reads just less than the end.
+        const double seconds = 344.4;
+        double step = loop.Clock.Step;
+        long ticks = (long)System.Math.Round(loop.Clock.Time / step), last = ticks + (long)System.Math.Round(seconds / step);
+        double end = work.start + seconds;
+        bool counted = ticks * step == loop.Clock.Time;
+        if (counted)
+            end = System.BitConverter.Int64BitsToDouble(System.BitConverter.DoubleToInt64Bits(last * step) + 1);
+        foreach (ClockEvent e in new List<ClockEvent>(loop.Clock.Scheduled))
+            if (e.Name == $"Refit done ({work.id})")
+                loop.Clock.Cancel(e);
+        work.end = end;
+        loop.Clock.Schedule($"Refit done ({work.id})", work.end);
+
+        var events = new List<string>();
+        yield return FastForward(2 * seconds, events);
+        // FastForward returns after the LateUpdate of the frame whose step fired the event.
+        Assert.Contains($"Refit done ({work.id})", events, "fast-forward did not stop for the refit");
+        Assert.AreEqual(ClockMode.Paused, loop.Clock.Mode);
+        if (counted)
+            Assert.Less(loop.Clock.Time, work.end, "the clock did not stop one ulp short of the end");
+        Assert.IsTrue(loop.Clock.IsDue(work.end));
+        Assert.IsNull(trade.JobOf(rover), "the event stopped the clock but the refit is still under way");
+        Assert.IsNull(rover.Busy);
+        Assert.IsTrue(rover.Design.SameParts(axle));
+        Assert.AreEqual(0, Have(Wheel, work.Reserved));
     }
 
     [UnityTest]
