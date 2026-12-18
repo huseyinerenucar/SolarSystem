@@ -238,9 +238,11 @@ public class VehicleCamera : MonoBehaviour
         int count = physics.SphereCast(start, collisionRadius, direction, boomHits, (float)limit,
             ~0, QueryTriggerInteraction.Ignore);
         Rigidbody vehicle = station.Vehicle.Body;
-        // Multi-hit sweeps are unordered and can include several parts of our own vehicle.
+        // Multi-hit sweeps are unordered and can include several parts of our own vehicle. A
+        // collider the sweep starts inside (distance 0: cargo falling through the chassis, a
+        // structure the vehicle is parked against) is skipped; it would pull the camera into the pivot.
         for (int i = 0; i < count; i++)
-            if (boomHits[i].distance < limit && boomHits[i].rigidbody != vehicle)
+            if (boomHits[i].distance > 0f && boomHits[i].distance < limit && boomHits[i].rigidbody != vehicle)
                 limit = boomHits[i].distance;
         return limit;
     }
