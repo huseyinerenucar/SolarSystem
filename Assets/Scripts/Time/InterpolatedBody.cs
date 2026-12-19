@@ -56,6 +56,28 @@ public class InterpolatedBody : MonoBehaviour
         visualLocalRotation = Quaternion.Inverse(transform.rotation) * visual.rotation;
     }
 
+    /// <summary>
+    /// Copy the renderers again after the body's own changed (parts taken off or put on). What
+    /// others put on the old visual is gone with it. Only for a visual built by this component.
+    /// </summary>
+    public void Rebuild()
+    {
+        if (visual != null)
+        {
+            // Destroy waits until the end of the frame; nothing may find the old one until then.
+            visual.gameObject.SetActive(false);
+            visual.SetParent(null, false);
+            Destroy(visual.gameObject);
+        }
+        // The copy takes only what is there; originals that stay are drawn by the new one.
+        foreach (Renderer r in hidden)
+            if (r != null)
+                r.enabled = true;
+        hidden.Clear();
+        visual = BuildVisual();
+        Draw(1f);
+    }
+
     void OnEnable()
     {
         active.Add(this);

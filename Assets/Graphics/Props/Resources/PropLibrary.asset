@@ -1,0 +1,110 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f82372df99cac3a4985dda8646cf653d, type: 3}
+  m_Name: PropLibrary
+  m_EditorClassIdentifier: SolarSystem::PropLibrary
+  entries:
+  - key: BaseMast
+    mesh: {fileID: -7189397566707292058, guid: cb31089c4efb62e42a7c5771ed988e9c, type: 3}
+    material: {fileID: 2100000, guid: 99279accdd79eeb489d5f169f0c46f54, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: Battery
+    mesh: {fileID: -2159965483007997719, guid: c3be02f0a2a731d46803d1bb5f0fc2ed, type: 3}
+    material: {fileID: 2100000, guid: 7f58c940f85409343b085c82a39d433a, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: Beam
+    mesh: {fileID: -4875926141201153089, guid: 5d38eaeff70a0414bbeced5b8d9dec18, type: 3}
+    material: {fileID: 2100000, guid: ad2ebdff92f7e564faf279076042e012, type: 2}
+    nominal: {x: 0.25, y: 0.25, z: 1}
+    border: 0.14
+  - key: BeamSteel
+    mesh: {fileID: 1909753790249777138, guid: 3f390a578bc007c4ca484ebe4a7b3d3a, type: 3}
+    material: {fileID: 2100000, guid: 37e4a87b8af6b664eb1b8f52fb46a3f1, type: 2}
+    nominal: {x: 0.25, y: 0.25, z: 1}
+    border: 0.14
+  - key: Camera
+    mesh: {fileID: 3967848542767632393, guid: ef7d60212a7002840ba5e06443cfe63c, type: 3}
+    material: {fileID: 2100000, guid: ed63ed013a309614d9b813b3aca63564, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: Crate
+    mesh: {fileID: -3660275907326674588, guid: c9b5bc975b7140d498f3903ea9410559, type: 3}
+    material: {fileID: 2100000, guid: 8f28f567e4bbf96469b84988c80c0488, type: 2}
+    nominal: {x: 1, y: 1, z: 1}
+    border: 0.1
+  - key: Deck
+    mesh: {fileID: -4602772404570154525, guid: 95058835c89903d4daf46274d2399a13, type: 3}
+    material: {fileID: 2100000, guid: 68960c56c5a315a4e8a90d77e7e4d463, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: DeliveryPlatform
+    mesh: {fileID: -1939653564213840247, guid: 901ffdb8e4cef64408e21ced2bd8c3ce, type: 3}
+    material: {fileID: 2100000, guid: e690681f19b005344b40c23d6f30ba20, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: DepotPad
+    mesh: {fileID: 3021229529545802774, guid: e0266cbc948baa14f9f0e7f58c2ffc80, type: 3}
+    material: {fileID: 2100000, guid: 46a21d8e08718c646a9551fd6922fa70, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: DepotShed
+    mesh: {fileID: -4202651025854783928, guid: d4ecc0d45c6243549ba55e14a1c17605, type: 3}
+    material: {fileID: 2100000, guid: 2da352dc94d26f24580d9d6dae58ee24, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: DepotSign
+    mesh: {fileID: -5644375113957607674, guid: 3323c5d2260185840a9776a143626da6, type: 3}
+    material: {fileID: 2100000, guid: babbcb2eb23de514e8458d5c837ce104, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: Driver
+    mesh: {fileID: 1819212027276836589, guid: 8871a457d3545f24d94dae3582908012, type: 3}
+    material: {fileID: 2100000, guid: 012e1a0d2f198a747ad20f0ef930ff30, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: MastTube
+    mesh: {fileID: -3792988240367348611, guid: f604058ce85e68a458e1c48b74e57fbf, type: 3}
+    material: {fileID: 2100000, guid: ee4482bff1c6a7944b55b439c91a2d9e, type: 2}
+    nominal: {x: 0.06, y: 0.06, z: 1.25}
+    border: 0.06
+  - key: Receiver
+    mesh: {fileID: -1286166710846036491, guid: b32be8da3793a3d4c94fe1cb4751126e, type: 3}
+    material: {fileID: 2100000, guid: 1b10a2db08689c94792230c62b682ede, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: Seat
+    mesh: {fileID: -6827640314013697367, guid: 8333450864a7cd94698c0001732a91c8, type: 3}
+    material: {fileID: 2100000, guid: 1271e4a511d3ec54a97cdc9e4913947a, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: Wheel
+    mesh: {fileID: -2309305249758762421, guid: a677048b033f55c41bcbe9a4cc3f7dfa, type: 3}
+    material: {fileID: 2100000, guid: 560ff1b526ad07e4799a37e7021255fc, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: WheelArm
+    mesh: {fileID: 6973981880666336044, guid: 8515d931899a9e843aaa98d388caa095, type: 3}
+    material: {fileID: 2100000, guid: 6e5105b91ccf6fa42b45d838cc4b003b, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: ZoneBeacon
+    mesh: {fileID: -971754885845112653, guid: 30a401f8b6358ab42aab605921083055, type: 3}
+    material: {fileID: 2100000, guid: 747c7345d54e87c4cad577ad77abea90, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0
+  - key: ZonePost
+    mesh: {fileID: 7728986494696521829, guid: 2d8a303bb4eb9e04bafc6bc1a6502567, type: 3}
+    material: {fileID: 2100000, guid: 6ca58ebc49601534988f7e7c216be9a0, type: 2}
+    nominal: {x: 0, y: 0, z: 0}
+    border: 0

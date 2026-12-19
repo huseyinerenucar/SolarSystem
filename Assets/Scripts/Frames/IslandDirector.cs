@@ -32,6 +32,8 @@ public class IslandDirector : MonoBehaviour
     public float joinDistance = 1500f;
     public float groupDistance = 500f;
     public int checkInterval = 25;
+    [Tooltip("While the main scene does not turn with the body (orbit or inertial frame), vehicles lower than this above the ground run in islands, metres.")]
+    public float surfaceHold = 1000f;
 
     sealed class Member
     {
@@ -44,6 +46,7 @@ public class IslandDirector : MonoBehaviour
     MoonHeightField sharedField;
     int stepCount, created;
     bool subscribed;
+    FloatingOriginController origin;
 
     public static IslandDirector Instance { get; private set; }
 
@@ -76,6 +79,9 @@ public class IslandDirector : MonoBehaviour
             Instance = null;
         if (subscribed && SimulationLoop.Instance != null)
             SimulationLoop.Instance.AfterPhysicsStep -= OnStep;
+        if (origin != null)
+            origin.Switching -= OnSwitching;
+        origin = null;
         subscribed = false;
     }
 
@@ -84,11 +90,77 @@ public class IslandDirector : MonoBehaviour
         if (subscribed || SimulationLoop.Instance == null)
             return;
         SimulationLoop.Instance.AfterPhysicsStep += OnStep;
+        origin = SimulationLoop.Instance.FloatingOrigin;
+        if (origin != null)
+            origin.Switching += OnSwitching;
         subscribed = true;
     }
 
-    /// <summary>Manage a vehicle: place it now and move it as it goes. Radius bounds what touches the ground.</summary>
-    public void Register(Rigidbody vehicle, float radius)
+    /// <summary>
+    /// Does the main scene turn with the body? Only then does it hold vehicles on the ground:
+    /// its streamed tiles are static colliders in the body's frame, and the ground under a
+    /// vehicle must not move in PhysX. Islands always turn with the body.
+    /// </summary>
+    public bool MainTurnsWithBody
+    {
+        get
+        {
+            ReferenceFrame frame = PhysicsIsland.FrameOf(gameObject.scene);
+            return frame.IsBodyFixed && frame.body == body;
+        }
+    }
+
+    /// <summary>
+    /// The main scene is about to stop turning with the body (the camera climbs into the orbit
+    /// frame or leaves): vehicles on or near the ground go to islands first, carried through
+    /// the frame they were simulated in.
+    /// </summary>
+    void OnSwitching(ReferenceFrame current, ReferenceFrame next)
+    {
+        bool turns = current.IsBodyFixed && current.body == body;
+        bool willTurn = next.IsBodyFixed && next.body == body;
+        if (!turns || willTurn)
+            return;
+        members.RemoveAll(m => m.rb == null);
+        foreach (Member m in members)
+        {
+            if (m.rb.isKinematic || PhysicsIsland.IsIsland(m.rb.gameObject.scene))
+                continue;
+            Vector3D at = BodyPosition(m.rb);
+            if (Low(at))
+                Move(m, IslandFor(m, at));
+        }
+    }
+
+    /// <summary>Within <see cref="surfaceHold"/> of the ground (body axes)?</summary>
+    bool Low(Vector3D at)
+    {
+        MoonHeightField field = HeightField;
+        double length = at.magnitude;
+        double offset = field != null ? field.Offset(new Unity.Mathematics.float3((float)(at.x / length), (float)(at.y / length), (float)(at.z / length))) : 0;
+        return length - body.radius * (1.0 + offset) < surfaceHold;
+    }
+
+    /// <summary>
+    /// The scene a vehicle placed at <paramref name="bodyPoint"/> (body axes) should start in:
+    /// the main scene if it turns with the body and the point is within
+    /// <see cref="joinDistance"/> of the focus, else an island with a vehicle near the point,
+    /// else a new island anchored there.
+    /// </summary>
+    public Scene SceneFor(Vector3D bodyPoint)
+    {
+        if (MainTurnsWithBody && (bodyPoint - BodyPosition(FocusPosition())).magnitude < joinDistance)
+            return gameObject.scene;
+        PhysicsIsland near = IslandNear(bodyPoint, default);
+        return near != null ? near.Scene : CreateIsland(bodyPoint).Scene;
+    }
+
+    /// <summary>
+    /// Manage a vehicle: place it now (unless <paramref name="place"/> is false: a vehicle a
+    /// load just put in its saved scene stays there until the next check) and move it as it
+    /// goes. Radius bounds what touches the ground.
+    /// </summary>
+    public void Register(Rigidbody vehicle, float radius, bool place = true)
     {
         if (members.Exists(m => m.rb == vehicle))
             return;
@@ -103,16 +175,40 @@ public class IslandDirector : MonoBehaviour
         if (island != null && island.Reference == null)
             island.Reference = vehicle.transform;
         SetHidden(vehicle, island != null);
-        Place(members[^1], BodyPosition(FocusPosition()));
+        if (place)
+            Place(members[^1], BodyPosition(FocusPosition()));
     }
+
+    /// <summary>True if <paramref name="vehicle"/> is managed.</summary>
+    public bool Manages(Rigidbody vehicle) => members.Exists(m => m.rb == vehicle);
 
     public void Unregister(Rigidbody vehicle)
     {
         int i = members.FindIndex(m => m.rb == vehicle);
         if (i < 0)
             return;
-        StreamerOf(vehicle.gameObject.scene)?.Untrack(vehicle);
+        Scene scene = vehicle.gameObject.scene;
+        StreamerOf(scene)?.Untrack(vehicle);
         members.RemoveAt(i);
+        // An island measured from this vehicle is measured from another member now.
+        PhysicsIsland island = PhysicsIsland.Of(scene);
+        if (island != null && island.Reference == vehicle.transform)
+            island.Reference = FirstMember(scene);
+    }
+
+    /// <summary>Change how far a managed vehicle reaches, after its parts changed.</summary>
+    public void SetRadius(Rigidbody vehicle, float radius)
+    {
+        Member m = members.Find(x => x.rb == vehicle);
+        if (m == null || m.radius == radius)
+            return;
+        m.radius = radius;
+        TerrainChunkStreamer s = StreamerOf(vehicle.gameObject.scene);
+        if (s != null)
+        {
+            s.Untrack(vehicle);
+            s.Track(vehicle, radius);
+        }
     }
 
     /// <summary>The terrain streamer of a scene: the main one, or an island's.</summary>
@@ -144,6 +240,9 @@ public class IslandDirector : MonoBehaviour
 
     void Place(Member m, Vector3D focusAt)
     {
+        // A kinematic vehicle (on orbit rails) has no contacts: it stays where it is.
+        if (m.rb.isKinematic)
+            return;
         Scene scene = m.rb.gameObject.scene;
         PhysicsIsland island = PhysicsIsland.Of(scene);
         Vector3D at = BodyPosition(m.rb);
@@ -151,11 +250,11 @@ public class IslandDirector : MonoBehaviour
 
         if (island == null)
         {
-            if (fromFocus > splitDistance)
+            if (fromFocus > splitDistance || (!MainTurnsWithBody && Low(at)))
                 Move(m, IslandFor(m, at));
             return;
         }
-        if (fromFocus < joinDistance)
+        if (fromFocus < joinDistance && MainTurnsWithBody)
         {
             Move(m, gameObject.scene);
             Joins++;
@@ -172,14 +271,21 @@ public class IslandDirector : MonoBehaviour
     Scene IslandFor(Member m, Vector3D at)
     {
         Splits++;
+        PhysicsIsland near = IslandNear(at, m.rb.gameObject.scene);
+        return near != null ? near.Scene : CreateIsland(at).Scene;
+    }
+
+    /// <summary>One of this body's islands, other than <paramref name="except"/>, with its reference within <see cref="groupDistance"/> of <paramref name="at"/>.</summary>
+    PhysicsIsland IslandNear(Vector3D at, Scene except)
+    {
         foreach (PhysicsIsland island in PhysicsIsland.All)
         {
-            if (island.Body != body || island.Scene == m.rb.gameObject.scene || island.Reference == null)
+            if (island.Body != body || island.Scene == except || island.Reference == null)
                 continue;
             if ((BodyPosition(island.Reference.position, island.Scene) - at).magnitude <= groupDistance)
-                return island.Scene;
+                return island;
         }
-        return CreateIsland(at).Scene;
+        return null;
     }
 
     /// <summary>A new island whose origin is at <paramref name="anchor"/> (body axes), with its streamer.</summary>
@@ -198,6 +304,7 @@ public class IslandDirector : MonoBehaviour
             s.material = mainStreamer.material;
             s.margin = mainStreamer.margin;
             s.leadTime = mainStreamer.leadTime;
+            s.leadRealSeconds = mainStreamer.leadRealSeconds;
             s.keepSeconds = mainStreamer.keepSeconds;
             s.maxJobs = mainStreamer.maxJobs;
             s.maxActivationsPerFrame = mainStreamer.maxActivationsPerFrame;
@@ -252,13 +359,17 @@ public class IslandDirector : MonoBehaviour
         island.Close();
     }
 
-    /// <summary>Close every island this director made (tests, a load).</summary>
+    /// <summary>
+    /// Close every island this director made (tests, the surface going away). Their vehicles
+    /// move to this scene, unless it is being unloaded: then they go with their islands.
+    /// </summary>
     public void CloseAll()
     {
+        bool keepVehicles = gameObject.scene.isLoaded;
         foreach (PhysicsIsland island in new List<PhysicsIsland>(streamers.Keys))
         {
             foreach (Member m in members)
-                if (m.rb != null && m.rb.gameObject.scene == island.Scene)
+                if (keepVehicles && m.rb != null && m.rb.gameObject.scene == island.Scene)
                     Move(m, gameObject.scene);
             CloseIsland(island);
         }

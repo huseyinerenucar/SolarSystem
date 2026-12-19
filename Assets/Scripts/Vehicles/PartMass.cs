@@ -12,11 +12,20 @@ using UnityEngine;
 public class PartMass : MonoBehaviour
 {
     [Min(0f)] public float mass = 10f;
+    [Tooltip("Optional: mass, centre of mass and inertia come from here instead of the collider.")]
+    public PartDefinition definition;
+    [Tooltip("Parts with a BoxCollider: centre of mass from the box's centre, in the part's axes, m (cargo whose mass is off-centre).")]
+    public Vector3 centreOffset;
+
+    /// <summary>The definition's mass if there is one, else <see cref="mass"/>.</summary>
+    public float Mass => definition != null ? (float)definition.Mass : mass;
 
     /// <summary>
     /// Set <paramref name="body"/>'s mass properties from every enabled <see cref="PartMass"/>
-    /// under it. A part with a BoxCollider is a solid box; any other part is a point mass at
-    /// its transform. Call after adding, removing or moving parts.
+    /// under it. A part with a <see cref="definition"/> has that definition's mass properties (its
+    /// transform must be unscaled), one with a BoxCollider is a solid box (its centre of mass moved
+    /// by <see cref="centreOffset"/>, its inertia still the uniform box's); any other part is a
+    /// point mass at its transform. Call after adding, removing or moving parts.
     /// </summary>
     public static void Recompute(Rigidbody body)
     {
@@ -31,10 +40,11 @@ public class PartMass : MonoBehaviour
         {
             PartMass part = parts[i];
             var box = part.GetComponent<BoxCollider>();
-            Vector3 world = box != null ? part.transform.TransformPoint(box.center) : part.transform.position;
+            Vector3 world = part.definition != null ? part.transform.TransformPoint(part.definition.CentreOfMass.ToVector3())
+                : box != null ? part.transform.TransformPoint(box.center + part.centreOffset) : part.transform.position;
             centres[i] = root.InverseTransformPoint(world);
-            total += part.mass;
-            weighted += part.mass * centres[i];
+            total += part.Mass;
+            weighted += part.Mass * centres[i];
         }
         if (total <= 0f)
             return;
@@ -45,13 +55,11 @@ public class PartMass : MonoBehaviour
         for (int i = 0; i < parts.Length; i++)
         {
             PartMass part = parts[i];
-            float m = part.mass;
+            float m = part.Mass;
             var box = part.GetComponent<BoxCollider>();
-            if (box != null)
+            if (box != null || part.definition != null)
             {
-                Vector3 size = Vector3.Scale(box.size, part.transform.lossyScale);
-                float x2 = size.x * size.x, y2 = size.y * size.y, z2 = size.z * size.z;
-                Vector3 own = new(m / 12f * (y2 + z2), m / 12f * (x2 + z2), m / 12f * (x2 + y2));
+                Vector3 own = part.definition != null ? part.definition.Inertia.ToVector3() : SolidBox(box, m);
                 Matrix4x4 r = Matrix4x4.Rotate(rootInverse * part.transform.rotation);
                 for (int a = 0; a < 3; a++)
                     for (int b = 0; b < 3; b++)
@@ -69,6 +77,13 @@ public class PartMass : MonoBehaviour
         body.centerOfMass = com;
         body.inertiaTensor = Vector3.Max(principal, Vector3.one * 1e-4f);
         body.inertiaTensorRotation = axes;
+    }
+
+    static Vector3 SolidBox(BoxCollider box, float m)
+    {
+        Vector3 size = Vector3.Scale(box.size, box.transform.lossyScale);
+        float x2 = size.x * size.x, y2 = size.y * size.y, z2 = size.z * size.z;
+        return new(m / 12f * (y2 + z2), m / 12f * (x2 + z2), m / 12f * (x2 + y2));
     }
 
     /// <summary>

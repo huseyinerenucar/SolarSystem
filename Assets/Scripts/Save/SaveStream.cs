@@ -70,6 +70,13 @@ public sealed class SaveWriter : IDisposable
         writer.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
+    /// <summary>Write <paramref name="bytes"/> as a block, as read by <see cref="SaveReader.ReadBlockBytes"/>.</summary>
+    public void WriteBlock(byte[] bytes)
+    {
+        writer.Write(bytes.Length);
+        writer.Write(bytes);
+    }
+
     public void Dispose() => writer.Dispose();
 }
 
@@ -79,6 +86,15 @@ public sealed class SaveReader : IDisposable
     readonly BinaryReader reader;
 
     public SaveReader(Stream stream) => reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+
+    /// <summary>
+    /// The state version of the <see cref="ISaveable"/> block being read: what its component's
+    /// <see cref="ISaveable.StateVersion"/> was when the save was written. 1 elsewhere.
+    /// </summary>
+    public int StateVersion { get; set; } = 1;
+
+    /// <summary>True when the whole stream has been read.</summary>
+    public bool AtEnd => reader.BaseStream.Position >= reader.BaseStream.Length;
 
     public bool ReadBool() => reader.ReadBoolean();
     public int ReadInt() => reader.ReadInt32();
@@ -111,10 +127,10 @@ public sealed class SaveReader : IDisposable
     }
 
     /// <summary>Read <paramref name="bytes"/> (a block) with <paramref name="body"/>.</summary>
-    public static void Open(byte[] bytes, Action<SaveReader> body)
+    public static void Open(byte[] bytes, Action<SaveReader> body, int stateVersion = 1)
     {
         using var buffer = new MemoryStream(bytes, false);
-        using var inner = new SaveReader(buffer);
+        using var inner = new SaveReader(buffer) { StateVersion = stateVersion };
         body(inner);
     }
 

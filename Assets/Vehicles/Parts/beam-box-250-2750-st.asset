@@ -1,0 +1,146 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30ecfaf3c6f898c4eabc1a451602fe24, type: 3}
+  m_Name: beam-box-250-2750-st
+  m_EditorClassIdentifier: SolarSystem::PartDefinition
+  id: beam-box-250-2750-st
+  displayName: Steel Beam 2.75 m
+  massSource: 0
+  material: {fileID: 11400000, guid: 568e7b75afd20b64c8d14068daf1078c, type: 2}
+  profile:
+    kind: 1
+    width: 0.25
+    height: 0.25
+    wall: 0.0025
+    flange: 0
+  length: 2.75
+  fixedMass: 0
+  fixedCentreOfMass: {x: 0, y: 0, z: 0}
+  fixedInertia: {x: 0, y: 0, z: 0}
+  role: 0
+  wheel:
+    mount: {x: 0, y: 0, z: 0}
+    radius: 0
+    width: 0
+    restLength: 0
+    sag: 0
+    tyrePressure: 0
+    inertia: 0
+    driveForce: 0
+    topSpeed: 0
+    brakeForce: 0
+    steer: 0
+  functionPoint: {x: 0, y: 0, z: 0}
+  clearance:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
+  cargoSpace:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
+  cargoTieDown: 0
+  shapes: []
+  surface: {fileID: 2100000, guid: 236f5be54ceea8b4b9f20d2ad881db78, type: 2}
+  prop: BeamSteel
+  cost: 30
+  attachPoints:
+  - position: {x: 0, y: 0, z: -1.375}
+    normal: {x: 0, y: 0, z: -1}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: 0, z: 1.375}
+    normal: {x: 0, y: 0, z: 1}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0.125, y: 0, z: -1.25}
+    normal: {x: 1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: -0.125, y: 0, z: -1.25}
+    normal: {x: -1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: 0.125, z: -1.25}
+    normal: {x: 0, y: 1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: -0.125, z: -1.25}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0.125, y: 0, z: -0.625}
+    normal: {x: 1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: -0.125, y: 0, z: -0.625}
+    normal: {x: -1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: 0.125, z: -0.625}
+    normal: {x: 0, y: 1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: -0.125, z: -0.625}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0.125, y: 0, z: 0}
+    normal: {x: 1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: -0.125, y: 0, z: 0}
+    normal: {x: -1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: 0.125, z: 0}
+    normal: {x: 0, y: 1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: -0.125, z: 0}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0.125, y: 0, z: 0.625}
+    normal: {x: 1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: -0.125, y: 0, z: 0.625}
+    normal: {x: -1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: 0.125, z: 0.625}
+    normal: {x: 0, y: 1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: -0.125, z: 0.625}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0.125, y: 0, z: 1.25}
+    normal: {x: 1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: -0.125, y: 0, z: 1.25}
+    normal: {x: -1, y: 0, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: 0.125, z: 1.25}
+    normal: {x: 0, y: 1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  - position: {x: 0, y: -0.125, z: 1.25}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 0
+    snapToGrid: 1
+  joint: 0
+  jointAxis: {x: 1, y: 0, z: 0}
+  jointMin: 0
+  jointMax: 0

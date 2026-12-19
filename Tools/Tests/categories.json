@@ -1,0 +1,175 @@
+{
+  "time": {
+    "editor": [
+      "GameClockTests",
+      "TimeControlTests"
+    ],
+    "playmode": [
+      "FastForwardTests",
+      "TimePanelLayoutTests",
+      "InterpolatedBodyTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Time/",
+      "Assets/Scripts/UI Scripts/TimeControl",
+      "Assets/Scripts/UI Scripts/UIToolkitProcessor",
+      "Assets/UI/"
+    ]
+  },
+  "frames": {
+    "editor": [
+      "ReferenceFrameTests",
+      "Vector3DTests",
+      "PhysicsStepRuleTests"
+    ],
+    "playmode": [
+      "SurfaceFrameVehicleTests",
+      "OrbitTransferTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Frames/",
+      "Assets/Scripts/Math/",
+      "Assets/Scripts/Helpers/",
+      "Assets/Scripts/NBodySimulation"
+    ]
+  },
+  "terrain": {
+    "editor": [
+      "TerrainTileTests",
+      "TerrainQuadtreeTests",
+      "TerrainChunkSelectorTests"
+    ],
+    "playmode": [
+      "TerrainChunkTests",
+      "SurfaceDropTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Terrain/",
+      "Assets/Graphics/Shaders/Compute/",
+      "Assets/Scripts/Graphic Scripts/Renderers/"
+    ]
+  },
+  "vehicles": {
+    "editor": [
+      "SoilTests",
+      "PartMassTests",
+      "WheelWearTests"
+    ],
+    "playmode": [
+      "VehicleStabilityTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Vehicles/"
+    ]
+  },
+  "parts": {
+    "editor": [
+      "PartDefinitionTests",
+      "VehicleDesignTests",
+      "GarageDraftTests",
+      "PartStockTests"
+    ],
+    "playmode": [],
+    "paths": [
+      "Assets/Scripts/Parts/",
+      "Assets/Scripts/Stock/",
+      "Assets/Scripts/Editor/PartCatalogueBuilder",
+      "Assets/Vehicles/"
+    ]
+  },
+  "gameplay": {
+    "editor": [
+      "CargoModelTests",
+      "CargoPlacementTests",
+      "SuitOxygenTests"
+    ],
+    "playmode": [
+      "DrivingTests",
+      "VehicleCameraTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Cargo/",
+      "Assets/Scripts/Contracts/",
+      "Assets/Scripts/Driving/",
+      "Assets/Scripts/LifeSupport/",
+      "Assets/Scripts/Stock/",
+      "Assets/Scripts/Garage/",
+      "Assets/Scripts/Vehicles/VehicleAssembly",
+      "Assets/Scripts/Vehicles/SuspensionVehicle",
+      "Assets/Scripts/UI Scripts/"
+    ]
+  },
+  "save": {
+    "editor": [
+      "SaveFormatTests",
+      "SaveStateTests"
+    ],
+    "playmode": [
+      "SaveLoadTests",
+      "JointSaveTests",
+      "SaveRollbackTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Save/",
+      "Assets/Scripts/Vehicles/SuspensionVehicle",
+      "Assets/Scripts/Frames/IslandDirector",
+      "Assets/Scripts/Frames/PhysicsIsland"
+    ]
+  },
+  "lighting": {
+    "editor": [
+      "LunarPhotometryTests",
+      "NightKeyTests",
+      "SpaceMeterTests",
+      "SunGlareTests",
+      "AtmosphereModelTests",
+      "CloudLayerTests"
+    ],
+    "playmode": [
+      "DepthPrecisionTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Graphic Scripts/",
+      "Assets/Graphics/"
+    ]
+  },
+  "rocks": {
+    "editor": [
+      "RockDistributionTests",
+      "RockSelectionTests",
+      "RockCollisionCellTests"
+    ],
+    "playmode": [
+      "ScreenshotTests",
+      "RockCollisionTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Rocks/",
+      "Assets/Graphics/Shaders/LunarRock",
+      "Assets/Rocks/"
+    ]
+  },
+  "assets": {
+    "editor": [
+      "ImportAuditTests"
+    ],
+    "playmode": [],
+    "paths": [
+      "Assets/Scripts/Editor/ImportAudit"
+    ]
+  },
+  "budget": {
+    "editor": [],
+    "playmode": [
+      "FleetBudgetTests",
+      "SceneBudgetTests"
+    ],
+    "paths": [
+      "Assets/Scripts/Vehicles/SuspensionVehicle",
+      "Assets/Scripts/Time/SimulationLoop",
+      "Assets/Scripts/Terrain/TerrainChunkStreamer",
+      "Assets/Scripts/Frames/IslandDirector",
+      "Assets/Scripts/Save/GameSave"
+    ]
+  }
+}

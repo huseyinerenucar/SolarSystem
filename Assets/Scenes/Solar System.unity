@@ -45347,6 +45347,55 @@ Transform:
   - {fileID: 2077297207}
   m_Father: {fileID: 381010589}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &149377668
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 149377670}
+  - component: {fileID: 149377669}
+  m_Layer: 0
+  m_Name: Moon Surface
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &149377669
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 149377668}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c56f6dc3c4ebaa844bf2b0cd6bcf8835, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::MoonSurface
+  bodyName: Moon
+  shape: {fileID: 11400000, guid: ea5d40d96afb95142bca0d6a345bc50e, type: 2}
+  maxActivationsPerFrame: 8
+  drawChunks: 1
+  heightCube: {fileID: 7200000, guid: 64116f20a6a3d774baa3e156bf0a4690, type: 3}
+--- !u!4 &149377670
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 149377668}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &160402868
 GameObject:
   m_ObjectHideFlags: 0
@@ -45737,6 +45786,62 @@ MonoBehaviour:
   useBodySettings: 0
   bodySettings: {fileID: 0}
   generateCollider: 0
+--- !u!1 &362616461
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 362616463}
+  - component: {fileID: 362616462}
+  m_Layer: 0
+  m_Name: First Contract
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &362616462
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 362616461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d250db48191e6246a45201c0d366efd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::FirstContract
+  fleet: {fileID: 410765155}
+  title: First delivery
+  cargoName: Supply crate
+  payment: 100000
+  cargoMass: 100
+  cargoSize: {x: 0.7, y: 0.5, z: 0.7}
+  cargoPlace: {x: 11.5, y: 0}
+  zoneRadius: 10
+  minDistance: 300
+  maxDistance: 900
+  maxZoneSlope: 5
+  maxWaySlope: 10
+--- !u!4 &362616463
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 362616461}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &380210738
 GameObject:
   m_ObjectHideFlags: 0
@@ -91000,6 +91105,60 @@ MonoBehaviour:
   heightProcessor: {fileID: 1332340588}
   terrainLoader: {fileID: 2114999795}
   oceanLoader: {fileID: 874860221}
+--- !u!1 &410765154
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 410765156}
+  - component: {fileID: 410765155}
+  m_Layer: 0
+  m_Name: Player Fleet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &410765155
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 410765154}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b89f35dedb1c51047a4fcc26ece8d419, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::PlayerFleet
+  bodyName: Moon
+  latitude: 1.5
+  longitude: -160
+  siteRadius: 25
+  maxSlope: 5
+  searchRadius: 4000
+  mastHeight: 15
+  antennaRange: 10000
+  structureMaterial: {fileID: 2100000, guid: cb2b051d81433804bbb9ea9108bf3c32, type: 2}
+  wheelMaterial: {fileID: 2100000, guid: 4ae1cf15d35717e4d87cb5bbe53be1b4, type: 2}
+--- !u!4 &410765156
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 410765154}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &451126979
 GameObject:
   m_ObjectHideFlags: 0
@@ -91556,6 +91715,7 @@ GameObject:
   - component: {fileID: 812149390}
   - component: {fileID: 812149389}
   - component: {fileID: 812149391}
+  - component: {fileID: 812149392}
   m_Layer: 5
   m_Name: MainUI
   m_TagString: Untagged
@@ -91619,6 +91779,20 @@ MonoBehaviour:
   activeForegroundColor: {r: 0.7529412, g: 1, b: 0.7529412, a: 0.5}
   scriptableVariables: {fileID: 11400000, guid: a7bd7852dd394ad4f8a92698003e5d23, type: 2}
   uiDocument: {fileID: 812149389}
+  startCustomRate: 10
+--- !u!114 &812149392
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 812149388}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57c84a37dae68714599d3ad83430d0d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::SaveController
+  folder: 
 --- !u!1 &874860218
 GameObject:
   m_ObjectHideFlags: 0
@@ -91986,6 +92160,8 @@ MonoBehaviour:
   surfaceBody: {fileID: 141782675}
   enterRadii: 2
   exitRadii: 3
+  surfaceAltitude: 2000
+  orbitAltitude: 4000
   shiftParticleSystems: 1
   shiftTrailRenderers: 1
   shiftLineRenderers: 1
@@ -92051,6 +92227,10 @@ GameObject:
   - component: {fileID: 1310988862}
   - component: {fileID: 1310988863}
   - component: {fileID: 1310988864}
+  - component: {fileID: 1310988865}
+  - component: {fileID: 1310988867}
+  - component: {fileID: 1310988866}
+  - component: {fileID: 1310988868}
   m_Layer: 0
   m_Name: DebugPlayer
   m_TagString: Untagged
@@ -92122,6 +92302,68 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 112
   m_CollisionDetection: 2
+--- !u!114 &1310988865
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1310988861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4fa23a3f044d62449cc7c886b6ca430, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::SaveId
+  id: player-camera
+  kind: 
+--- !u!114 &1310988866
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1310988861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e940e58865094a041bb06b59ddb38b89, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::PlayerDriver
+--- !u!114 &1310988867
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1310988861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98b9a4f3ece21724c91f221a9c3d7cc2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::VehicleCamera
+  mouseSensitivity: 0.15
+  minDistance: 4
+  maxDistance: 40
+  followRate: 2
+  groundClearance: 0.5
+  yaw: 0
+  pitch: 0
+  distance: 9
+--- !u!114 &1310988868
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1310988861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc6b93d368727b846a869c820e9ad986, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::Garage
+  clickSlop: 4
+  fits: {r: 0.2, g: 1, b: 0.35, a: 0.45}
+  refused: {r: 1, g: 0.25, b: 0.2, a: 0.45}
+  chosen: {r: 1, g: 0.85, b: 0.2, a: 0.35}
 --- !u!1 &1332340586
 GameObject:
   m_ObjectHideFlags: 0
@@ -92340,6 +92582,7 @@ MonoBehaviour:
   circleRadius: 50
   cruiseSpeed: 4
   roverSag: 0.12
+  material: {fileID: 2100000, guid: c4bac2dffa83a69419632106d5299f50, type: 2}
   maxSlope: 6
   searchRadius: 4000
 --- !u!4 &1455271995
@@ -92420,7 +92663,7 @@ MeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1578066551}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -92765,6 +93008,82 @@ MonoBehaviour:
   glareMaterial: {fileID: 2100000, guid: c8ce658538fcf8a4b89cefc5010505cb, type: 2}
   shadeStartAngle: 55
   shadeEndAngle: 85
+--- !u!1 &2024735187
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2024735189}
+  - component: {fileID: 2024735188}
+  m_Layer: 0
+  m_Name: Part Trade
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2024735188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2024735187}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f759ad896bb15540b40476c8e90f26d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::PartTrade
+  contract: {fileID: 362616462}
+  supplierName: Mare Supply Co.
+  markup: 8
+  offers:
+  - part: wheel-mesh-400
+    count: 6
+  - part: wheel-mesh-400-steer
+    count: 4
+  - part: camera
+    count: 2
+  - part: receiver
+    count: 2
+  - part: seat
+    count: 1
+  - part: deck-1000
+    count: 2
+  - part: battery-1000
+    count: 1
+  - part: beam-box-250-1000-al
+    count: 4
+  startingStock:
+  - part: beam-box-250-1000-al
+    count: 2
+  - part: deck-1000
+    count: 1
+  workshopRadius: 25
+  depotRadius: 15
+  minDistance: 1000
+  maxDistance: 2500
+  zoneClearance: 300
+  maxSiteSlope: 5
+  maxWaySlope: 10
+--- !u!4 &2024735189
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2024735187}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2077297206
 GameObject:
   m_ObjectHideFlags: 0
@@ -138132,4 +138451,8 @@ SceneRoots:
   - {fileID: 1310988862}
   - {fileID: 1281481872}
   - {fileID: 272480472}
+  - {fileID: 149377670}
   - {fileID: 1455271995}
+  - {fileID: 410765156}
+  - {fileID: 362616463}
+  - {fileID: 2024735189}

@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 499c646183e340a488646da1f3ac295b, type: 3}
+  m_Name: girder-delivery
+  m_EditorClassIdentifier: SolarSystem::ContractDefinition
+  id: girder-delivery
+  contractId: girder-contract
+  title: Steel girder
+  issuer: Selene Structures
+  payment: 150000
+  solution: 
+  cargoId: girder-cargo
+  cargoName: Steel girder
+  cargoMass: 154
+  cargoSize: {x: 0.25, y: 0.25, z: 5}
+  cargoOverhang: 0.25
+  cargoLook: BeamSteel
+  advice: lengthen a rover's cargo bed in the garage (V)
+  pickup: 0
+  pickupOffset: {x: -10, y: 0}
+  destination: 0
+  zoneRadius: 10
+  minDistance: 400
+  maxDistance: 1000
+  maxZoneSlope: 5
+  maxWaySlope: 8
+  clearOf:
+  - first-delivery
+  - antenna-delivery
+  clearance: 300

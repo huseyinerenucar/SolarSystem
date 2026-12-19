@@ -27,6 +27,11 @@ using UnityEngine.Rendering.Universal;
 /// With exposure 1 / (1.2 * 2^EV100) that meter puts the metered surface at 0.104 in
 /// scene-linear units, while the tonemapper is built around middle grey at 0.18, so the
 /// exposure is opened by log2(0.18 / 0.104) = 0.79 EV.
+/// In daylight the reading is then closed by daylightCompensation (-0.7 EV), as a
+/// photographer exposes for the highlights: sunlit white paint gets several times the
+/// irradiance of the dark ground the meter reads, and with the ground at middle grey it
+/// lands on the tonemapper's flat top. Apollo surface frames also show the regolith
+/// darker than middle grey. At night the compensation fades out.
 ///
 /// On the night side the meter reads the earthshine-lit ground. The space meter
 /// (SunShadowCaster) still covers bright things in view such as the Earth: the exposure
@@ -46,6 +51,8 @@ public class LunarSurfaceLighting : MonoBehaviour
     [SerializeField] Vector2 fadeAltitude = new(2000f, 20000f);
     [Tooltip("The meter reads the ground at least this far below the horizon, degrees.")]
     [SerializeField] float minimumMeterDepression = 10f;
+    [Tooltip("Exposure closed in daylight, EV (negative darkens), so sunlit white surfaces keep their detail.")]
+    [SerializeField] float daylightCompensation = -0.7f;
     [Tooltip("Exposure limits, EV100.")]
     [SerializeField] Vector2 exposureRange = new(10.5f, 16f);
 
@@ -196,7 +203,7 @@ public class LunarSurfaceLighting : MonoBehaviour
         float daylight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.05f, mu0));
         float lowest = Mathf.Lerp(sun.DarkSkyEV100, exposureRange.x, daylight);
         float ground = luminance > 0f
-            ? Mathf.Log(luminance * 100f / MeterCalibrationK, 2f) - MiddleGreyCompensation
+            ? Mathf.Log(luminance * 100f / MeterCalibrationK, 2f) - MiddleGreyCompensation - daylightCompensation * daylight
             : lowest;
         ground = Mathf.Clamp(ground, lowest, exposureRange.y);
 

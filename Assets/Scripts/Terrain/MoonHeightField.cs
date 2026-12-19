@@ -1,4 +1,5 @@
 using System;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Mathematics;
 using static Unity.Mathematics.math;
@@ -74,7 +75,7 @@ public struct HeightFunction
         return a * h + b * (1 - h) - k * h * (1 - h);
     }
 
-    static float SimpleNoise(float3 pos, float4 p0, float4 p1, float4 p2)
+    internal static float SimpleNoise(float3 pos, float4 p0, float4 p1, float4 p2)
     {
         float3 offset = p0.xyz;
         int numLayers = (int)p0.w;
@@ -204,12 +205,15 @@ public struct HeightFunction
         g2 *= norm.z;
         g3 *= norm.w;
 
-        float4 m = max(0.6f - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0f);
+        // Kernel radius^2 0.5, not 0.6: a 0.6 kernel reaches past the cells that use its corner
+        // and the noise steps at cell borders (metres of height through the ridge detail).
+        // 109 keeps the standard deviation of the old 0.6 / 42 noise.
+        float4 m = max(0.5f - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0f);
         m = m * m;
         m = m * m;
 
         float4 px = float4(dot(x0, g0), dot(x1, g1), dot(x2, g2), dot(x3, g3));
-        return 42.0f * dot(m, px);
+        return 109.0f * dot(m, px);
     }
 }
 
@@ -263,8 +267,11 @@ public sealed class MoonHeightField : IDisposable
         Version = hash;
     }
 
-    /// <summary>Offset at a unit direction, evaluated outside Burst (tests and one-off queries).</summary>
-    public float Offset(float3 direction) => Function.Offset(direction);
+    /// <summary>
+    /// Offset at a unit direction for one-off queries. It is a Burst direct call: managed code
+    /// walks the crater list about 30 times slower, which made site searches at start take minutes.
+    /// </summary>
+    public float Offset(float3 direction) => HeightFunctionCalls.Offset(in Function, in direction);
 
     public void Dispose()
     {
@@ -310,4 +317,12 @@ public sealed class MoonHeightField : IDisposable
         }
         return hash;
     }
+}
+
+/// <summary>Burst-compiled entry points that managed code calls directly.</summary>
+[BurstCompile]
+static class HeightFunctionCalls
+{
+    [BurstCompile]
+    public static float Offset(in HeightFunction function, in float3 direction) => function.Offset(direction);
 }

@@ -76,6 +76,8 @@ public class RockFieldSettings : ScriptableObject
     [Header("Streaming and rendering")]
     [Tooltip("Rocks are drawn up to this many diameters away.")]
     public float viewDistancePerDiameter = 300f;
+    [Tooltip("Fraction of the view distance over which rocks grow from their buried base. Zero disables fading.")]
+    [Range(0, 1)] public float fadeFraction = 0.15f;
     public float lod1DistancePerDiameter = 25f;
     public float lod2DistancePerDiameter = 80f;
     [Tooltip("Rocks smaller than this cast no shadow.")]

@@ -77,12 +77,7 @@ CustomIconButton.active:hover > .unity-button__image {
     -unity-background-image-tint-color: rgb(255, 255, 255);
 }
 
-/* Paused, the selected speed shows only the pause icon; Unity then marks it icon-only, which
-   would stop it from shrinking and push the other speeds out of the row. */
-CustomIconButton.paused {
-    flex-shrink: 1;
-}
-
+/* Paused, the selected speed shows only the pause icon (TimeControlView.PausedText), centred. */
 CustomIconButton.paused > .unity-button__image {
     margin-right: 0;
 }
@@ -111,4 +106,109 @@ CustomIconButton:disabled {
 
 .time-status.time-warning {
     color: rgb(170, 70, 0);
+}
+
+.drive-panel {
+    position: absolute;
+    left: 2px;
+    bottom: 2px;
+    align-items: flex-start;
+    padding: 6px 14px;
+    border-radius: 15px;
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Top centre: the debug overlay is on the left, the time controls on the right. */
+.contract-panel {
+    top: 2px;
+    bottom: auto;
+    left: 40%;
+}
+
+.parts-panel {
+    /* Below the debug overlay, which ends near 17% of the height. */
+    top: 20%;
+    bottom: auto;
+}
+
+/* Rows are as wide as the longest offer line, so the Buy buttons line up at the right. */
+.parts-row {
+    flex-direction: row;
+    align-items: center;
+    align-self: stretch;
+}
+
+.parts-offer {
+    min-width: 520px;
+    flex-grow: 1;
+}
+
+.parts-buy {
+    flex-shrink: 0;
+    font-size: 16px;
+    margin: 1px 0 1px 10px;
+    padding: 1px 10px;
+}
+
+.garage-panel {
+    /* Right side, between the time controls and the time status. */
+    top: 20%;
+    bottom: auto;
+    max-height: 70%;
+    left: auto;
+    right: 2px;
+    width: 420px;
+}
+
+.garage-list {
+    flex-shrink: 1;
+    max-height: 45%;
+    width: 100%;
+}
+
+.garage-part {
+    align-self: stretch;
+    font-size: 16px;
+    margin: 1px 0;
+    padding: 1px 10px;
+    -unity-text-align: middle-left;
+}
+
+.garage-part.active {
+    background-color: rgba(120, 255, 140, 0.45);
+}
+
+.garage-status {
+    white-space: normal;
+    width: 100%;
+    margin-top: 6px;
+}
+
+.parts-holdings {
+    margin-top: 6px;
+}
+
+.drive-status {
+    -unity-text-align: middle-left;
+}
+
+.drive-keys {
+    font-size: 15px;
+}
+
+/* Past the document's margins, so that no strip of the view stays at the edges. */
+.no-signal {
+    position: absolute;
+    left: -5%;
+    right: -5%;
+    top: -5%;
+    bottom: -5%;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(12, 14, 18);
+}
+
+.no-signal-text {
+    font-size: 48px;
+    color: rgb(220, 120, 60);
 }

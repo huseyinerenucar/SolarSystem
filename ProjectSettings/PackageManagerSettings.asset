@@ -37,8 +37,6 @@ MonoBehaviour:
     m_Url: https://package.openupm.com
     m_Scopes:
     - com.unify.unified-universal-blur
-    - com.ivanmurzak
-    - extensions.unity
     m_IsDefault: 0
     m_IsUnityRegistry: 0
     m_Capabilities: 0

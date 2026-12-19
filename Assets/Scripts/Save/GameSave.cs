@@ -14,30 +14,71 @@ using UnityEngine.SceneManagement;
 /// changes anything; then it restores the orbits before the frame (a body-fixed frame is
 /// built from its body), removes spawned entities and builds them again in id order, puts
 /// every body at its saved pose, syncs the transforms, and sets velocities or sleep last
-/// (writing a velocity wakes a body, sleeping clears its velocity).
+/// (writing a velocity wakes a body, sleeping clears its velocity). If anything throws while
+/// the save is applied, the game from before the load is loaded back (see <see cref="Restore"/>).
 ///
 /// Save and load only between steps, never from a step callback.
-/// See docs/yol-haritasi.md, stage 1.5.
+/// See docs/yol-haritasi.md, stages 1.5 and 2.4.
+///
+/// Versions. <see cref="Version"/> is the layout of the file: raise it when a block is added,
+/// removed or changed here, and teach <see cref="Parse"/> to read the older layout too (it
+/// branches on the save's version; saves from <see cref="OldestReadable"/> on load). Saves
+/// from a newer build are refused. An <see cref="ISaveable"/> component versions its own
+/// block with <see cref="ISaveable.StateVersion"/>: raise that when its payload changes and
+/// read older payloads by <see cref="SaveReader.StateVersion"/>; the file version stays.
+/// A new system that saves through an entity's component needs only that; one that adds a
+/// block of its own raises the file version.
+///
+/// History: 1 stage 1.5; 2 rigidbodies, joints and articulations; 3 kinematic flag and mass;
+/// 4 physics islands; 5 non-rotating frame; 6 header (game time, date, scene, build, label)
+/// and component state versions.
 /// </summary>
 public static class GameSave
 {
     const int Magic = 0x56415353; // "SSAV"
-    public const int Version = 5;
+    public const int Version = 6;
+    /// <summary>The oldest save version this build still loads.</summary>
+    public const int OldestReadable = 5;
+    const int MaxHeaderBytes = 64 * 1024;
+
+    /// <summary>
+    /// After a load has put every entity back, before the loop resets: owners of spawned
+    /// entities (a fleet) take the rebuilt objects over here.
+    /// </summary>
+    public static event Action<SimulationLoop> Loaded;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetOnPlay() => Loaded = null;
 
     // ---- Capture ------------------------------------------------------------------------
 
-    public static byte[] Capture(SimulationLoop loop)
+    /// <summary>
+    /// Save the game. <paramref name="label"/> is shown with the save in a list;
+    /// <paramref name="savedUtc"/> is now unless given (tests that compare saves give one).
+    /// </summary>
+    public static byte[] Capture(SimulationLoop loop, string label = null, DateTime? savedUtc = null)
     {
         if (loop == null)
             throw new ArgumentNullException(nameof(loop));
         if (loop.Stepping)
             throw new InvalidOperationException("Save between physics steps, not from a step callback.");
 
+        writing = null;
         using var buffer = new MemoryStream();
         using (var w = new SaveWriter(buffer))
         {
             w.Write(Magic);
             w.Write(Version);
+            var header = new SaveHeader
+            {
+                version = Version,
+                gameTime = loop.Clock.Time,
+                savedUtc = savedUtc ?? DateTime.UtcNow,
+                scene = loop.gameObject.scene.name,
+                build = Application.version,
+                label = label,
+            };
+            w.Block(header.Write);
             w.Block(loop.Clock.Write);
             w.Block(loop.Random.Write);
             w.Block(b => WriteOrbits(b, loop));
@@ -46,8 +87,12 @@ public static class GameSave
             w.Block(WriteEntities);
             w.Block(b => b.Write(ReferenceId(loop.FloatingOrigin)));
         }
+        writing = null;
         return buffer.ToArray();
     }
+
+    // What Capture is writing ("entity" or "entity: component"), to name it if it throws.
+    static string writing;
 
     static void WriteOrbits(SaveWriter w, SimulationLoop loop)
     {
@@ -114,6 +159,7 @@ public static class GameSave
 
     static void WriteEntity(SaveWriter w, SaveId e)
     {
+        writing = e.id;
         Transform t = e.transform;
         w.Write(t.position);
         w.Write(t.rotation);
@@ -123,16 +169,24 @@ public static class GameSave
         foreach (Rigidbody rb in bodies)
         {
             w.Write(PathOf(e.transform, rb.transform));
-            w.Write(rb.position);
-            w.Write(rb.rotation);
-            w.Write(rb.isKinematic);
+            // A kinematic body's pose is the one its owner placed (transform and body together):
+            // PhysX's pose does not survive a set-and-read exactly, and a kinematic body's
+            // sleep state cannot be restored, so neither belongs in the save. A dynamic root
+            // body's transform is its pose, copied from PhysX after each step; reading PhysX
+            // instead would give a loaded body back another value, since PhysX keeps the pose
+            // at the centre of mass and the set value may not survive the round trip.
+            bool kinematic = rb.isKinematic;
+            bool transformPose = kinematic || rb.transform == e.transform;
+            w.Write(transformPose ? rb.transform.position : rb.position);
+            w.Write(transformPose ? rb.transform.rotation : rb.rotation);
+            w.Write(kinematic);
             w.Write(rb.mass);
             w.Write(rb.centerOfMass);
             w.Write(rb.inertiaTensor);
             w.Write(rb.inertiaTensorRotation);
             w.Write(rb.linearVelocity);
             w.Write(rb.angularVelocity);
-            w.Write(rb.IsSleeping());
+            w.Write(!kinematic && rb.IsSleeping());
         }
 
         // Joint poses follow from the bodies; what gameplay changes on a joint is its drive.
@@ -160,7 +214,9 @@ public static class GameSave
         w.Write(parts.Count);
         foreach ((string key, ISaveable part) in parts)
         {
+            writing = $"{e.id}: {key}";
             w.Write(key);
+            w.Write(part.StateVersion);
             w.Block(part.WriteState);
         }
     }
@@ -260,7 +316,7 @@ public static class GameSave
         public readonly List<Body> bodies = new();
         public readonly List<(string path, int index, byte[] drive)> joints = new();
         public readonly List<(string path, Articulation state)> articulations = new();
-        public readonly List<(string key, byte[] state)> parts = new();
+        public readonly List<(string key, int version, byte[] state)> parts = new();
     }
 
     sealed class Body
@@ -295,6 +351,8 @@ public static class GameSave
 
     sealed class Parsed
     {
+        public int version;
+        public SaveHeader header;
         public byte[] clock, random;
         public double nBodyTime;
         public readonly List<(CelestialBody body, byte[] state)> bodies = new();
@@ -308,6 +366,15 @@ public static class GameSave
     /// Replace the running game's state with <paramref name="save"/>. Throws, changing
     /// nothing, if the save is damaged or does not fit the scene (an unknown body, a placed
     /// entity missing, a kind without a factory).
+    ///
+    /// A save that passes those checks can still fail while it is applied (a component that
+    /// cannot read its block, a <see cref="Loaded"/> listener that throws). The game is saved
+    /// in memory before the first change, and on such a failure that save is loaded back: the
+    /// error then comes as an <see cref="InvalidDataException"/> around the first one, and the
+    /// game is what a save and load at that moment would have left (spawned entities are new
+    /// objects, and what a save does not hold, such as an open screen, is as after any load).
+    /// If the game cannot be put back either, a <see cref="SaveRollbackException"/> carries
+    /// both errors and the game is left as the failed load left it.
     /// </summary>
     public static void Restore(SimulationLoop loop, byte[] save)
     {
@@ -318,6 +385,61 @@ public static class GameSave
 
         Parsed p = Parse(loop, save);
 
+        // The game as it is, taken only once the save has parsed, and parsed here too, while
+        // the game is whole: what is found wrong with it now cannot fail the way back later.
+        // A game that cannot be saved (a component that throws while writing) can still be
+        // loaded over, without the net.
+        Parsed before = null;
+        Exception captureError = null;
+        Transform reference = loop.FloatingOrigin != null ? loop.FloatingOrigin.Reference : null;
+        try
+        {
+            before = Parse(loop, Capture(loop));
+        }
+        catch (Exception e)
+        {
+            string at = writing != null ? $" (while writing {writing})" : "";
+            writing = null;
+            captureError = new InvalidOperationException($"the game could not be saved before the load{at}: {e.Message}", e);
+            Debug.LogWarning($"Save: {captureError.Message}; a failed load cannot be undone.\n{e}");
+        }
+
+        try
+        {
+            Apply(loop, p);
+        }
+        catch (Exception error)
+        {
+            if (before == null)
+                throw new SaveRollbackException(
+                    $"The save could not be applied ({error.Message}), and there is no copy of the game from before the load: {captureError.Message}.",
+                    error, captureError, noSnapshot: true);
+            try
+            {
+                // Apply does not roll back: a failure here is reported, not undone again.
+                Apply(loop, before);
+                // A reference without a save id is not in the save.
+                if (before.referenceId == null && loop.FloatingOrigin != null)
+                    loop.FloatingOrigin.Reference = reference;
+            }
+            catch (Exception rollbackError)
+            {
+                throw new SaveRollbackException(
+                    $"The save could not be applied ({error.Message}), and the game from before the load could not be put back ({rollbackError.Message}).",
+                    error, rollbackError, noSnapshot: false);
+            }
+            throw new InvalidDataException($"The save could not be applied, and the game is as it was before the load: {error.Message}", error);
+        }
+    }
+
+    /// <summary>
+    /// Put a parsed save into the game. May throw part-way and leave the game half loaded:
+    /// <see cref="Restore"/> then loads the game from before. It works from such a half loaded
+    /// game too: it depends on the scene only for placed entities, bodies, factories and
+    /// islands, which it finds by id or name.
+    /// </summary>
+    static void Apply(SimulationLoop loop, Parsed p)
+    {
         // Pure state first: clock, random, orbits.
         SaveReader.Open(p.clock, loop.Clock.Read);
         SaveReader.Open(p.random, loop.Random.Read);
@@ -350,7 +472,11 @@ public static class GameSave
             {
                 GameObject built = SaveRegistry.Build(state.kind);
                 if (built == null || !built.TryGetComponent(out e))
+                {
+                    if (built != null)
+                        UnityEngine.Object.Destroy(built);
                     throw new InvalidOperationException($"Factory for '{state.kind}' built no object with a SaveId.");
+                }
                 e.kind = state.kind;
                 e.id = state.id;
                 e.Register();
@@ -361,7 +487,7 @@ public static class GameSave
         }
 
         // Islands: rebuild them at their saved origins and put each entity in its scene.
-        List<Scene> scenes = RestoreIslands(loop, p);
+        List<Scene> scenes = RestoreIslands(loop, p, out List<PhysicsIsland> closing);
         foreach ((SaveId e, Entity s) in restored)
         {
             Scene target = s.island < 0 ? loop.gameObject.scene : scenes[s.island];
@@ -383,13 +509,15 @@ public static class GameSave
                 if (!Find(e, b.path, out Rigidbody rb))
                     continue;
                 rb.isKinematic = b.kinematic;
-                rb.transform.SetPositionAndRotation(b.position, b.rotation);
-                rb.position = b.position;
-                rb.rotation = b.rotation;
+                // Mass properties first: setting the centre of mass recomputes the body's pose
+                // in PhysX from its centre-of-mass frame, which can move the pose by an ulp.
                 rb.mass = b.mass;
                 rb.centerOfMass = b.centerOfMass;
                 rb.inertiaTensor = b.inertiaTensor;
                 rb.inertiaTensorRotation = b.inertiaTensorRotation;
+                rb.transform.SetPositionAndRotation(b.position, b.rotation);
+                rb.position = b.position;
+                rb.rotation = b.rotation;
             }
             foreach ((string path, int index, byte[] drive) in s.joints)
             {
@@ -412,7 +540,7 @@ public static class GameSave
                 SetFloats(root, root.SetDriveTargetVelocities, root.GetDriveTargetVelocities, a.driveTargetVelocities, e, "drive target velocities");
             }
             List<(string key, ISaveable part)> parts = Parts(e);
-            foreach ((string key, byte[] state) in s.parts)
+            foreach ((string key, int version, byte[] state) in s.parts)
             {
                 int i = parts.FindIndex(x => x.key == key);
                 if (i < 0)
@@ -420,7 +548,12 @@ public static class GameSave
                     Debug.LogWarning($"Save: {e.id} has no component '{key}' any more; its state is skipped.", e);
                     continue;
                 }
-                SaveReader.Open(state, parts[i].part.ReadState);
+                // Placed entities were checked in Parse; a spawned one's factory may have built
+                // an older component than the save's. Skipping the block would leave the
+                // component without its state, so the load fails.
+                if (version > parts[i].part.StateVersion)
+                    throw new InvalidDataException($"Entity {e.id}: '{key}' state is version {version}, this build reads {parts[i].part.StateVersion}.");
+                SaveReader.Open(state, parts[i].part.ReadState, version);
             }
         }
 
@@ -469,12 +602,22 @@ public static class GameSave
         }
         if (IslandDirector.Instance != null)
             IslandDirector.Instance.AfterLoad();
+        Loaded?.Invoke(loop);
 
         if (p.referenceId != null && loop.FloatingOrigin != null)
         {
             SaveId reference = SaveId.Find(p.referenceId);
             if (reference != null)
                 loop.FloatingOrigin.Reference = reference.transform;
+        }
+
+        // Nothing above can fail any more: now the islands the save does not have go.
+        if (closing.Count > 0)
+        {
+            IslandDirector director = IslandDirector.Instance;
+            var keep = new HashSet<PhysicsIsland>(director.Islands.Keys);
+            keep.ExceptWith(closing);
+            director.CloseIslandsExcept(keep, loop.gameObject.scene);
         }
 
         loop.ResetAfterLoad();
@@ -489,23 +632,33 @@ public static class GameSave
         {
             using var buffer = new MemoryStream(save, false);
             using var r = new SaveReader(buffer);
-            if (r.ReadInt() != Magic)
-                throw new InvalidDataException("Not a save file.");
-            int version = r.ReadInt();
-            if (version != Version)
-                throw new InvalidDataException($"Save version {version}; this build reads {Version}.");
+            p.version = ReadVersion(r);
+            if (p.version >= 6)
+                p.header = ParseHeader(r.ReadBlockBytes(), p.version);
             p.clock = r.ReadBlockBytes();
             p.random = r.ReadBlockBytes();
             r.Block(b => ParseOrbits(b, loop, p));
             r.Block(b => p.frame = ParseFrame(b, loop));
             r.Block(b => ParseIslands(b, loop, p));
             r.Block(b => ParseEntities(b, p));
+            if (p.version < 6)
+                p.header = HeaderFromClock(p.clock, p.version);
             r.Block(b => p.referenceId = b.ReadString());
             if (buffer.Position != buffer.Length)
                 throw new InvalidDataException("Bytes after the end of the save.");
             // Check the pure-state blocks parse too, on throwaway objects.
             var clock = new GameClock(loop.Clock.Step);
             SaveReader.Open(p.clock, clock.Read);
+            // GameClock.Read takes what the block says: a step that is not a positive number
+            // would stop the loop, and no clock could be made from it again.
+            if (!(clock.Step > 0) || double.IsInfinity(clock.Step))
+                throw new InvalidDataException($"Bad clock step {clock.Step}.");
+            if (double.IsNaN(clock.Time) || double.IsInfinity(clock.Time))
+                throw new InvalidDataException($"Bad clock time {clock.Time}.");
+            if (!Enum.IsDefined(typeof(ClockMode), clock.Mode))
+                throw new InvalidDataException($"Bad clock mode {(int)clock.Mode}.");
+            if (double.IsNaN(clock.FastForwardRate))
+                throw new InvalidDataException("Bad fast-forward rate.");
             SaveReader.Open(p.random, new SimRandom(0).Read);
         }
         catch (EndOfStreamException e)
@@ -578,10 +731,15 @@ public static class GameSave
     /// <summary>
     /// Make the scene's islands those of the save: an island with the same name takes its saved
     /// origin, a missing one is made (by the island director, if there is one, with its
-    /// streamer), and a director's island the save does not have is closed. Returns the scene
-    /// of each saved island, in save order.
+    /// streamer), and a director's island the save does not have is emptied into the main
+    /// scene and listed in <paramref name="closing"/>. Returns the scene of each saved island,
+    /// in save order.
+    ///
+    /// The caller closes those islands only when the load can no longer fail. A closed island's
+    /// scene is unloaded asynchronously, and until then no scene of that name can be created:
+    /// loading the game from before a failed load could not make its island again.
     /// </summary>
-    static List<Scene> RestoreIslands(SimulationLoop loop, Parsed p)
+    static List<Scene> RestoreIslands(SimulationLoop loop, Parsed p, out List<PhysicsIsland> closing)
     {
         IslandDirector director = IslandDirector.Instance;
         var scenes = new List<Scene>(p.islands.Count);
@@ -602,8 +760,24 @@ public static class GameSave
             kept.Add(island);
             scenes.Add(island.Scene);
         }
+        closing = new List<PhysicsIsland>();
         if (director != null)
-            director.CloseIslandsExcept(kept, loop.gameObject.scene);
+        {
+            Scene main = loop.gameObject.scene;
+            var streamers = new HashSet<TerrainChunkStreamer>(director.Islands.Values);
+            foreach (PhysicsIsland island in director.Islands.Keys)
+            {
+                if (kept.Contains(island))
+                    continue;
+                // As IslandDirector.CloseIslandsExcept moves them; it finds nothing left to move.
+                foreach (GameObject root in island.Scene.GetRootGameObjects())
+                    if (root != island.gameObject && !(root.TryGetComponent(out TerrainChunkStreamer s) && streamers.Contains(s)))
+                        SceneManager.MoveGameObjectToScene(root, main);
+                // Without a reference the director puts no vehicle in it meanwhile.
+                island.Reference = null;
+                closing.Add(island);
+            }
+        }
         return scenes;
     }
 
@@ -622,12 +796,19 @@ public static class GameSave
                 throw new InvalidDataException($"No factory for saved kind '{e.kind}' (entity {e.id}).");
             if (e.kind == null && SaveId.Find(e.id) == null)
                 throw new InvalidDataException($"The scene has no placed entity '{e.id}'.");
-            r.Block(b => ParseEntity(b, e));
+            // Built under that id, it would take the placed entity's place in the registry.
+            if (e.kind != null && SaveId.Find(e.id) is SaveId taken && !taken.Spawned)
+                throw new InvalidDataException($"Spawned entity '{e.id}' ({e.kind}) has the id of the placed entity {taken.name}.");
+            if (e.kind == null && SaveId.Find(e.id).Spawned)
+                throw new InvalidDataException($"Placed entity '{e.id}' has the id of a spawned entity ({SaveId.Find(e.id).kind}).");
+            r.Block(b => ParseEntity(b, e, p.version));
+            if (e.kind == null)
+                CheckStateVersions(e);
             p.entities.Add(e);
         }
     }
 
-    static void ParseEntity(SaveReader r, Entity e)
+    static void ParseEntity(SaveReader r, Entity e, int version)
     {
         e.position = r.ReadVector3();
         e.rotation = r.ReadQuaternion();
@@ -673,7 +854,30 @@ public static class GameSave
         for (int i = 0; i < count; i++)
         {
             string key = r.ReadString();
-            e.parts.Add((key, r.ReadBlockBytes()));
+            // Before version 6 components had no state version: theirs was 1.
+            int stateVersion = version >= 6 ? r.ReadInt() : 1;
+            if (stateVersion < 1)
+                throw new InvalidDataException($"Entity {e.id}: bad state version {stateVersion} for '{key}'.");
+            // Renamed in stage 3.3: saves from before it keep the camera's view.
+            if (key == "DebugMovementScript")
+                key = nameof(FreeCamera);
+            byte[] state = r.ReadBlockBytes();
+            if (SaveRegistry.TryGetCheck(key, out Action<SaveReader> check))
+                SaveReader.Open(state, check, stateVersion);
+            e.parts.Add((key, stateVersion, state));
+        }
+    }
+
+    /// <summary>A placed entity's components must read the state versions the save has.</summary>
+    static void CheckStateVersions(Entity e)
+    {
+        SaveId placed = SaveId.Find(e.id);
+        List<(string key, ISaveable part)> parts = Parts(placed);
+        foreach ((string key, int version, byte[] _) in e.parts)
+        {
+            int i = parts.FindIndex(x => x.key == key);
+            if (i >= 0 && version > parts[i].part.StateVersion)
+                throw new InvalidDataException($"Entity {e.id}: '{key}' state is version {version}, this build reads {parts[i].part.StateVersion}.");
         }
     }
 
@@ -685,15 +889,97 @@ public static class GameSave
         return n;
     }
 
+    // ---- Header -------------------------------------------------------------------------
+
+    /// <summary>Magic and version; refuses what is not a save, or a version this build does not read.</summary>
+    static int ReadVersion(SaveReader r)
+    {
+        if (r.ReadInt() != Magic)
+            throw new InvalidDataException("Not a save file.");
+        int version = r.ReadInt();
+        if (version > Version)
+            throw new InvalidDataException($"Save version {version} is from a newer build; this build reads up to {Version}.");
+        if (version < OldestReadable)
+            throw new InvalidDataException($"Save version {version} is too old; this build reads {OldestReadable} to {Version}.");
+        return version;
+    }
+
+    /// <summary>
+    /// What a save is (game time, date, scene, build, label) without loading it or reading
+    /// more than its start. Saves before version 6 have no header: their game time comes
+    /// from the clock block, the rest is unknown. Throws <see cref="InvalidDataException"/>
+    /// on a damaged save or one from a newer build.
+    /// </summary>
+    public static SaveHeader ReadHeader(Stream stream)
+    {
+        if (stream == null)
+            throw new ArgumentNullException(nameof(stream));
+        try
+        {
+            using var r = new SaveReader(stream);
+            int version = ReadVersion(r);
+            if (version >= 6)
+            {
+                int length = r.ReadInt();
+                if (length < 0 || length > MaxHeaderBytes)
+                    throw new InvalidDataException($"Bad save header length {length}.");
+                stream.Seek(-4, SeekOrigin.Current);
+                return ParseHeader(r.ReadBlockBytes(), version);
+            }
+            return HeaderFromClock(r.ReadBlockBytes(), version);
+        }
+        catch (EndOfStreamException e)
+        {
+            throw new InvalidDataException("The save is cut short.", e);
+        }
+    }
+
+    public static SaveHeader ReadHeader(byte[] save)
+    {
+        if (save == null)
+            throw new ArgumentNullException(nameof(save));
+        using var buffer = new MemoryStream(save, false);
+        return ReadHeader(buffer);
+    }
+
+    static SaveHeader ParseHeader(byte[] block, int version)
+    {
+        if (block.Length > MaxHeaderBytes)
+            throw new InvalidDataException($"Bad save header length {block.Length}.");
+        var header = new SaveHeader { version = version };
+        SaveReader.Open(block, header.Read);
+        return header;
+    }
+
+    static SaveHeader HeaderFromClock(byte[] clock, int version)
+    {
+        var header = new SaveHeader { version = version };
+        SaveReader.Open(clock, r =>
+        {
+            double epoch = r.ReadDouble();
+            long ticks = r.ReadLong();
+            double step = r.ReadDouble();
+            header.gameTime = epoch + ticks * step;
+        });
+        return header;
+    }
+
     // ---- Files --------------------------------------------------------------------------
 
-    /// <summary>Write <paramref name="save"/> to a temporary file, then replace <paramref name="path"/> with it.</summary>
-    public static void WriteFile(string path, byte[] save)
+    /// <summary>
+    /// Write <paramref name="save"/> to a temporary file, then replace <paramref name="path"/>
+    /// with it; the replaced file is kept as <paramref name="backup"/> if one is given.
+    /// </summary>
+    public static void WriteFile(string path, byte[] save, string backup = null)
     {
         string temporary = path + ".tmp";
         File.WriteAllBytes(temporary, save);
         if (File.Exists(path))
-            File.Replace(temporary, path, null);
+        {
+            if (backup != null && File.Exists(backup))
+                File.Delete(backup);
+            File.Replace(temporary, path, backup);
+        }
         else
             File.Move(temporary, path);
     }
@@ -798,4 +1084,71 @@ public static class GameSave
         }
         return parts;
     }
+}
+
+/// <summary>
+/// The start of a save (version 6 on), readable without loading it: what a save list shows.
+/// Read by <see cref="GameSave.ReadHeader(byte[])"/>. New fields go at the end of the block;
+/// an older reader stops before them.
+/// </summary>
+public sealed class SaveHeader
+{
+    public int version;
+    /// <summary>Game clock time, seconds.</summary>
+    public double gameTime;
+    /// <summary>When it was saved, UTC; null if unknown (saves before version 6).</summary>
+    public DateTime? savedUtc;
+    /// <summary>Scene it was saved from; null if unknown.</summary>
+    public string scene;
+    /// <summary><see cref="Application.version"/> of the build that saved it; null if unknown.</summary>
+    public string build;
+    /// <summary>Name the player or the game gave it; may be null.</summary>
+    public string label;
+
+    internal void Write(SaveWriter w)
+    {
+        w.Write(gameTime);
+        w.Write(savedUtc.HasValue ? savedUtc.Value.Ticks : 0L);
+        w.Write(scene);
+        w.Write(build);
+        w.Write(label);
+    }
+
+    internal void Read(SaveReader r)
+    {
+        gameTime = r.ReadDouble();
+        long ticks = r.ReadLong();
+        if (ticks < 0 || ticks > DateTime.MaxValue.Ticks)
+            throw new InvalidDataException($"Bad save date {ticks}.");
+        savedUtc = ticks == 0 ? null : new DateTime(ticks, DateTimeKind.Utc);
+        scene = r.ReadString();
+        build = r.ReadString();
+        label = r.ReadString();
+    }
+}
+
+/// <summary>
+/// A load failed while the save was applied, and the game from before the load could not be
+/// put back either: the game is half loaded. <see cref="LoadError"/> (also the inner
+/// exception) is why the save could not be applied, <see cref="RollbackError"/> why the game
+/// could not be put back.
+/// </summary>
+public sealed class SaveRollbackException : Exception
+{
+    public Exception LoadError { get; }
+    public Exception RollbackError { get; }
+    /// <summary>
+    /// True if there was nothing to go back to: the game could not be saved before the load
+    /// (<see cref="RollbackError"/> says why), and the load went on without that copy.
+    /// </summary>
+    public bool NoSnapshot { get; }
+
+    public SaveRollbackException(string message, Exception loadError, Exception rollbackError, bool noSnapshot) : base(message, loadError)
+    {
+        LoadError = loadError;
+        RollbackError = rollbackError;
+        NoSnapshot = noSnapshot;
+    }
+
+    public override string ToString() => $"{base.ToString()}\n---> The game could not be put back: {RollbackError}";
 }

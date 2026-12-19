@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 499c646183e340a488646da1f3ac295b, type: 3}
+  m_Name: antenna-delivery
+  m_EditorClassIdentifier: SolarSystem::ContractDefinition
+  id: antenna-delivery
+  contractId: antenna-contract
+  title: Relay antenna
+  issuer: Copernicus Relay Works
+  payment: 120000
+  solution: cargo-rack
+  cargoId: antenna-cargo
+  cargoName: Relay antenna crate
+  cargoMass: 60
+  cargoSize: {x: 1.2, y: 0.4, z: 0.6}
+  pickup: 0
+  pickupOffset: {x: 11.5, y: 4}
+  destination: 0
+  zoneRadius: 10
+  minDistance: 500
+  maxDistance: 1200
+  maxZoneSlope: 5
+  maxWaySlope: 10
+  clearOf:
+  - first-delivery
+  clearance: 300

@@ -205,6 +205,13 @@ public sealed class GameClock
     /// </summary>
     public bool CheckDue() => CheckEvents();
 
+    /// <summary>
+    /// Whether a scheduled time has come: the rule scheduled events fire by, for work that ends
+    /// with its event. A time on a step boundary is due on that step even if the tick sum rounds
+    /// just below it.
+    /// </summary>
+    public bool IsDue(double time) => time <= Time + step * 1e-6;
+
     /// <summary>Pending scheduled events, in the order they were added.</summary>
     public IEnumerable<ClockEvent> Scheduled
     {
@@ -300,9 +307,6 @@ public sealed class GameClock
     {
         fired.Clear();
         double now = Time;
-        // A scheduled time on a step boundary fires on that step even if the tick sum
-        // rounds just below it.
-        double due = now + step * 1e-6;
         for (int i = scheduled.Count - 1; i >= 0; i--)
         {
             ClockEvent e = scheduled[i];
@@ -311,7 +315,7 @@ public sealed class GameClock
                 scheduled.RemoveAt(i);
                 continue;
             }
-            if (e.Time <= due)
+            if (IsDue(e.Time))
             {
                 fired.Add(e);
                 scheduled.RemoveAt(i);

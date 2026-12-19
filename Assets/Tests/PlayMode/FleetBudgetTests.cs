@@ -19,10 +19,12 @@ using Object = UnityEngine.Object;
 /// and why distant vehicles need islands (float precision 30 km from the origin).
 /// Numbers are from the editor; a player build is faster. Results: docs/yol-haritasi.md.
 /// </summary>
-public class FleetBudgetTests
+public partial class FleetBudgetTests
 {
     const float MoonRadius = 36195.83f;
     const float MoonGravity = 1.62f;
+    /// <summary>A fixed save date, so two captures of the same game compare byte for byte.</summary>
+    static readonly DateTime SavedAt = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     const float Step = 0.02f;
     const float Sag = 0.12f;
     const float CircleRadius = 50f;
@@ -116,6 +118,9 @@ public class FleetBudgetTests
         rig.controller = Make("Frame Controller").AddComponent<FloatingOriginController>();
         rig.controller.SurfaceBody = rig.moon;
         rig.controller.ShiftThreshold = 1e7f;
+        // Vehicles on the ground run in a scene that turns with the body (stage 2.2): the main
+        // scene is Moon-fixed, its origin on the surface above the centre, as the islands are.
+        rig.controller.SwitchFrame(ReferenceFrame.BodyFixed(rig.moon, new Vector3D(0, surface, 0)));
 
         GameObject loopObject = Make("Simulation Loop");
         loopObject.SetActive(false);
@@ -183,9 +188,8 @@ public class FleetBudgetTests
         vehicle.wheels = wheels;
         vehicle.wheelRadius = 0.4f;
         vehicle.restLength = 0.4f;
-        vehicle.staticFriction = 0.6f;
-        vehicle.kineticFriction = 0.5f;
         vehicle.driveForce = 150f;
+        vehicle.tyrePressure = 7000f; // the rival fleet's flexible wheels
         vehicle.Tune(MoonGravity, Sag, 0.9f);
         // Distant vehicles are not drawn: an island is rendered by the main camera like any scene.
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
@@ -369,7 +373,9 @@ public class FleetBudgetTests
                   $"worst cross-track {worst:F2} m, stopped {miss:F2} m from the end, asleep {v.Body.IsSleeping()}");
         Assert.IsTrue(driver.Arrived, "did not reach the end of the route");
         Assert.IsTrue(v.Body.IsSleeping(), "the parked rival did not go to sleep");
-        Assert.Less(worst, 1.5f, "strayed from the route");
+        // Cuts the corners: 1.41 m on hard ground (μ 0.6), 1.53 m on regolith, where the
+        // compaction resistance takes more throttle and the drive more of the friction circle.
+        Assert.Less(worst, 1.6f, "strayed from the route");
         Assert.Less(miss, 2.5, "parked away from the end");
         Assert.Less(fastest, Cruise + 0.5f, "drove faster than the cruise speed");
     }
@@ -701,7 +707,7 @@ public class FleetBudgetTests
         yield return RunGated(rig, 300);
         Assert.IsTrue(PhysicsIsland.IsIsland(v.gameObject.scene));
 
-        byte[] save = GameSave.Capture(rig.loop);
+        byte[] save = GameSave.Capture(rig.loop, savedUtc: SavedAt);
         string islandName = v.gameObject.scene.name;
         Vector3 pose = v.transform.position;
         yield return RunGated(rig, 200);
@@ -714,7 +720,7 @@ public class FleetBudgetTests
         Assert.IsTrue(PhysicsIsland.IsIsland(v.gameObject.scene), "the rival did not go back to an island");
         Assert.AreEqual(islandName, v.gameObject.scene.name);
         Assert.AreEqual(pose, v.transform.position);
-        CollectionAssert.AreEqual(save, GameSave.Capture(rig.loop), "the loaded game saves differently");
+        CollectionAssert.AreEqual(save, GameSave.Capture(rig.loop, savedUtc: SavedAt), "the loaded game saves differently");
         yield return RunGated(rig, 100);
         Assert.IsTrue(OnGround(v), "the loaded rival lost the ground");
     }

@@ -37,8 +37,14 @@ public class UIToolkitProcessor : MonoBehaviour
     private static readonly int MainTex = Shader.PropertyToID("_MainTex");
     private static readonly int ForegroundColor = Shader.PropertyToID("_ForegroundColor");
     private TimeControl timeControl;
+    /// <summary>The time panel's controller; null before Start.</summary>
+    public TimeControl TimeControl => timeControl;
     private TimeControlView timeView;
-    private InputAction pauseAction, fasterAction, slowerAction;
+    private DriveView driveView;
+    private ContractView contractView;
+    private PartsView partsView;
+    private GarageView garageView;
+    private InputAction pauseAction, fasterAction, slowerAction, partsAction;
 
     [Tooltip("Custom fast-forward ceiling at start, simulated seconds per real second.")]
     [SerializeField] private float startCustomRate = 10;
@@ -51,10 +57,17 @@ public class UIToolkitProcessor : MonoBehaviour
         GameClock clock = loop != null ? loop.Clock : new GameClock(Time.fixedDeltaTime);
         timeControl = new TimeControl(clock, startCustomRate);
         timeView = new TimeControlView(root, timeControl);
+        driveView = new DriveView(root);
+        contractView = new ContractView(root);
+        partsView = new PartsView(root);
+        garageView = new GarageView(root);
 
         pauseAction = new InputAction("TogglePause", binding: "<Keyboard>/space");
         fasterAction = new InputAction("Faster", binding: "<Keyboard>/period");
         slowerAction = new InputAction("Slower", binding: "<Keyboard>/comma");
+        partsAction = new InputAction("Parts", binding: "<Keyboard>/p");
+        partsAction.performed += _ => partsView.Shown = !partsView.Shown;
+        partsAction.Enable();
         pauseAction.performed += _ => timeControl.TogglePause();
         fasterAction.performed += _ => timeControl.Faster();
         slowerAction.performed += _ => timeControl.Slower();
@@ -72,6 +85,13 @@ public class UIToolkitProcessor : MonoBehaviour
             loop != null && loop.HeldLastFrame);
         scriptableVariables.currentTimeSpeed = (float)timeControl.RequestedRate;
         timeView.Refresh(scriptableVariables.isUIMode);
+        DriveStation station = PlayerDriver.Instance != null ? PlayerDriver.Instance.Station : null;
+        driveView.Refresh(station);
+        DeliveryContract contract = ContractBoard.Instance != null && ContractBoard.Instance.Ready ? ContractBoard.Instance.Current : null;
+        Camera view = Camera.main;
+        contractView.Refresh(contract, contract != null ? contract.company : null, station, view != null ? view.transform : null);
+        partsView.Refresh(PartTrade.Instance, scriptableVariables.isUIMode);
+        garageView.Refresh(Garage.Instance);
     }
 
     void OnDestroy()
@@ -81,6 +101,7 @@ public class UIToolkitProcessor : MonoBehaviour
         pauseAction?.Dispose();
         fasterAction?.Dispose();
         slowerAction?.Dispose();
+        partsAction?.Dispose();
     }
 
     void OnEnable()

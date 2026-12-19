@@ -130,6 +130,29 @@ public class TimeControlTests
     }
 
     [Test]
+    public void NoticeShowsUntilTheNextSpeedChangeOrEvent()
+    {
+        var clock = new GameClock(Step);
+        using var control = new TimeControl(clock);
+        control.Notify("Saved (12 KiB)");
+        Assert.AreEqual("Saved (12 KiB)", control.EventLine);
+        control.Press(TimeSpeed.Two);
+        Assert.AreEqual("", control.EventLine, "a speed change clears the notice");
+        Assert.IsNull(control.Notice);
+
+        control.Notify("Loaded");
+        clock.Schedule("Delivery due", 0.1);
+        TicksUntilEvent(clock, 100);
+        StringAssert.StartsWith("Stopped: Delivery due", control.EventLine, "an event replaces the notice");
+        control.TogglePause();
+        Assert.AreEqual("", control.EventLine, "the notice does not come back after the event line clears");
+
+        control.Notify("x");
+        control.Notify(null);
+        Assert.AreEqual("", control.EventLine);
+    }
+
+    [Test]
     public void TakingControlClearsTheStopNotice()
     {
         var clock = new GameClock(Step);
@@ -200,6 +223,16 @@ public class TimeControlTests
     }
 
     [Test]
+    public void DrivingPanelIsHiddenWithoutAVehicle()
+    {
+        VisualElement root = MainUI();
+        var view = new DriveView(root);
+        view.Refresh(null);
+        Assert.AreEqual(DisplayStyle.None, root.Q("Drive_Panel").style.display.value);
+        Assert.AreEqual(DisplayStyle.None, root.Q("NoSignal_Overlay").style.display.value);
+    }
+
+    [Test]
     public void ViewShowsOnlyTheSelectedSpeedOutsideUIMode()
     {
         var clock = new GameClock(Step);
@@ -251,7 +284,7 @@ public class TimeControlTests
             typeof(Clickable).GetMethod("Invoke", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 .Invoke(one.clickable, new object[] { click });
         Assert.AreEqual(ClockMode.Paused, clock.Mode);
-        Assert.AreEqual("", one.text);
+        Assert.AreEqual(TimeControlView.PausedText, one.text);
         Assert.IsTrue(one.ClassListContains(TimeControlView.PausedClass));
         Assert.AreEqual(view.PauseIcon, view.IconOf(TimeSpeed.RealTime));
         Assert.AreEqual(view.PauseIcon.sprite, one.Q<Image>(className: "unity-button__image").sprite);
@@ -287,6 +320,6 @@ public class TimeControlTests
         Assert.IsTrue(events.ClassListContains(TimeControlView.WarningClass));
         var custom = view.ButtonOf(TimeSpeed.Custom);
         Assert.AreSame(custom, view.SelectedButton, "The stopped speed stays selected, paused.");
-        Assert.AreEqual("", custom.text);
+        Assert.AreEqual(TimeControlView.PausedText, custom.text);
     }
 }

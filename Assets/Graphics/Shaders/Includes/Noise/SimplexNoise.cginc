@@ -104,12 +104,15 @@ float snoise(float3 v)
     g3 *= norm.w;
 
     // Mix final noise value
-    float4 m = max(0.6 - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+    // Kernel radius^2 0.5 (Gustavson), not webgl-noise's 0.6: with 0.6 a corner's kernel
+    // reaches past the simplex cells that use it, so the noise steps at cell borders.
+    // 109 keeps the standard deviation of the 0.6/42 version. MoonHeightField.cs mirrors this.
+    float4 m = max(0.5 - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
     m = m * m;
     m = m * m;
 
     float4 px = float4(dot(x0, g0), dot(x1, g1), dot(x2, g2), dot(x3, g3));
-    return 42.0 * dot(m, px);
+    return 109.0 * dot(m, px);
 }
 
 float4 snoise_grad(float3 v)
@@ -176,8 +179,8 @@ float4 snoise_grad(float3 v)
     g2 *= norm.z;
     g3 *= norm.w;
 
-    // Compute noise and gradient at P
-    float4 m = max(0.6 - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+    // Compute noise and gradient at P (same kernel and scale as snoise)
+    float4 m = max(0.5 - float4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
     float4 m2 = m * m;
     float4 m3 = m2 * m;
     float4 m4 = m2 * m2;
@@ -187,5 +190,5 @@ float4 snoise_grad(float3 v)
         -6.0 * m3.z * x2 * dot(x2, g2) + m4.z * g2 +
         -6.0 * m3.w * x3 * dot(x3, g3) + m4.w * g3;
     float4 px = float4(dot(x0, g0), dot(x1, g1), dot(x2, g2), dot(x3, g3));
-    return 42.0 * float4(grad, dot(m4, px));
+    return 109.0 * float4(grad, dot(m4, px));
 }

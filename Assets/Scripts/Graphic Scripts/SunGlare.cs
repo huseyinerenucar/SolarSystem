@@ -162,6 +162,11 @@ public class SunGlare : MonoBehaviour
 
     // Fraction of the solar disc not covered by a nearer body, from the overlap of
     // their angular discs (linear in the separation of the edges; good enough for a fade).
+    // On a body's surface its mean sphere is no horizon: the ground stands kilometres above and
+    // below it, so the glare shone through the Moon after sunset on high ground and never shone
+    // in basins. There the body is the ground under the eye, at most the eye's own radius less
+    // 0.05 % (as BodyShadow in LunarLighting.hlsl takes it), so near the ground the glare goes
+    // when the ground's sunlight goes.
     float VisibleFraction(Vector3 eye, Vector3 direction, float distance, float sunAngularRadius)
     {
         float visible = 1f;
@@ -174,6 +179,8 @@ public class SunGlare : MonoBehaviour
             if (otherDistance >= distance)
                 continue;
             float radius = RenderRadius(other);
+            if (other == sun.SurfaceBody)
+                radius = SurfaceHorizon(other, eye, otherDistance);
             if (otherDistance <= radius)
                 return 0f;
             float otherAngularRadius = Mathf.Asin(radius / otherDistance);
@@ -182,6 +189,22 @@ public class SunGlare : MonoBehaviour
             visible *= 1f - covered;
         }
         return visible;
+    }
+
+    // The sphere that hides the Sun from an eye near the surface body, as a share of the eye's
+    // distance from its centre: the Sun sets about 1.8 degrees below the local horizon.
+    const float SurfaceHorizonScale = 0.9995f;
+
+    // Radius of the sphere that hides the Sun from an eye above the surface body: the ground
+    // under the eye, at most SurfaceHorizonScale of the eye's distance. A body without a
+    // height field keeps its render radius.
+    static float SurfaceHorizon(CelestialBody body, Vector3 eye, float eyeDistance)
+    {
+        MoonSurface surface = MoonSurface.Of(body.name);
+        if (surface == null || !surface.Ready || surface.Streamer == null)
+            return RenderRadius(body);
+        double ground = Unity.Mathematics.math.length(surface.Ground(surface.Streamer.SceneToBody(eye)));
+        return Mathf.Min((float)ground, eyeDistance * SurfaceHorizonScale);
     }
 
     static float RenderRadius(CelestialBody body)

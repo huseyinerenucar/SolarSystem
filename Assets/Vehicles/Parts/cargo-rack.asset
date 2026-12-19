@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30ecfaf3c6f898c4eabc1a451602fe24, type: 3}
+  m_Name: cargo-rack
+  m_EditorClassIdentifier: SolarSystem::PartDefinition
+  id: cargo-rack
+  displayName: Cargo Rack
+  massSource: 1
+  material: {fileID: 0}
+  profile:
+    kind: 1
+    width: 0.05
+    height: 0.05
+    wall: 0.003
+    flange: 0
+  length: 0.25
+  fixedMass: 18
+  fixedCentreOfMass: {x: 0, y: 0.085, z: 0}
+  fixedInertia: {x: 0.48075002, y: 1.3735502, z: 0.97950006}
+  role: 0
+  wheel:
+    mount: {x: 0, y: 0, z: 0}
+    radius: 0
+    width: 0
+    restLength: 0
+    sag: 0
+    tyrePressure: 0
+    inertia: 0
+    driveForce: 0
+    topSpeed: 0
+    brakeForce: 0
+    steer: 0
+  functionPoint: {x: 0, y: 0, z: 0}
+  clearance:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
+  cargoSpace:
+    m_Center: {x: 0, y: 0.57, z: 0}
+    m_Extent: {x: 0.625, y: 0.4, z: 0.4}
+  cargoTieDown: 12000
+  shapes:
+  - kind: 0
+    position: {x: 0, y: 0.025, z: 0}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.79, y: 0.05, z: 0.54}
+    collider: 1
+    material: {fileID: 2100000, guid: f6c8dec963ebe3a44985abb8580666e1, type: 2}
+  - kind: 0
+    position: {x: -0.37, y: 0.11, z: 0}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.05, y: 0.12, z: 0.54}
+    collider: 1
+    material: {fileID: 2100000, guid: f6c8dec963ebe3a44985abb8580666e1, type: 2}
+  - kind: 0
+    position: {x: 0.37, y: 0.11, z: 0}
+    rotation: {x: 0, y: 0, z: 0}
+    size: {x: 0.05, y: 0.12, z: 0.54}
+    collider: 1
+    material: {fileID: 2100000, guid: f6c8dec963ebe3a44985abb8580666e1, type: 2}
+  surface: {fileID: 0}
+  prop: 
+  cost: 4000
+  attachPoints:
+  - position: {x: 0, y: 0, z: 0}
+    normal: {x: 0, y: -1, z: 0}
+    kind: 3
+    snapToGrid: 1
+  joint: 0
+  jointAxis: {x: 1, y: 0, z: 0}
+  jointMin: 0
+  jointMax: 0

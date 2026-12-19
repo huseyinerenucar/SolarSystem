@@ -25,6 +25,12 @@ public sealed class TimeControlView : IDisposable
     public const string PausedClass = "paused";
     public const string WarningClass = "time-warning";
 
+    /// <summary>
+    /// The text of a paused button, a zero-width space. The icon is as tall as the button's
+    /// line of text, so a button with no text at all would shrink to its padding and hide it.
+    /// </summary>
+    public const string PausedText = "\u200B";
+
     const string ImageClass = "unity-button__image";
 
     readonly TimeControl control;
@@ -103,7 +109,7 @@ public sealed class TimeControlView : IDisposable
             b.EnableInClassList(ActiveClass, selected);
             b.EnableInClassList(PausedClass, paused);
             Show(b, uiMode || selected);
-            SetText(b, paused ? "" : control.LabelOf(speed));
+            SetText(b, paused ? PausedText : control.LabelOf(speed));
             SetIcon(b, IconOf(speed));
         }
         Show(slower, uiMode);

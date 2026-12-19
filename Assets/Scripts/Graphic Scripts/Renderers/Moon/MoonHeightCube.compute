@@ -1,0 +1,161 @@
+// The Moon's height function (as MoonHeight.compute) baked into a cube map in Moon axes, for
+// terrain shadows beyond the shadow maps (TerrainShadow in LunarLighting.hlsl). Built by
+// TerrainHeightCube from the CPU field's parameters, so it shows the same ground.
+#pragma kernel Bake
+#pragma kernel Probe
+#pragma kernel Reduce
+#pragma kernel Dilate
+#pragma kernel Shadow
+#include "../../../../Graphics/Shaders/Includes/Craters.cginc"
+#include "../../../../Graphics/Shaders/Includes/Noise/FractalNoise.cginc"
+
+float4 noiseParams_shape[3];
+float4 noiseParams_ridge[3];
+float4 noiseParams_ridge2[3];
+
+// Bake: one face texel per thread, 6 faces in z. The value is (offset - range.x) * range.y,
+// offset being the unit-sphere height (radius 1 + offset).
+RWTexture2DArray<float> _Result;
+uint _Size;
+float2 _Range;
+
+// Direction of a cube face texel (Direct3D face order and orientation, which TextureCube
+// sampling uses).
+float3 FaceDirection(uint face, float u, float v)
+{
+    switch (face)
+    {
+        case 0: return float3(1, -v, -u);
+        case 1: return float3(-1, -v, u);
+        case 2: return float3(u, 1, v);
+        case 3: return float3(u, -1, -v);
+        case 4: return float3(u, -v, 1);
+        default: return float3(-u, -v, -1);
+    }
+}
+
+[numthreads(8, 8, 1)]
+void Bake(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Size || id.y >= _Size)
+        return;
+    float u = (id.x + 0.5) * 2.0 / _Size - 1;
+    float v = (id.y + 0.5) * 2.0 / _Size - 1;
+    float3 pos = normalize(FaceDirection(id.z, u, v));
+    static const float elevationMultiplier = 0.01;
+    float craterDepth = calculateCraterDepth(pos);
+    float shapeNoise = simpleNoise(pos, noiseParams_shape);
+    float ridgeNoise = smoothedRidgidNoise(pos, noiseParams_ridge);
+    float ridge2 = smoothedRidgidNoise(pos, noiseParams_ridge2);
+    float offset = craterDepth + (shapeNoise + ridgeNoise + ridge2) * elevationMultiplier;
+    _Result[id] = saturate((offset - _Range.x) * _Range.y);
+}
+
+// Probe: sample the baked cube at given directions (tests).
+TextureCube<float> _Cube;
+SamplerState sampler_linear_clamp;
+StructuredBuffer<float3> _Directions;
+RWStructuredBuffer<float> _Samples;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void Probe(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count)
+        return;
+    _Samples[id] = _Cube.SampleLevel(sampler_linear_clamp, _Directions[id], 0);
+}
+
+// Bound mips (TerrainHeightCube): Reduce takes the maximum of 2x2 texels of the level below;
+// Dilate takes the maximum of the 3x3 texels around each texel at the same level, reading
+// across face edges by direction. Mip L of the cube holds Dilate(Reduce^L(heights)), which
+// bounds the bilinear heights anywhere within one level L cell of a texel's cell.
+Texture2DArray<float> _Source;
+RWTexture2DArray<float> _Target;
+uint _TargetSize;
+
+[numthreads(8, 8, 1)]
+void Reduce(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _TargetSize || id.y >= _TargetSize)
+        return;
+    uint2 s = id.xy * 2;
+    float m = max(max(_Source[uint3(s, id.z)], _Source[uint3(s + uint2(1, 0), id.z)]),
+                  max(_Source[uint3(s + uint2(0, 1), id.z)], _Source[uint3(s + uint2(1, 1), id.z)]));
+    _Target[id] = m;
+}
+
+// Face and texel of a direction (inverse of FaceDirection) on a size x size face.
+uint3 FaceTexel(float3 dir, uint size)
+{
+    float3 a = abs(dir);
+    uint face;
+    float u, v;
+    if (a.x >= a.y && a.x >= a.z)
+    {
+        face = dir.x > 0 ? 0 : 1;
+        u = dir.x > 0 ? -dir.z / a.x : dir.z / a.x;
+        v = -dir.y / a.x;
+    }
+    else if (a.y >= a.z)
+    {
+        face = dir.y > 0 ? 2 : 3;
+        u = dir.x / a.y;
+        v = dir.y > 0 ? dir.z / a.y : -dir.z / a.y;
+    }
+    else
+    {
+        face = dir.z > 0 ? 4 : 5;
+        u = dir.z > 0 ? dir.x / a.z : -dir.x / a.z;
+        v = -dir.y / a.z;
+    }
+    uint2 xy = (uint2)clamp(floor((float2(u, v) + 1) * 0.5 * size), 0, size - 1);
+    return uint3(xy, face);
+}
+
+[numthreads(8, 8, 1)]
+void Dilate(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _TargetSize || id.y >= _TargetSize)
+        return;
+    float m = 0;
+    for (int dy = -1; dy <= 1; dy++)
+    for (int dx = -1; dx <= 1; dx++)
+    {
+        int2 xy = int2(id.xy) + int2(dx, dy);
+        uint3 src;
+        if (all(xy >= 0) && all(xy < (int)_TargetSize))
+            src = uint3(xy, id.z);
+        else
+        {
+            float u = (xy.x + 0.5) * 2.0 / _TargetSize - 1;
+            float v = (xy.y + 0.5) * 2.0 / _TargetSize - 1;
+            src = FaceTexel(FaceDirection(id.z, u, v), _TargetSize);
+        }
+        m = max(m, _Source[src]);
+    }
+    _Target[id] = m;
+}
+
+// Shadow: run the shaders' march (TerrainShadowMarch.hlsl) for points and sun directions in
+// Moon axes (tests). Returns the lowest clearance angle and the iterations used (negative when
+// the ray cleared all the ground).
+SamplerState sampler_point_clamp;
+#define TS_HEIGHT(q) _Cube.SampleLevel(sampler_linear_clamp, q, 0)
+#define TS_BOUND(q, level) _Cube.SampleLevel(sampler_point_clamp, q, level)
+#include "../../../../Graphics/Shaders/Includes/TerrainShadowMarch.hlsl"
+StructuredBuffer<float3> _Points;
+RWStructuredBuffer<float2> _Results;
+float4 _MarchParams;   // base, scale, texel, cell step
+int _MaxLevel;
+
+[numthreads(64, 1, 1)]
+void Shadow(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count)
+        return;
+    int iterations;
+    float lowest = TerrainShadowLowest(_Points[id], normalize(_Directions[id]), _MarchParams.x, _MarchParams.y,
+                                       _MarchParams.z, _MarchParams.w, _MaxLevel, 0, iterations);
+    _Results[id] = float2(lowest, iterations);
+}

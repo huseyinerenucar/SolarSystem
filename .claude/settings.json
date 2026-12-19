@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "input=$(cat); case \"$input\" in *[uU][nN][iI][tT][yY]*|*Run-Tests*|*Session-Guard*) printf '%s' \"$input\" | powershell -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/Tools/Agents/Session-Guard.ps1\" -Event Pre ;; esac",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/Tools/Agents/Session-Guard.ps1\" -Event Edit",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "input=$(cat); case \"$input\" in *[uU][nN][iI][tT][yY]*|*Run-Tests*|*Session-Guard*) printf '%s' \"$input\" | powershell -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/Tools/Agents/Session-Guard.ps1\" -Event Post ;; esac",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

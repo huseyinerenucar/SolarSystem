@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ffcd18a24940ad4b93c6718deaae70b, type: 3}
+  m_Name: steel-s235
+  m_EditorClassIdentifier: SolarSystem::MaterialDefinition
+  id: steel-s235
+  displayName: Steel S235
+  density: 7850
+  youngsModulus: 210000000000
+  yieldStrength: 235000000
+  costPerKg: 1
+  specificHeat: 490
+  conductivity: 54
+  absorptivity: 0.6
+  emissivity: 0.25
