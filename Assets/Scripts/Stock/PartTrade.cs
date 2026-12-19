@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -37,6 +38,8 @@ public class PartTrade : MonoBehaviour, IWorldPart
         new("wheel-mesh-400", 6), new("wheel-mesh-400-steer", 4), new("camera", 2), new("receiver", 2),
         new("seat", 1), new("deck-1000", 2), new("battery-1000", 1), new("beam-box-250-1000-al", 4),
     };
+    [Tooltip("Parts no starter is built with, sold for later jobs (the cargo rack for wide loads).")]
+    public Lot[] upgradeOffers = { new("cargo-rack", 2) };
     [Tooltip("Loose parts in the workshop at the start of a game.")]
     public Lot[] startingStock = { new("beam-box-250-1000-al", 2), new("deck-1000", 1) };
 
@@ -172,7 +175,7 @@ public class PartTrade : MonoBehaviour, IWorldPart
         go.AddComponent<SaveId>().kind = StockKind;
         PartMarket market = go.AddComponent<PartStock>().Market;
         PartCatalogue catalogue = PartCatalogue.Main;
-        foreach (Lot lot in offers)
+        foreach (Lot lot in offers.Concat(upgradeOffers))
             market.AddOffer(new PartOffer { seller = SupplierId, site = DepotSite, part = lot.part, price = Price(catalogue.Get(lot.part)), quantity = lot.count });
         market.SetRelation(SupplierId, CompanyRegistry.PlayerId, Relation.Neutral);
         return go;

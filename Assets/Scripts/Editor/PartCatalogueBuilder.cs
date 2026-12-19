@@ -75,6 +75,26 @@ public static class PartCatalogueBuilder
         battery.cargoTieDown = 8000;
         parts.Add(battery);
 
+        // A folding aluminium cargo rack for loads wider than a bay, bought for the second job:
+        // a cradle with two lashing rails and telescoping outriggers. Folded it crates small enough
+        // for a starter's own cargo space (0.83 × 0.21 × 0.58 m with the crate); fitted on a bay,
+        // the outriggers carry cargo up to 1.25 m wide. The shapes are the folded cradle, which is
+        // also what is packed; the outriggers are not drawn and take no part in collisions.
+        var cradle = new Vector3(0.79f, 0.17f, 0.54f);
+        PartDefinition rack = Fixed("cargo-rack", "Cargo Rack", 18, new Vector3(0, 0.085f, 0), cradle, 4000);
+        rack.shapes = new[]
+        {
+            Box(new Vector3(0, 0.025f, 0), new Vector3(cradle.x, 0.05f, cradle.z), bare),
+            Box(new Vector3(-0.37f, 0.11f, 0), new Vector3(0.05f, 0.12f, cradle.z), bare),
+            Box(new Vector3(0.37f, 0.11f, 0), new Vector3(0.05f, 0.12f, cradle.z), bare),
+        };
+        rack.attachPoints = new[] { Point(0, 0, 0, Vector3.down, AttachKind.Mount) };
+        // On the rails, 0.8 m deep: on a starter's battery bay it stays behind a seated driver.
+        rack.cargoSpace = new Bounds(new Vector3(0, cradle.y + 0.4f, 0), new Vector3(1.25f, 0.8f, 0.8f));
+        // Four lashing points and three 4 kN straps (EN 12195-2, as the battery bay's).
+        rack.cargoTieDown = 12000;
+        parts.Add(rack);
+
         parts.Add(Wheel("wheel-mesh-400", "Wheel", false, bare, mesh));
         parts.Add(Wheel("wheel-mesh-400-steer", "Steered Wheel", true, bare, mesh));
 

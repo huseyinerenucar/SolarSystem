@@ -449,6 +449,39 @@ public class PartStockTests
         Assert.IsFalse(PartCarrying.Fits(wheel, bare, Catalogue));
     }
 
+    [Test]
+    public void TheCargoRackCarriesWhatTheStartersCannot()
+    {
+        // A stand-in for the second job's cargo, which is still open: a 1.2 m antenna crate.
+        var wide = new Vector3(1.2f, 0.4f, 0.6f);
+        PartDefinition rack = Catalogue.Get("cargo-rack");
+        Assert.IsEmpty(rack.Validate());
+        foreach (string id in new[] { PlayerFleet.SeatStarter, PlayerFleet.RemoteStarter })
+        {
+            VehicleDesign starter = Catalogue.Starter(id);
+            Assert.IsFalse(PartCarrying.Fits(wide, starter, Catalogue), $"{id}: the wide crate fits without the rack");
+            // The rack comes home crated on the vehicle it is for.
+            Assert.IsTrue(PartCarrying.Fits(rack, starter, Catalogue), $"{id}: the crated rack does not fit");
+
+            // Fitted on the battery bay, as the garage would.
+            var fitted = new VehicleDesign(id + "-rack", "With rack", starter.parts.Append(new PlacedPart("cargo-rack", new(0, 1, -5))));
+            CollectionAssert.IsEmpty(fitted.Validate(Catalogue), $"{id} with the rack");
+            Assert.IsTrue(PartCarrying.Fits(wide, fitted, Catalogue), $"{id}: the wide crate does not fit on the rack");
+        }
+
+        // The first delivery pays for it.
+        var go = new GameObject("Part Trade");
+        try
+        {
+            long price = go.AddComponent<PartTrade>().Price(rack);
+            Assert.LessOrEqual(price, ContractDefinition.Load(FirstContract.DefinitionId).payment);
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
+    }
+
     static bool Overlaps(Bounds a, Bounds b)
     {
         Vector3 depth = Vector3.Min(a.max, b.max) - Vector3.Max(a.min, b.min);
