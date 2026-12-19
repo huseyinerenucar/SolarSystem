@@ -95,6 +95,9 @@ public class Cargo : MonoBehaviour
     /// <summary>A painted crate with two straps, filling <paramref name="size"/>. Drawn only: no colliders.</summary>
     public static void BuildLook(Transform parent, Vector3 size)
     {
+        // The baked case keeps its edges, corners and straps at any size; primitives otherwise.
+        if (PropLibrary.PlaceSliced(parent, "Crate", Vector3.zero, Quaternion.identity, size) != null)
+            return;
         PartCatalogue catalogue = PartCatalogue.Main;
         const float strap = 0.01f;
         Box("Crate", Vector3.zero, size - 2 * strap * Vector3.one, catalogue.cargoMaterial);

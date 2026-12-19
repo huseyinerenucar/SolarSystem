@@ -201,10 +201,17 @@ public class PlayerFleet : MonoBehaviour, IWorldPart
         anchor.body = surface.Body;
         anchor.bodyPosition = new Vector3D(ground.x, ground.y, ground.z);
         anchor.bodyRotation = Quaternion.FromToRotation(Vector3.up, new Vector3((float)dir.x, (float)dir.y, (float)dir.z));
-        Piece("Footing", PrimitiveType.Cube, root.transform, new Vector3(0, 0, 0), new Vector3(1.6f, 0.6f, 1.6f));
+        GameObject footing = Piece("Footing", PrimitiveType.Cube, root.transform, new Vector3(0, 0, 0), new Vector3(1.6f, 0.6f, 1.6f));
+        // The baked lattice mast was modelled 15 m tall; its pole collider wraps the lattice.
+        bool prop = PropLibrary.Place(root.transform, "BaseMast", Vector3.zero, Quaternion.identity,
+            new Vector3(1f, mastHeight / 15f, 1f)) != null;
+        float pole = prop ? 0.7f : 0.25f;
         // A cylinder is 2 m tall at scale 1.
-        Piece("Pole", PrimitiveType.Cylinder, root.transform, new Vector3(0, 0.5f * mastHeight, 0), new Vector3(0.25f, 0.5f * mastHeight, 0.25f));
-        Piece("Antenna", PrimitiveType.Sphere, root.transform, new Vector3(0, mastHeight, 0), Vector3.one);
+        GameObject mast = Piece("Pole", PrimitiveType.Cylinder, root.transform, new Vector3(0, 0.5f * mastHeight, 0), new Vector3(pole, 0.5f * mastHeight, pole));
+        GameObject top = Piece("Antenna", PrimitiveType.Sphere, root.transform, new Vector3(0, mastHeight, 0), Vector3.one);
+        if (prop)
+            foreach (GameObject go in new[] { footing, mast, top })
+                PropLibrary.Unrender(go);
         var antenna = root.AddComponent<CommsAntenna>();
         antenna.height = mastHeight;
         antenna.range = antennaRange;
@@ -246,6 +253,11 @@ public class PlayerFleet : MonoBehaviour, IWorldPart
         GameObject visor = Piece("Visor", PrimitiveType.Sphere, root, new Vector3(0, 1.13f, 0.03f), Vector3.one * 0.28f);
         if (wheelMaterial != null)
             visor.GetComponent<Renderer>().sharedMaterial = wheelMaterial;
+        // The baked suited figure draws the driver; the boxes keep their colliders and mass.
+        if (PropLibrary.Place(root, "Driver") != null)
+            for (int i = root.childCount - 1; i >= 0; i--)
+                if (root.GetChild(i).name != "Driver")
+                    PropLibrary.Unrender(root.GetChild(i).gameObject);
         return root;
     }
 

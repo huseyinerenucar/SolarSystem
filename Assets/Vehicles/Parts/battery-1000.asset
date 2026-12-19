@@ -55,6 +55,7 @@ MonoBehaviour:
     collider: 1
     material: {fileID: 2100000, guid: a874bbbf84c0bac41b85c41ea088b5b8, type: 2}
   surface: {fileID: 0}
+  prop: Battery
   cost: 6000
   attachPoints:
   - position: {x: -0.5, y: 0, z: 0}

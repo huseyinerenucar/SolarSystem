@@ -49,6 +49,7 @@ public static class PartCatalogueBuilder
         mast.length = 1.25;
         mast.cost = 40;
         mast.surface = white;
+        mast.prop = "MastTube";
         mast.attachPoints = new[] { Point(0, 0, -5, Vector3.back, AttachKind.Mount), Point(0, 0, 5, Vector3.forward, AttachKind.Mount) };
         parts.Add(mast);
 
@@ -56,12 +57,14 @@ public static class PartCatalogueBuilder
         var bay = new Vector3(1, 0.25f, 1);
         PartDefinition deck = Fixed("deck-1000", "Deck Panel", 12, Vector3.zero, bay, 250);
         deck.shapes = new[] { Box(Vector3.zero, bay, white) };
+        deck.prop = "Deck";
         deck.attachPoints = BayPoints();
         // A bare panel: cargo stands on it but nothing ties it down (stage 4.3).
         deck.cargoSpace = new Bounds(new Vector3(0, 0.125f + 0.4f, 0), new Vector3(1, 0.8f, 1));
         parts.Add(deck);
         PartDefinition battery = Fixed("battery-1000", "Battery Bay", 150, Vector3.zero, bay, 6000);
         battery.shapes = new[] { Box(Vector3.zero, bay, foil) };
+        battery.prop = "Battery";
         battery.attachPoints = BayPoints();
         // Solid cargo stands on it, clear of a driver's backpack in front and a receiver at its corner;
         // a crated spare wheel (0.8 m lying down, 0.84 m with the crate) fits. The space reaches
@@ -87,6 +90,7 @@ public static class PartCatalogueBuilder
             Box(new Vector3(0, 0.65f, -0.25f), new Vector3(0.6f, 0.7f, 0.1f), dark),
         };
         seat.attachPoints = new[] { Point(0, 0, 0, Vector3.down, AttachKind.Mount) };
+        seat.prop = "Seat";
         parts.Add(seat);
 
         PartDefinition camera = Fixed("camera", "Camera", 15, new Vector3(0, 0.125f, 0), new Vector3(0.3f, 0.2f, 0.25f), 2500);
@@ -99,6 +103,7 @@ public static class PartCatalogueBuilder
             new PartShape { kind = PartShapeKind.Cylinder, position = new Vector3(0, 0.0125f, 0), size = new Vector3(0.06f, 0.025f, 0.06f), material = dark },
         };
         camera.attachPoints = new[] { Point(0, 0, 0, Vector3.down, AttachKind.Mount) };
+        camera.prop = "Camera";
         parts.Add(camera);
 
         PartDefinition receiver = Fixed("receiver", "Receiver", 10, new Vector3(0, 0.2f, 0), new Vector3(0.2f, 0.5f, 0.2f), 1800);
@@ -110,6 +115,7 @@ public static class PartCatalogueBuilder
             new PartShape { kind = PartShapeKind.Cylinder, position = new Vector3(0, 0.83f, 0), size = new Vector3(0.03f, 1.34f, 0.03f), collider = true, material = dark },
         };
         receiver.attachPoints = new[] { Point(0, 0, 0, Vector3.down, AttachKind.Mount) };
+        receiver.prop = "Receiver";
         parts.Add(receiver);
 
         PartCatalogue catalogue = Asset<PartCatalogue>(CataloguePath);
@@ -169,6 +175,7 @@ public static class PartCatalogueBuilder
         p.length = cells * PartDefinition.GridSnap;
         p.cost = 30;
         p.surface = look;
+        p.prop = material.id.StartsWith("steel") ? "BeamSteel" : "Beam";
         var points = new List<AttachPoint>
         {
             Point(0, 0, -cells / 2, Vector3.back, AttachKind.Structural),
@@ -190,6 +197,8 @@ public static class PartCatalogueBuilder
         PartDefinition p = Fixed(id, name, 30, new Vector3(0.35f, -0.2f, 0), new Vector3(0.4f, 0.7f, 0.7f), 1500);
         p.role = PartRole.Wheel;
         p.surface = tyre;
+        // The arm and damper; the wheel itself is WheelVisuals' "Wheel" prop.
+        p.prop = "WheelArm";
         p.wheel = new WheelSpec
         {
             mount = new Vector3(0.45f, 0, 0),

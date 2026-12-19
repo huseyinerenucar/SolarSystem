@@ -49,6 +49,7 @@ MonoBehaviour:
   cargoTieDown: 0
   shapes: []
   surface: {fileID: 2100000, guid: 236f5be54ceea8b4b9f20d2ad881db78, type: 2}
+  prop: BeamSteel
   cost: 30
   attachPoints:
   - position: {x: 0, y: 0, z: -1.375}

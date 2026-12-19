@@ -55,6 +55,7 @@ MonoBehaviour:
     collider: 1
     material: {fileID: 2100000, guid: 4e7c87b77c9e15e4b9b23498b0fa9417, type: 2}
   surface: {fileID: 0}
+  prop: Deck
   cost: 250
   attachPoints:
   - position: {x: -0.5, y: 0, z: 0}

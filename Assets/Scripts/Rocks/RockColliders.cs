@@ -56,6 +56,7 @@ public class RockColliders : MonoBehaviour, SimulationLoop.IStepGate
     Bounds[] localBounds;
     int refreshIn;
     RockCollisionCells cells;
+    int clearingVersion;
     RockField field;
     CelestialBody body;
     RivalFleet[] rivals;
@@ -195,7 +196,8 @@ public class RockColliders : MonoBehaviour, SimulationLoop.IStepGate
             return false;
 
         body = surface.Body;
-        cells = new RockCollisionCells(field.Distribution, field.SurfaceQuery, field.library.GetVariantInfo());
+        cells = new RockCollisionCells(field.Distribution, field.SurfaceQuery, field.library.GetVariantInfo(), body);
+        clearingVersion = RockClearing.Version;
         pool = new Stack<SurfaceAnchor>[field.library.variants.Length];
         localBounds = new Bounds[pool.Length];
         for (int v = 0; v < pool.Length; v++)
@@ -216,6 +218,12 @@ public class RockColliders : MonoBehaviour, SimulationLoop.IStepGate
             Refresh();
         if (!ReadyForStep() || cells == null || !body)
             return;
+        if (clearingVersion != RockClearing.Version)
+        {
+            // A rock's key is its ordinal in its cell, which a new clearing changes.
+            clearingVersion = RockClearing.Version;
+            Clear();
+        }
 
         vehicles.Clear();
         seen.Clear();

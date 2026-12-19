@@ -491,7 +491,10 @@ public class Garage : MonoBehaviour
     static bool Same(PlacedPart a, PlacedPart b) =>
         a.part == b.part && a.cell == b.cell && CubeRotations.Canonical(a.turns) == CubeRotations.Canonical(b.turns);
 
-    /// <summary>Draw a part's boxes (and a wheel's tyre space) a little larger than the part.</summary>
+    /// <summary>
+    /// Draw a part as a tinted shell of its baked prop, its wheel included, grown by grow metres
+    /// along its normals; without the prop, its boxes (and a wheel's tyre space).
+    /// </summary>
     void Draw(Matrix4x4 toScene, PlacedPart p, Color colour, float grow)
     {
         PartDefinition d = PartCatalogue.Main.Find(p.part);
@@ -499,6 +502,7 @@ public class Garage : MonoBehaviour
             return;
         EnsureGhost();
         block.SetColor("_BaseColor", colour);
+        block.SetFloat("_Grow", grow);
         var parameters = new RenderParams(ghostMaterial)
         {
             matProps = block,
@@ -506,13 +510,43 @@ public class Garage : MonoBehaviour
             receiveShadows = false,
             layer = gameObject.layer,
         };
-        foreach (PartShape s in d.Shapes)
-            Box(p.ToVehicle(s.Bounds));
+        PartShape[] shapes = d.Shapes;
+        bool drawn = false;
+        if (!string.IsNullOrEmpty(d.prop) && shapes.Length > 0)
+        {
+            // As WheelVisuals.DressParts puts it on the part: a sliced prop fills the shapes' bounds.
+            Bounds b = shapes[0].Bounds;
+            foreach (PartShape s in shapes)
+                b.Encapsulate(s.Bounds);
+            bool sliced = PropLibrary.IsSliced(d.prop);
+            if (PropLibrary.TryGetFitted(d.prop, b.size, out Mesh mesh, out Vector3 scale))
+            {
+                Vector3 at = sliced ? p.ToVehicle(b.center) : p.Position;
+                Graphics.RenderMesh(parameters, mesh, 0, toScene * Matrix4x4.TRS(at, p.Rotation, scale));
+                drawn = true;
+            }
+        }
+        if (!drawn)
+            foreach (PartShape s in shapes)
+                Box(p.ToVehicle(s.Bounds), grow);
         if (d.role == PartRole.Wheel)
-            Box(p.ToVehicle(d.wheel.Travel));
+        {
+            // The wheel hangs at rest below its mount, its outer face away from the middle.
+            Vector3 mount = p.ToVehicle(d.wheel.mount);
+            Vector3 size = new(d.wheel.width / WheelVisuals.PropWidth, d.wheel.radius / WheelVisuals.PropRadius, d.wheel.radius / WheelVisuals.PropRadius);
+            if (PropLibrary.TryGetFitted("Wheel", Vector3.one, out Mesh wheel, out _))
+                Graphics.RenderMesh(parameters, wheel, 0, toScene * Matrix4x4.TRS(mount + d.wheel.restLength * Vector3.down,
+                    mount.x < 0 ? Quaternion.Euler(0, 180, 0) : Quaternion.identity, size));
+            else
+                Box(p.ToVehicle(d.wheel.Travel), grow);
+        }
 
-        void Box(Bounds b) =>
-            Graphics.RenderMesh(parameters, cube, 0, toScene * Matrix4x4.TRS(b.center, Quaternion.identity, b.size + 2 * grow * Vector3.one));
+        void Box(Bounds b, float g)
+        {
+            block.SetFloat("_Grow", 0f);
+            Graphics.RenderMesh(parameters, cube, 0, toScene * Matrix4x4.TRS(b.center, Quaternion.identity, b.size + 2 * g * Vector3.one));
+            block.SetFloat("_Grow", grow);
+        }
     }
 
     void EnsureGhost()
@@ -520,6 +554,12 @@ public class Garage : MonoBehaviour
         if (ghostMaterial != null)
             return;
         cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        Shader shell = Shader.Find("SolarSystem/Garage Ghost");
+        if (shell != null && shell.isSupported)
+        {
+            ghostMaterial = new Material(shell) { name = "Garage Ghost" };
+            return;
+        }
         ghostMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Garage Ghost", renderQueue = (int)RenderQueue.Transparent };
         ghostMaterial.SetFloat("_Surface", 1);
         ghostMaterial.SetFloat("_Blend", 0);

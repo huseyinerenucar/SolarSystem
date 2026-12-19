@@ -49,6 +49,7 @@ MonoBehaviour:
   cargoTieDown: 0
   shapes: []
   surface: {fileID: 2100000, guid: 4e7c87b77c9e15e4b9b23498b0fa9417, type: 2}
+  prop: MastTube
   cost: 40
   attachPoints:
   - position: {x: 0, y: 0, z: -0.625}

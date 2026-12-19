@@ -61,6 +61,7 @@ MonoBehaviour:
     collider: 0
     material: {fileID: 2100000, guid: f6c8dec963ebe3a44985abb8580666e1, type: 2}
   surface: {fileID: 2100000, guid: eb3e4393a8a87284cb737d9288229ba2, type: 2}
+  prop: WheelArm
   cost: 1500
   attachPoints:
   - position: {x: 0, y: 0, z: 0}

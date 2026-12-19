@@ -505,7 +505,10 @@ public class PartTrade : MonoBehaviour, IWorldPart
 
     static Vector3D ToVector(double3 v) => new(v.x, v.y, v.z);
 
-    /// <summary>A concrete pad, a shed and a tall sign post at the depot. Only the shed collides.</summary>
+    /// <summary>
+    /// A sintered pad, a store and a tall sign post at the depot, drawn with baked props where
+    /// the library has them. Only the store collides; no rock lies on the pad.
+    /// </summary>
     void BuildDepot(double3 depot)
     {
         var root = new GameObject("Supplier Depot").transform;
@@ -514,32 +517,50 @@ public class PartTrade : MonoBehaviour, IWorldPart
         anchor.bodyPosition = depotCentre;
         anchor.bodyRotation = Quaternion.FromToRotation(Vector3.up, ToVector(depot).ToVector3());
         Quaternion toLocal = Quaternion.Inverse(anchor.bodyRotation);
+        // The pad's corners, as far as its lamps, and the store's footprint stay clear.
+        RockClearing.Add(root.gameObject, surface.Body, depotCentre, depotRadius - 1);
 
         Material structure = fleet.structureMaterial, paint = PartCatalogue.Main.cargoMaterial;
-        // The ground is not level: the pad and the shed reach well below it.
-        Piece("Pad", Foot(0, 0) - 0.45f * Vector3.up, new Vector3(10, 1, 10), structure, PrimitiveType.Cube, false);
-        Vector3 shed = Foot(-depotRadius + 4, 0);
-        Piece("Shed", shed + 1f * Vector3.up, new Vector3(4, 4, 6), structure, PrimitiveType.Cube, true);
-        Piece("Roof Stripe", shed + 3.02f * Vector3.up, new Vector3(4.05f, 0.1f, 6.05f), paint, PrimitiveType.Cube, false);
-        Vector3 sign = Foot(0, depotRadius - 2);
-        Piece("Sign Post", sign + 4f * Vector3.up, new Vector3(0.15f, 4f, 0.15f), paint, PrimitiveType.Cylinder, false);
-        Piece("Sign", sign + 7.5f * Vector3.up, new Vector3(1.6f, 0.8f, 0.08f), paint, PrimitiveType.Cube, false);
+        Vector3 centre = Foot(0, 0), shed = Foot(-depotRadius + 4, 0), sign = Foot(0, depotRadius - 2);
+        // The store's door (+x) and the sign's faces (z) turn to the pad.
+        Quaternion shedTurn = Facing(centre - shed) * Quaternion.Euler(0, -90, 0), signTurn = Facing(centre - sign);
+        // The ground is not level: the pad and the store reach well below it.
+        Vector3 pad = centre - 0.45f * Vector3.up, store = shed + 1f * Vector3.up;
+        GameObject storeBox = Piece("Shed", store, shedTurn, new Vector3(4, 4, 6), structure, PrimitiveType.Cube, true);
+        if (PropLibrary.Has("DepotShed") && PropLibrary.Has("DepotPad") && PropLibrary.Has("DepotSign"))
+        {
+            PropLibrary.Place(root, "DepotPad", pad, shedTurn, Vector3.one);
+            PropLibrary.Place(root, "DepotShed", store, shedTurn, Vector3.one);
+            PropLibrary.Place(root, "DepotSign", sign, signTurn, Vector3.one);
+            PropLibrary.Unrender(storeBox);
+        }
+        else
+        {
+            Piece("Pad", pad, Quaternion.identity, new Vector3(10, 1, 10), structure, PrimitiveType.Cube, false);
+            Piece("Roof Stripe", shed + 3.02f * Vector3.up, shedTurn, new Vector3(4.05f, 0.1f, 6.05f), paint, PrimitiveType.Cube, false);
+            Piece("Sign Post", sign + 4f * Vector3.up, signTurn, new Vector3(0.15f, 4f, 0.15f), paint, PrimitiveType.Cylinder, false);
+            Piece("Sign", sign + 7.5f * Vector3.up, signTurn, new Vector3(1.6f, 0.8f, 0.08f), paint, PrimitiveType.Cube, false);
+        }
         anchor.Place();
 
         Vector3 Foot(double east, double north) =>
             toLocal * (ToVector(surface.Ground(SurfaceSite.Offset(surface, depot, east, north))) - depotCentre).ToVector3();
 
-        void Piece(string part, Vector3 position, Vector3 scale, Material material, PrimitiveType type, bool solid)
+        static Quaternion Facing(Vector3 direction) =>
+            Quaternion.LookRotation(Vector3.ProjectOnPlane(direction, Vector3.up), Vector3.up);
+
+        GameObject Piece(string part, Vector3 position, Quaternion rotation, Vector3 scale, Material material, PrimitiveType type, bool solid)
         {
             GameObject go = GameObject.CreatePrimitive(type);
             go.name = part;
             if (!solid)
                 DestroyImmediate(go.GetComponent<Collider>());
             go.transform.SetParent(root, false);
-            go.transform.localPosition = position;
+            go.transform.SetLocalPositionAndRotation(position, rotation);
             go.transform.localScale = scale;
             if (material != null)
                 go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
         }
     }
 }

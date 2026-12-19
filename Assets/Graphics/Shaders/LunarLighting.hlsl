@@ -14,6 +14,13 @@ float3 _EarthshineDirection;
 float3 _EarthshineColor;
 float _EarthshineInSH;
 
+// The earthshine LunarSurfaceLighting put into the ambient probe, seen along n (its two-band
+// fit of a cosine lobe). Shaders that light with earthshine directly take it off SampleSH.
+float3 EarthshineInProbe(float3 n)
+{
+    return _EarthshineColor * (_EarthshineInSH * (0.25 + 0.5 * dot(n, _EarthshineDirection)));
+}
+
 // Lunar-Lambert reflectance (McEwen 1991) relative to a Lambert surface of the same
 // albedo lit at normal incidence: multiply by albedo and light colour. B0 and h are
 // the opposition surge amplitude and width, decay the phase decay per radian.
@@ -124,10 +131,10 @@ float3 LunarLight(float3 positionWS, float3 n, float occlusion, float B0, float 
     float3 e = _EarthshineDirection;
     float earthMu0 = saturate(dot(n, e));
     float earthPhase = acos(clamp(dot(e, v), -1, 1));
-    float3 earthshine = _EarthshineColor * LunarLambert(earthMu0, mu, earthPhase, B0, h, decay);
+    float3 earthshine = _EarthshineColor * (LunarLambert(earthMu0, mu, earthPhase, B0, h, decay) * BodyShadow(positionWS, e));
 
     // Ground bounce light, set by LunarSurfaceLighting, without its earthshine part.
-    float3 ambient = SampleSH(n) - _EarthshineColor * (_EarthshineInSH * (0.25 + 0.5 * dot(n, e)));
+    float3 ambient = SampleSH(n) - EarthshineInProbe(n);
     ambient = max(ambient, 0) + earthshine;
 
     return direct + ambient * occlusion;

@@ -42,6 +42,8 @@ public class RockField : MonoBehaviour
     public RockDistribution Distribution { get; private set; }
     public SurfaceQuery SurfaceQuery { get; private set; }
     float bodyRadius;
+    CelestialBody body;
+    int clearingVersion;
     RockVariantInfo[] variantInfo;
     Transform terrain;
     TerrainGroundQuery groundQuery;
@@ -74,6 +76,11 @@ public class RockField : MonoBehaviour
     void Update()
     {
         if (!EnsureInitialized()) return;
+        if (clearingVersion != RockClearing.Version)
+        {
+            clearingVersion = RockClearing.Version;
+            if (selection != null) ClearRendering();
+        }
         if (!terrain)
         {
             if (selection != null) ClearRendering();
@@ -116,6 +123,7 @@ public class RockField : MonoBehaviour
             return false;
 
         bodyRadius = surface.Body.radius;
+        body = surface.Body;
         SurfaceQuery = new TerrainGroundQuery(surface.HeightField, null).Raycast;
         var moonShape = surface.shape;
         var craters = moonShape && moonShape.craterSettings.enabled ? moonShape.craterSettings.cachedCraters : null;
@@ -270,6 +278,7 @@ public class RockField : MonoBehaviour
             var key = queue[index++];
             scratch.Clear();
             Distribution.GenerateCell(key.Item1, key.Item2, SurfaceQuery, scratch);
+            RockClearing.Remove(body, bodyRadius, scratch);
 
             var cell = new Cell { key = key, start = selection.Count, count = scratch.Count };
             if (scratch.Count > 0)

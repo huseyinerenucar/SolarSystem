@@ -2,13 +2,17 @@ using UnityEngine;
 
 /// <summary>
 /// Draws a <see cref="SuspensionVehicle"/>'s wheels on the body's interpolated visual: at the
-/// suspension's height, turned by the steering and rolled by the wheel's spin. Cosmetic: it
-/// reads the vehicle and writes nothing back.
+/// suspension's height, turned by the steering and rolled by the wheel's spin. It also puts the
+/// parts' baked props on them. Cosmetic: it reads the vehicle and writes nothing back.
 /// </summary>
 [RequireComponent(typeof(SuspensionVehicle), typeof(InterpolatedBody))]
 [DefaultExecutionOrder(105)]
 public class WheelVisuals : MonoBehaviour
 {
+    /// <summary>Radius and width the wheel prop was modelled at, m.</summary>
+    // The baked wheel's radius and width (metres), which the prop is scaled from.
+    public const float PropRadius = 0.4f, PropWidth = 0.23f;
+
     SuspensionVehicle vehicle;
     Transform[] wheels;
     float[] roll, drop;
@@ -18,6 +22,9 @@ public class WheelVisuals : MonoBehaviour
     public void Build(Material material)
     {
         vehicle = GetComponent<SuspensionVehicle>();
+        // The parts' props go on the parts themselves, so the drawn copy has to be made again.
+        if (DressParts())
+            GetComponent<InterpolatedBody>().Rebuild();
         Transform parent = GetComponent<InterpolatedBody>().Visual;
         int n = vehicle.wheels.Length;
         wheels = new Transform[n];
@@ -27,13 +34,54 @@ public class WheelVisuals : MonoBehaviour
         {
             wheels[i] = new GameObject($"Wheel {i + 1}").transform;
             wheels[i].SetParent(parent, false);
-            float d = 2f * vehicle.wheelRadius;
-            Shape(PrimitiveType.Cylinder, wheels[i], new Vector3(d, 0.5f * vehicle.wheelWidth, d), material);
-            // A bar across the hub, so that the rolling shows.
-            Shape(PrimitiveType.Cube, wheels[i], new Vector3(0.12f, 1.15f * vehicle.wheelWidth, 0.85f * d), material);
+            // The baked wire-mesh wheel (Tools/Blender/props.py) has its outer face toward +x, so
+            // the left wheels are turned round; without the prop, primitives.
+            Vector3 scale = new(vehicle.wheelWidth / PropWidth, vehicle.wheelRadius / PropRadius, vehicle.wheelRadius / PropRadius);
+            Quaternion outward = vehicle.wheels[i].mount.x < 0 ? Quaternion.Euler(0, 180, 0) : Quaternion.identity;
+            if (PropLibrary.Place(wheels[i], "Wheel", Vector3.zero, outward, scale) == null)
+            {
+                float d = 2f * vehicle.wheelRadius;
+                Shape(PrimitiveType.Cylinder, wheels[i], new Vector3(d, 0.5f * vehicle.wheelWidth, d), material);
+                // A bar across the hub, so that the rolling shows.
+                Shape(PrimitiveType.Cube, wheels[i], new Vector3(0.12f, 1.15f * vehicle.wheelWidth, 0.85f * d), material);
+            }
             drop[i] = vehicle.restLength;
         }
         Place(1f);
+    }
+
+    /// <summary>
+    /// Put each part's baked prop (<see cref="PartDefinition.prop"/>) on it and take the drawing
+    /// off its shapes, which keep their colliders; parts already dressed are left alone. A sliced
+    /// prop is fitted to the bounds of the part's shapes. True when anything changed.
+    /// </summary>
+    bool DressParts()
+    {
+        bool changed = false;
+        foreach (PartMass part in GetComponentsInChildren<PartMass>())
+        {
+            PartDefinition d = part.definition;
+            if (d == null || string.IsNullOrEmpty(d.prop) || part.transform.Find(d.prop) != null || !PropLibrary.Has(d.prop))
+                continue;
+            GameObject prop;
+            if (PropLibrary.IsSliced(d.prop))
+            {
+                PartShape[] shapes = d.Shapes;
+                if (shapes.Length == 0)
+                    continue;
+                Bounds b = shapes[0].Bounds;
+                foreach (PartShape s in shapes)
+                    b.Encapsulate(s.Bounds);
+                prop = PropLibrary.PlaceSliced(part.transform, d.prop, b.center, Quaternion.identity, b.size);
+            }
+            else
+                prop = PropLibrary.Place(part.transform, d.prop);
+            foreach (Transform shape in part.transform)
+                if (shape.gameObject != prop)
+                    PropLibrary.Unrender(shape.gameObject);
+            changed = true;
+        }
+        return changed;
     }
 
     static void Shape(PrimitiveType type, Transform parent, Vector3 scale, Material material)

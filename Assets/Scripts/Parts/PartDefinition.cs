@@ -190,6 +190,8 @@ public class PartDefinition : ScriptableObject
     [Tooltip("What is drawn and what collides. Empty for a profile part: a box or tube of its outer size.")]
     public PartShape[] shapes = Array.Empty<PartShape>();
     [Tooltip("Profile parts without shapes: the look of the prism. Wheels: of the tyre.")] public Material surface;
+    [Tooltip("Baked prop (PropLibrary key) drawn instead of the shapes, which keep their colliders. A sliced prop is fitted to the shapes' bounds. Empty: the shapes are drawn.")]
+    public string prop;
 
     [Header("Economy")]
     [Tooltip("Fixed parts: price. Profile parts: work added to the material's price.")]

@@ -8,6 +8,8 @@ using UnityEngine;
 public sealed class RockCollisionCells
 {
     readonly RockDistribution distribution;
+    readonly CelestialBody body;
+    int clearingVersion;
     readonly SurfaceQuery surface;
     readonly float maxLiftPerDiameter;
     readonly Dictionary<(int, long), List<RockInstance>> cells = new();
@@ -15,9 +17,11 @@ public sealed class RockCollisionCells
     readonly HashSet<(int, long)> used = new();
     readonly List<(int, long)> stale = new();
 
-    public RockCollisionCells(RockDistribution distribution, SurfaceQuery surface, RockVariantInfo[] variants)
+    public RockCollisionCells(RockDistribution distribution, SurfaceQuery surface, RockVariantInfo[] variants, CelestialBody body = null)
     {
         this.distribution = distribution;
+        this.body = body;
+        clearingVersion = RockClearing.Version;
         this.surface = surface;
         // GenerateCell offsets the pivot from its sampled direction along the tilted rock up.
         // Burial is a fraction of height, so either end of the mesh bounds that displacement.
@@ -48,6 +52,13 @@ public sealed class RockCollisionCells
     public void Append(Vector3 centre, float radius, float minDiameter,
         List<(int sizeClass, long cell, int index, RockInstance rock)> result)
     {
+        if (clearingVersion != RockClearing.Version)
+        {
+            // Cells made before a clearing changed hold the wrong rocks and ordinals.
+            clearingVersion = RockClearing.Version;
+            used.Clear();
+            Trim();
+        }
         float bodyRadius = distribution.BodyRadius;
         float largest = Mathf.Max(Mathf.Abs(centre.x), Mathf.Max(Mathf.Abs(centre.y), Mathf.Abs(centre.z)));
         for (int k = 0; k < distribution.Settings.sizeClasses; k++)
@@ -93,6 +104,7 @@ public sealed class RockCollisionCells
         {
             rocks = pool.Count > 0 ? pool.Pop() : new List<RockInstance>();
             distribution.GenerateCell(sizeClass, key, surface, rocks);
+            RockClearing.Remove(body, distribution.BodyRadius, rocks);
             cells.Add(id, rocks);
         }
         return rocks;

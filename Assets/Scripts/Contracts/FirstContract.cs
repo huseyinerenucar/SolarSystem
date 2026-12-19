@@ -82,21 +82,36 @@ public class FirstContract : MonoBehaviour, IWorldPart
         anchor.bodyRotation = Quaternion.FromToRotation(Vector3.up, ToVector(zone).ToVector3());
         Quaternion toLocal = Quaternion.Inverse(anchor.bodyRotation);
 
+        // Rocks would stand in the way of the drop and hide the posts.
+        RockClearing.Add(root.gameObject, surface.Body, zoneCentre, zoneRadius + 1);
+
         Material paint = PartCatalogue.Main.cargoMaterial;
+        bool props = PropLibrary.Has("ZonePost") && PropLibrary.Has("ZoneBeacon") && PropLibrary.Has("DeliveryPlatform");
         const int posts = 8;
         for (int k = 0; k < posts; k++)
         {
             float height = k == 0 ? 6f : 1.2f, width = k == 0 ? 0.15f : 0.08f;
             Vector3 foot = Foot(2 * math.PI * k / posts);
-            Piece("Post", PrimitiveType.Cylinder, foot + 0.5f * height * Vector3.up, new Vector3(width, 0.5f * height, width), paint);
-            if (k == 0)
-                Piece("Top", PrimitiveType.Sphere, foot + height * Vector3.up, 0.6f * Vector3.one, paint);
+            GameObject post = Piece("Post", PrimitiveType.Cylinder, foot + 0.5f * height * Vector3.up, new Vector3(width, 0.5f * height, width), paint);
+            GameObject top = k == 0 ? Piece("Top", PrimitiveType.Sphere, foot + height * Vector3.up, 0.6f * Vector3.one, paint) : null;
+            if (!props)
+                continue;
+            // The colliders stay; the baked post draws them.
+            PropLibrary.Place(root, k == 0 ? "ZoneBeacon" : "ZonePost", foot, Quaternion.identity, Vector3.one);
+            PropLibrary.Unrender(post);
+            if (top)
+                PropLibrary.Unrender(top);
         }
 
         const float platformHeight = 0.6f;
         Vector3 at = Foot(math.PI / posts);
         // Half of it is under the ground, which is not level.
-        Piece("Platform", PrimitiveType.Cube, at, new Vector3(1.4f, 2 * platformHeight, 1.4f), fleet.structureMaterial);
+        GameObject platform = Piece("Platform", PrimitiveType.Cube, at, new Vector3(1.4f, 2 * platformHeight, 1.4f), fleet.structureMaterial);
+        if (props)
+        {
+            PropLibrary.Place(root, "DeliveryPlatform", at, Quaternion.identity, Vector3.one);
+            PropLibrary.Unrender(platform);
+        }
         deliveredCrate = new GameObject("Delivered Cargo");
         deliveredCrate.transform.SetParent(root, false);
         deliveredCrate.transform.localPosition = at + (platformHeight + 0.5f * cargoSize.y) * Vector3.up;
@@ -107,7 +122,7 @@ public class FirstContract : MonoBehaviour, IWorldPart
         Vector3 Foot(double angle) =>
             toLocal * (ToVector(surface.Ground(SurfaceSite.Offset(surface, zone, zoneRadius * math.cos(angle), zoneRadius * math.sin(angle)))) - zoneCentre).ToVector3();
 
-        void Piece(string part, PrimitiveType type, Vector3 position, Vector3 scale, Material material)
+        GameObject Piece(string part, PrimitiveType type, Vector3 position, Vector3 scale, Material material)
         {
             GameObject go = GameObject.CreatePrimitive(type);
             go.name = part;
@@ -116,6 +131,7 @@ public class FirstContract : MonoBehaviour, IWorldPart
             go.transform.localScale = scale;
             if (material != null)
                 go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
         }
     }
 }

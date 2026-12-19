@@ -303,7 +303,38 @@ public class RivalFleet : MonoBehaviour, IWorldPart
         var driver = root.AddComponent<RouteDriver>();
         driver.body = body;
         driver.cruiseSpeed = cruiseSpeed;
+        // Drawn between physics steps, with the baked props where the library has them.
+        Dress(root.transform, corners);
+        root.AddComponent<InterpolatedBody>();
+        root.AddComponent<WheelVisuals>().Build(material);
         return vehicle;
+    }
+
+    /// <summary>
+    /// Draw the chassis as a beam frame with deck panels and the load as a lashed crate, with
+    /// wheel arms, a camera and an antenna (Tools/Blender/props.py). The two boxes keep their
+    /// colliders and mass; without the prop library they stay drawn.
+    /// </summary>
+    static void Dress(Transform root, Vector3[] corners)
+    {
+        if (!PropLibrary.Has("Beam") || !PropLibrary.Has("Crate"))
+            return;
+        Quaternion across = Quaternion.Euler(0, 90, 0);
+        foreach (float x in new[] { -0.875f, 0.875f })
+            PropLibrary.PlaceSliced(root, "Beam", new Vector3(x, 0, 0), Quaternion.identity, new Vector3(0.25f, 0.3f, 3.6f));
+        foreach (float z in new[] { -1.675f, 0f, 1.675f })
+            PropLibrary.PlaceSliced(root, "Beam", new Vector3(0, 0, z), across, new Vector3(0.25f, 0.3f, 1.5f));
+        foreach (float z in new[] { -0.8375f, 0.8375f })
+            PropLibrary.PlaceSliced(root, "Deck", new Vector3(0, 0, z), Quaternion.identity, new Vector3(1.5f, 0.25f, 1.425f));
+        PropLibrary.PlaceSliced(root, "Crate", new Vector3(0, 0.45f, 0), Quaternion.identity, new Vector3(1.6f, 0.6f, 1.6f));
+        // The wheel part's arm reaches 0.45 m out to the wheel's mount.
+        foreach (Vector3 c in corners)
+            PropLibrary.Place(root, "WheelArm", new Vector3(c.x - Mathf.Sign(c.x) * 0.45f, 0, c.z),
+                c.x < 0 ? Quaternion.Euler(0, 180, 0) : Quaternion.identity, Vector3.one);
+        PropLibrary.Place(root, "Camera", new Vector3(0, 0.15f, 1.675f), Quaternion.identity, Vector3.one);
+        PropLibrary.Place(root, "Receiver", new Vector3(0.875f, 0.15f, -1.675f), Quaternion.identity, Vector3.one);
+        PropLibrary.Unrender(root.Find("Chassis").gameObject);
+        PropLibrary.Unrender(root.Find("Load").gameObject);
     }
 
     void Part(string name, Transform parent, Vector3 position, Vector3 size, float mass)

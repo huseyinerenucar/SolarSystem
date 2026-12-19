@@ -67,6 +67,7 @@ MonoBehaviour:
     collider: 0
     material: {fileID: 2100000, guid: 3d6de354e049951459a91c6134242930, type: 2}
   surface: {fileID: 0}
+  prop: Camera
   cost: 2500
   attachPoints:
   - position: {x: 0, y: 0, z: 0}
