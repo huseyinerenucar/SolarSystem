@@ -30,7 +30,19 @@ public partial class DrivingTests
         return near;
     }
 
-    /// <summary>The tutorial with the nearby first delivery, inactive until the caller turns it on.</summary>
+    /// <summary>The second delivery with its zone close by (the game's is 500–1200 m out).</summary>
+    static ContractDefinition NearbySecond()
+    {
+        ContractDefinition near = Object.Instantiate(ContractDefinition.Load(FirstContract.SecondDefinitionId));
+        near.minDistance = 150;
+        near.maxDistance = 400;
+        near.clearance = 100;
+        near.maxZoneSlope = 12;
+        near.maxWaySlope = 18;
+        return near;
+    }
+
+    /// <summary>The tutorial with the nearby deliveries, inactive until the caller turns it on.</summary>
     FirstContract MakeJob()
     {
         GameObject go = Make("First Contract");
@@ -38,6 +50,7 @@ public partial class DrivingTests
         FirstContract made = go.AddComponent<FirstContract>();
         made.fleet = fleet;
         made.definition = NearbyDelivery();
+        made.second = NearbySecond();
         return made;
     }
 

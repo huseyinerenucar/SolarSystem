@@ -101,7 +101,7 @@ Başlangıç koşulları ülkeye göre değişir (§2). Başlangıçta küçük 
 **Eğitim atlanamaz.** Şirket kurulunca oyun bir eğitimle başlar. Eğitim Ay’daki diğer ülkelerin şirketlerini, oyuncunun üssünü ve başlangıç aracını gösterir. Oyuncu aracı kendisi sürer.
 
 1. **İlk kontrat.** Dost bir ülkenin şirketi basit bir kontrat teklif eder; eğitim onu kabul ettirir. Oyuncu katı, kolay taşınan bir kargoyu üssün yakınındaki bir noktaya götürür. Başlamadan önce aracı değiştirmesi gerekmez.
-2. **Araca sığmayan kargo.** Eğitim bitmeden ikinci bir kargo kontratı gelir; bu kargo mevcut araçla taşınamaz.
+2. **Araca sığmayan kargo.** Eğitim bitmeden ikinci bir kargo kontratı gelir; bu kargo mevcut araçla taşınamaz. Bugünkü seçim: dost bir şirketin 1,2 m genişliğindeki röle anteni sandığı; gereken parça tedarikçinin yük rafıdır.
 3. **Parça satın alma.** Eğitici, ilk kontratın parasıyla gerekli parçayı düşman olmayan bir şirketin üssünden ya da deposundan aldırır.
 4. **Parçayı getirme.** Oyuncu parçayı aracıyla alıp üsse döner (§6: satın alınan parça taşınana kadar atölyeye girmez).
 5. **Montaj ve teslimat.** Parça, eğiticinin yönlendirmesiyle garaj ekranında araca takılır; ikinci kargo taşınır.
@@ -261,7 +261,7 @@ Aşağıdaki senaryolar hedef davranışı sınamak içindir. Uygulanmış veya 
 
 - Logodaki “!” işaretinin küçük l’ye mi büyük L’ye mi benzeyeceği seçilmedi.
 - Yetenek puan havuzunun büyüklüğü, deneyimin yetenekleri ne hızla artırdığı ve karakterin kendisinin sefere çıkıp çıkamayacağı (ölebilir mi) açık.
-- Eğitimin ikinci kargosu ve satın alınan parçanın ne olacağı, eğitim sonundaki üs geliştirmesi (garaj/atölye, depo, güneş paneli, anten gibi temel bir şey) ve açtığı teknoloji açık.
+- Eğitim sonundaki üs geliştirmesi (garaj/atölye, depo, güneş paneli, anten gibi temel bir şey) ve açtığı teknoloji açık.
 - Madencilik oyuna girer; sondaj ve araziyi kalıcı kazma birlikte vardır. Hangi kaynakların olduğu, nasıl bulunup çıkarıldığı (sondaj, kepçe, araç parçaları), işlenmesi ve fiyatları açık.
 - İlişkilerin hangi olaylarla ne kadar değiştiği, sabotaj ve çalmanın kuralları (oyuncu da yapabilir mi, yakalanma ve ceza) ve Ay ağındaki fiyatlar açık.
 - Röle sızmasıyla teknoloji çözümlemenin olasılığı ve hangi verinin hangi teknolojiyi açığa çıkardığı açık.

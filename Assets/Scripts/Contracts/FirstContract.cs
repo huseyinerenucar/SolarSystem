@@ -1,15 +1,21 @@
 using System.Collections;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
-/// The tutorial (stage 3.6, generalised before stage 4.4): it decides which contracts open. So
-/// far that is the first delivery, a crate standing between the two rovers at the base, to be
-/// brought to a marked zone a short drive away. The <see cref="ContractBoard"/> opens and keeps
+/// The tutorial (stage 3.6, generalised before stage 4.4): it decides which contracts open. The
+/// first delivery is a crate standing between the two rovers at the base, to be brought to a
+/// marked zone a short drive away. Once it is delivered the second opens (stage 4.4, tutorial
+/// steps 2–5): a relay antenna crate too wide for either starter, which needs the supplier's
+/// cargo rack bought, brought home and fitted. The <see cref="ContractBoard"/> opens and keeps
 /// the contracts; the board is added to this object at run time.
 ///
-/// The definition comes from Resources (Assets/Contracts) unless <see cref="definition"/> is
-/// set. A save from before the first contract gets it after the load.
+/// The definitions come from Resources (Assets/Contracts) unless <see cref="definition"/> and
+/// <see cref="second"/> are set. A save from before either contract gets it after the load: the
+/// second only once the first is delivered. The second crate is placed only on free ground: while
+/// a vehicle or cargo stands within <see cref="pickupClearance"/> of its place it waits, and the
+/// board says so.
 ///
 /// The zone markers are drawn by <see cref="BuildMarkers"/> here until they get a home of their
 /// own: the board calls it for every contract.
@@ -18,12 +24,19 @@ public class FirstContract : MonoBehaviour, IWorldPart
 {
     /// <summary>The id of the first delivery's definition.</summary>
     public const string DefinitionId = "first-delivery";
+    /// <summary>The id of the second delivery's definition.</summary>
+    public const string SecondDefinitionId = "antenna-delivery";
 
     public PlayerFleet fleet;
     [Tooltip("The first delivery; empty for the one in Resources.")]
     public ContractDefinition definition;
+    [Tooltip("The second delivery; empty for the one in Resources.")]
+    public ContractDefinition second;
+    [Tooltip("The second crate is placed once no vehicle or cargo is this close to its place, metres.")]
+    public float pickupClearance = 4f;
 
     ContractBoard board;
+    MoonSurface surface;
 
     public WorldStage Stage => WorldStage.Tutorial;
     /// <summary>True once the first contract is open: the game can be saved and loaded.</summary>
@@ -33,11 +46,17 @@ public class FirstContract : MonoBehaviour, IWorldPart
     public ContractDefinition Definition => definition;
     /// <summary>The first contract, once <see cref="Ready"/>.</summary>
     public DeliveryContract Contract => ContractBoard.Find(definition.contractId);
+    /// <summary>The second delivery's terms; valid after <c>Awake</c>.</summary>
+    public ContractDefinition SecondDefinition => second;
+    /// <summary>The second contract, once it is open; null before.</summary>
+    public DeliveryContract SecondContract => second != null ? ContractBoard.Find(second.contractId) : null;
 
     void Awake()
     {
         if (definition == null)
             definition = ContractDefinition.Load(DefinitionId);
+        if (second == null)
+            second = ContractDefinition.Load(SecondDefinitionId);
         if (!TryGetComponent(out board))
             board = gameObject.AddComponent<ContractBoard>();
         if (board.fleet == null)
@@ -45,6 +64,8 @@ public class FirstContract : MonoBehaviour, IWorldPart
         // Before the board adopts anything: a loaded contract maps to this definition too.
         if (definition != null)
             board.Define(definition);
+        if (second != null)
+            board.Define(second);
         WorldBootstrap.Join(this);
     }
 
@@ -59,12 +80,66 @@ public class FirstContract : MonoBehaviour, IWorldPart
             enabled = false;
             yield break;
         }
+        if (second == null)
+            Debug.LogWarning($"FirstContract: no '{SecondDefinitionId}' definition in Resources/{ContractDefinition.ResourceFolder}; the tutorial ends with the first delivery.", this);
+        surface = MoonSurface.Of(fleet.bodyName);
         Adopt();
         Ready = true;
     }
 
-    /// <summary>Open the first delivery if the game does not have it (a new game, or a save from before it).</summary>
-    public void Adopt() => board.Open(definition);
+    /// <summary>
+    /// Open the first delivery if the game does not have it (a new game, or a save from before
+    /// it), and the second once the first is delivered.
+    /// </summary>
+    public void Adopt()
+    {
+        board.Open(definition);
+        OpenSecond();
+    }
+
+    // Between steps: the crate is placed here, not from a contract's step.
+    void LateUpdate()
+    {
+        if (Ready)
+            OpenSecond();
+    }
+
+    void OpenSecond()
+    {
+        string blocked = null;
+        DeliveryContract first = Contract;
+        if (second != null && ContractBoard.Find(second.contractId) == null && first != null && first.Status == DeliveryContract.State.Delivered)
+        {
+            blocked = Obstruction();
+            if (blocked == null)
+                board.Open(second);
+        }
+        board.Waiting = blocked != null ? $"The next job waits for free ground at the base: move {blocked}" : null;
+    }
+
+    /// <summary>What stands where the second crate goes, or null if nothing does.</summary>
+    string Obstruction()
+    {
+        double3 g = surface.Ground(board.PickupFor(second));
+        var place = new Vector3D(g.x, g.y, g.z);
+        float reach = pickupClearance + 0.5f * Mathf.Max(second.cargoSize.x, second.cargoSize.z);
+        IReadOnlyList<DriveStation> stations = DriveStation.All;
+        for (int i = 0; i < stations.Count; i++)
+            if (Near(stations[i].transform))
+                return stations[i].displayName;
+        IReadOnlyList<Cargo> cargo = Cargo.All;
+        for (int i = 0; i < cargo.Count; i++)
+        {
+            Cargo c = cargo[i];
+            if (c.Standing != null ? (c.Standing.Anchor.bodyPosition - place).magnitude < reach
+                : c.Loose != null && (c.Loose.BodyPosition(out _) - place).magnitude < reach)
+                return c.Data.displayName;
+        }
+        return null;
+
+        // Each in its own scene's frame: a vehicle may be in an island.
+        bool Near(Transform t) => (BodyAxes.FromScene(surface.Body, t.gameObject.scene, t.position) - place).magnitude < reach;
+    }
 
     static Vector3D ToVector(double3 v) => new(v.x, v.y, v.z);
 

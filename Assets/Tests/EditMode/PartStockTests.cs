@@ -452,9 +452,13 @@ public class PartStockTests
     [Test]
     public void TheCargoRackCarriesWhatTheStartersCannot()
     {
-        // A stand-in for the second job's cargo, which is still open: a 1.2 m antenna crate.
-        var wide = new Vector3(1.2f, 0.4f, 0.6f);
-        PartDefinition rack = Catalogue.Get("cargo-rack");
+        // The second job's cargo, the relay antenna crate.
+        ContractDefinition second = ContractDefinition.Load(FirstContract.SecondDefinitionId);
+        CollectionAssert.IsEmpty(second.Validate());
+        Assert.AreEqual("cargo-rack", second.solution);
+        CollectionAssert.Contains(second.clearOf, FirstContract.DefinitionId);
+        Vector3 wide = second.cargoSize;
+        PartDefinition rack = Catalogue.Get(second.solution);
         Assert.IsEmpty(rack.Validate());
         foreach (string id in new[] { PlayerFleet.SeatStarter, PlayerFleet.RemoteStarter })
         {

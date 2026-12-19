@@ -37,6 +37,7 @@ public class ContractBoard : MonoBehaviour, IWorldPart
     readonly Dictionary<string, (double3 direction, Vector3D ground)> zones = new(System.StringComparer.Ordinal);
     readonly List<(string id, DeliveryContract contract)> contracts = new();
     readonly Dictionary<string, Markers> markers = new(System.StringComparer.Ordinal);
+    readonly HashSet<string> resolving = new(System.StringComparer.Ordinal);
     MoonSurface surface;
 
     public static ContractBoard Instance { get; private set; }
@@ -146,6 +147,12 @@ public class ContractBoard : MonoBehaviour, IWorldPart
         return null;
     }
 
+    /// <summary>
+    /// Why the next contract waits, for the panel under the one delivered last; null when nothing
+    /// waits. The tutorial sets it.
+    /// </summary>
+    public string Waiting { get; set; }
+
     /// <summary>The contract to show the player: the first open one, else the one delivered last.</summary>
     public DeliveryContract Current
     {
@@ -201,16 +208,41 @@ public class ContractBoard : MonoBehaviour, IWorldPart
         if (zones.TryGetValue(definition.id, out var known))
             return known;
         MoonSurface s = Surface;
+        // The zones it keeps clear of, resolved first; a cycle of definitions is cut where it closes.
+        resolving.Add(definition.id);
+        var others = new List<Vector3D>();
+        foreach (string other in definition.clearOf ?? new string[0])
+        {
+            ContractDefinition d = Definition(other);
+            if (d == null || resolving.Contains(d.id))
+                continue;
+            // An open contract keeps the zone it was given, which an older game may have elsewhere.
+            DeliveryContract open = Find(d.contractId);
+            others.Add(open != null ? open.zoneCentre : ResolveZone(d).ground);
+        }
+        resolving.Remove(definition.id);
         // DestinationRule.ReachableFromBase, the only rule so far.
         (double3 centre, bool reachable) = SurfaceSite.FindReachable(s, fleet.Site, definition.minDistance, definition.maxDistance,
-            definition.zoneRadius, definition.maxZoneSlope, definition.maxWaySlope);
+            definition.zoneRadius, definition.maxZoneSlope, definition.maxWaySlope, others.Count == 0 ? null : Clear);
         if (!reachable)
             Debug.LogWarning($"ContractBoard: no zone for '{definition.id}' with a clear way within {definition.maxDistance} m of the base; "
                 + "taking the gentlest ground.", this);
         double3 ground = s.Ground(centre);
         var zone = (centre, new Vector3D(ground.x, ground.y, ground.z));
-        zones[definition.id] = zone;
+        // A zone that keeps clear of others depends on where theirs are, which a load can change.
+        if (others.Count == 0)
+            zones[definition.id] = zone;
         return zone;
+
+        bool Clear(double3 direction)
+        {
+            double3 g = s.Ground(direction);
+            var at = new Vector3D(g.x, g.y, g.z);
+            foreach (Vector3D other in others)
+                if ((at - other).magnitude <= definition.clearance)
+                    return false;
+            return true;
+        }
     }
 
     void ApplyTerms(DeliveryContract contract, ContractDefinition definition)
@@ -251,6 +283,9 @@ public class ContractBoard : MonoBehaviour, IWorldPart
     void Tie(string id, DeliveryContract contract)
     {
         ContractDefinition definition = Definition(contract.definitionId);
+        // Kept, so that the panel finds it every frame without searching Resources.
+        if (definition != null)
+            defined.TryAdd(definition.id, definition);
         if (contract.LegacyTerms)
         {
             // A state from before version 3: the first delivery, with the sites it had then.

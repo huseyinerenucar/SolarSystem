@@ -41,6 +41,8 @@ public class ContractDefinition : ScriptableObject
     public string issuer = "";
     [Tooltip("Paid to the player's company on delivery, whole currency units.")]
     public long payment = 100000;
+    [Tooltip("A part that lets a vehicle carry the cargo, by id: the contract panel leads the player to it while no vehicle of theirs can. Empty for none.")]
+    public string solution = "";
 
     [Header("Cargo")]
     public string cargoId = "first-cargo";
@@ -61,6 +63,10 @@ public class ContractDefinition : ScriptableObject
     public float minDistance = 300f, maxDistance = 900f;
     [Tooltip("Steepest ground in the zone and on the way, degrees.")]
     public float maxZoneSlope = 5f, maxWaySlope = 10f;
+    [Tooltip("Definitions whose zones this zone keeps clear of, by id.")]
+    public string[] clearOf = { };
+    [Tooltip("Least distance between this zone's centre and theirs, metres.")]
+    public float clearance = 300f;
 
     /// <summary>The definition with <paramref name="definitionId"/> in Resources, or null.</summary>
     public static ContractDefinition Load(string definitionId)
@@ -98,6 +104,8 @@ public class ContractDefinition : ScriptableObject
             errors.Add("zone without radius");
         if (minDistance < 0 || maxDistance < minDistance)
             errors.Add("distances out of order");
+        if (clearOf != null && System.Array.IndexOf(clearOf, id) >= 0)
+            errors.Add("its zone keeps clear of itself");
         return errors;
     }
 }

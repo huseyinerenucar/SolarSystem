@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -30,7 +31,10 @@ public class ContractView
         panel.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
         if (!shown)
             return;
-        Set(title, $"{contract.title} · {DeliveryContract.Amount(contract.payment)}");
+        string issuer = ContractBoard.Instance != null ? ContractBoard.Instance.Definition(contract.definitionId)?.issuer : null;
+        Set(title, string.IsNullOrEmpty(issuer)
+            ? $"{contract.title} · {DeliveryContract.Amount(contract.payment)}"
+            : $"{contract.title} for {issuer} · {DeliveryContract.Amount(contract.payment)}");
         Set(task, TaskLine(contract, station, station != null ? station.transform : view));
         Set(balance, $"Balance {DeliveryContract.Amount(company.Balance)}");
     }
@@ -38,8 +42,12 @@ public class ContractView
     /// <summary>What to do next, with the distance and the direction.</summary>
     public static string TaskLine(DeliveryContract contract, DriveStation station, Transform from)
     {
+        ContractBoard board = ContractBoard.Instance;
         if (contract.Status == DeliveryContract.State.Delivered)
-            return contract.DeliveredDamage > 0f ? $"Delivered ({CargoDamage.Describe(contract.DeliveredDamage)}) and paid" : "Delivered and paid";
+        {
+            string next = board != null && board.Waiting != null ? $" · {board.Waiting}" : "";
+            return (contract.DeliveredDamage > 0f ? $"Delivered ({CargoDamage.Describe(contract.DeliveredDamage)}) and paid" : "Delivered and paid") + next;
+        }
         Cargo cargo = Cargo.Find(contract.cargoId);
         if (cargo == null)
             return "Cargo lost";
@@ -49,9 +57,61 @@ public class ContractView
             return $"The cargo broke loose{Where(contract.body, cargo.Loose.BodyPosition(out _), from)}";
         if (cargo.Standing == null)
             return $"Bring the cargo to the zone{Where(contract.body, contract.zoneCentre, from)}";
+        Vector3 size = cargo.Data.size;
+        if (!AnyCarries(size))
+            return "Too large for your vehicles" + Step(board != null ? board.Definition(contract.definitionId)?.solution : null);
+        if (station != null && !Carries(station, size))
+            return $"Too large for {station.displayName}: take a vehicle that can carry it";
         if (station != null && station.TryGetComponent(out CargoBay bay) && bay.Cargo == null && bay.Nearest() == cargo)
             return station.AtRest ? "Press G to load the cargo" : "Stop to load the cargo";
         return $"Fetch the cargo{Where(contract.body, cargo.Standing.Anchor.bodyPosition, from)}";
+    }
+
+    /// <summary>Whether the empty vehicle can carry cargo of this size; true for a vehicle without a design.</summary>
+    static bool Carries(DriveStation station, Vector3 size) =>
+        !station.TryGetComponent(out VehicleAssembly vehicle) || vehicle.Design == null || PartCarrying.Fits(size, vehicle.Design, PartCatalogue.Main);
+
+    /// <summary>Whether a vehicle of the player's can carry cargo of this size; true without vehicles.</summary>
+    static bool AnyCarries(Vector3 size)
+    {
+        IReadOnlyList<DriveStation> stations = DriveStation.All;
+        if (stations.Count == 0)
+            return true;
+        for (int i = 0; i < stations.Count; i++)
+            if (Carries(stations[i], size))
+                return true;
+        return false;
+    }
+
+    /// <summary>": buy a Cargo Rack at the depot (P)": the next step towards fitting the part, from where the player's are.</summary>
+    static string Step(string part)
+    {
+        PartDefinition definition = string.IsNullOrEmpty(part) ? null : PartCatalogue.Main.Find(part);
+        if (definition == null)
+            return "";
+        string name = definition.displayName;
+        PartTrade trade = PartTrade.Instance;
+        if (trade == null || !trade.Ready)
+            return $": a {name} would carry it";
+        bool depot = false, carried = false, workshop = false, fitting = false;
+        foreach (var (key, count) in trade.Ledger.Entries)
+        {
+            if (count <= 0 || key.part != part || key.owner != CompanyRegistry.PlayerId)
+                continue;
+            if (key.location.kind == StockLocation.Kind.Cargo)
+                carried = true;
+            else if (key.location.id == PartTrade.DepotSite)
+                depot = true;
+            else if (key.location.id == PartTrade.WorkshopSite)
+                workshop = true;
+            else
+                fitting = true; // reserved for an assembly job
+        }
+        return fitting ? $": the {name} is being fitted"
+            : workshop ? $": fit the {name} in the garage (V)"
+            : carried ? $": bring the {name} to the workshop"
+            : depot ? $": fetch the {name} from the depot"
+            : $": buy a {name} at the depot (P)";
     }
 
     /// <summary>" · 340 m · 35° left": the distance and the turn towards a point in body axes.</summary>
