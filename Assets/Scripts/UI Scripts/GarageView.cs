@@ -17,6 +17,8 @@ public class GarageView
     readonly Button undo, redo, mirror, start, cancel, saveGroup;
     readonly List<(string part, Button button)> partButtons = new();
     readonly List<(SubAssembly group, Button button)> groupButtons = new();
+    // Every panel of the document, also those that ignore the pointer.
+    readonly List<VisualElement> panels;
     Garage shown;
     int groupsShown = -1;
 
@@ -34,6 +36,7 @@ public class GarageView
         start = Find<Button>(root, "GarageStart_Button");
         cancel = Find<Button>(root, "GarageCancel_Button");
         panel.style.display = DisplayStyle.None;
+        panels = root.Query<VisualElement>(className: "translucent-element").ToList();
         undo.clicked += () => shown?.Undo();
         redo.clicked += () => shown?.Redo();
         mirror.clicked += () => { if (shown != null) shown.Mirrored = !shown.Mirrored; };
@@ -217,7 +220,14 @@ public class GarageView
             return false;
         Vector2 point = RuntimePanelUtils.ScreenToPanel(panel.panel, new Vector2(screen.x, Screen.height - screen.y));
         VisualElement hit = panel.panel.Pick(point);
-        return hit != null && (hit == panel || !hit.Contains(panel));
+        if (hit != null && (hit == panel || !hit.Contains(panel)))
+            return true;
+        // The status panels (contract, drive, time status) let the pointer through, so Pick does
+        // not see them; a part must not land behind their text either.
+        foreach (VisualElement p in panels)
+            if (p.resolvedStyle.display != DisplayStyle.None && p.worldBound.Contains(point))
+                return true;
+        return false;
     }
 
     static void Mark(VisualElement e, bool on) => e.EnableInClassList("active", on);
