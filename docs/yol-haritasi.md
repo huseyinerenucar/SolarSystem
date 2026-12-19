@@ -9,10 +9,10 @@ Bir maddenin durumu yalnız kendi başlığı altındaki _Yapıldı_ ya da _Kara
 | Aşama                             | Durum                                                     |
 | --------------------------------- | --------------------------------------------------------- |
 | 0 Temizlik ve kararlar            | Yapıldı                                                   |
-| 1 Teknik denemeler                | 1.1–1.8 yapıldı; 1.9 (hareketli parçalar) bekliyor        |
+| 1 Teknik denemeler                | 1.1–1.8 yapıldı; 1.9 (hareketli parçalar) 4.4’ten sonra   |
 | 2 Teknik temel                    | Yapıldı                                                   |
 | 3 Araç çekirdeği ve ilk teslimat  | Yapıldı                                                   |
-| 4 Atölye, parça stoğu ve katı yük | 4.1–4.3 yapıldı; sıradaki 4.4 (ikinci iş)                 |
+| 4 Atölye, parça stoğu ve katı yük | 4.1–4.3 yapıldı; sıradaki 4.4’ün ön işleri (bkz. 4.4)     |
 | 5–13                              | Başlanmadı                                                |
 | İnceleme (2026-12-18)             | Açık bulgular “İnceleme bulguları (2026-12-18)” bölümünde |
 
@@ -214,6 +214,8 @@ Tam sistemleri kurmadan önce en riskli varsayımlar küçük prototiplerle dene
    - Sahnenin ilk karesinde, ilk kaydırmadan önce kamera hâlâ 3×10⁹ m’dedir; o kare çizilmeden kaydırma yapılır, ama fizik adımından önce çalışan ve kameradan ışın atan yeni kod bu karede aynı hatayı alır.
 
 9. **Hareketli parçalar.** Menteşe, piston, vinç, dönen platform ve servo (tasarım belgesi §5). Araç modülleri tek gövdenin alt çarpıştırıcılarıdır (`PartMass`); hareketli parça ise ikinci bir gövde ister. Eklem (`ConfigurableJoint`/`HingeJoint`) ile `ArticulationBody` 1/6 g’de karşılaştırılır: ucunda ağır yük taşıyan bir vinç kolu, sürüş sırasında dönen platform, kaydırma sınırını geçen ve ileri sarılan araç. Her ikisinin kaydı (`JointSaveTests`) ve `ArticulationBody` için floating origin (`TeleportRoot`) zaten vardır. _Test:_ Kol yük altında sarkmaz ve titremez, servo hedef açıya oturur, kaydet–yükle bit bit aynıdır. Bugünkü kod tek gövdeli araç varsayar: `OrbitRails` yalnız kök `Rigidbody`’yi raya alır, `SuspensionVehicle` uyku kuralı tek gövdeye bakar. _Test ayrıca (çok gövdeli araç):_ servolu, iki gövdeli araç adaya geçer ve geri döner (`IslandDirector.Transfer` bütün gövdeleri taşır), yörünge rayına alınıp bırakılır, park edip uyur ve uyanır; her birinden sonra gövdeler arasındaki göreli konum ve hız korunur, eklem kopmaz. Gerekirse `OrbitRails` ve uyku kuralı çok gövdeye genişletilir.
+
+   _Karar (2026-12-19): 1.9, ikinci işten (4.4) sonra ve servodan (4.5) önce yapılır._ İkinci işin tasarım görevi (aralıklı desteklere oturan uzun kiriş) eklem istemez, servo ister. 4.4 ile yan yana küçük bir deneme koşulur: iki gövdeli araç, tek motorlu `HingeJoint`, ucunda ağır yük, 1/6 g. Sarkma, titreme, hedef açı hatası ve adım maliyeti ölçülür; araç sürülür, adaya geçer, raya alınır, uyur ve uyanır, tadilattan sonra kaydedilip yüklenir. Aynı yük `ArticulationBody` ile karşılaştırılır. Çözülmesi gereken iki sorun: `GameSave` gövde konumlarını ve eklem sürücülerini, tasarımı yeniden kuran `VehicleAssembly.ReadState`’ten önce yükler (tadilatla takılmış kolun eklemi o anda yoktur; gövde hiyerarşisinin fizikten önce kurulması kabul testidir), `PartMass.Recompute` ise bütün alt nesnelerin kütlesini toplar ve ayrı gövdeli bir kolu iki kez sayabilir. Yapı modülleri eklem zincirine çevrilmez; servo arayüzü fizik seçiminden önce yazılmaz.
 
 ## Aşama 2 — Teknik temel
 
@@ -580,6 +582,13 @@ _Bitti sayılır:_ Kabul senaryosundaki ilk iş: hazır araçla kısa teslimat y
    - Sürücü koltuktayken alınan kayıt yüklemeden sonra bayt bayt aynı değildir (sürüş kamerası yeniden yerleşir); 4.3’ten önce de böyleydi.
 
 4. **İkinci iş.** Mevcut araçla taşınamayan kargo; gereken parça başka bir şirketten satın alınıp getirilir ve takılır (eğitimin 2–5. adımları). Ayrıca tasarım gerektiren bir iş (ör. uzun kiriş) ve en az bir geçerli başlangıç çözümü.
+
+   _Karar (2026-12-19): ikinci işten önce iki ön iş yapılır, bu sırayla: parça örneğinin durumu, sonra kurtarma. Ardından dünya kodu genelleştirilir (“Aşamalara bağlananlar”, 4.4 öncesi), sonra ikinci iş yapılır. Hareketli parçalar (1.9) ikinci işten sonra, servodan (4.5) önce gelir._
+
+   - **Parça örneğinin durumu (önce, yalnız tekerlek).** Karma model: yeni ve birbirinin aynı parçalar `PartLedger`’da sayılmaya devam eder. Aşınma, hasar, şarj ya da kusur kazanan parça kalıcı bir kimlikle örnek olarak ayrı tutulur; ayırma, iptal, tadilat ve kayıttan durumu değişmeden geçer. Durum sınıfı başına sayım seçilmedi: şarj ve aşınma sürekli değerdir, üretim kusuru da tek bir örnekte görülür (tasarım belgesi §6). Bütün parçalara seri numarası da verilmez. Bugün sökülen ve %25’ten az aşınmış tekerlek stoğa yeni gibi döner, yani bedava tamir olur. 4.4’te tadilat ve alım satım arttığı için önce bu açık kapanır. İlk adım yalnız tekerlektir: `PartStock` durum sürümü 4 olur, eski kayıttaki sayımlar yeni parça olarak okunur. Batarya şarjı (6.4), arıza (9.3) ve üretim kusuru (10.3) sonra aynı örnek kaydına bağlanır. _Test:_ %12,5 aşınmış sökülen tekerlek bir işe ayrılır, iş iptal edilir, oyun kaydedilip yüklenir, tekerlek geri takılır: aşınması aynen korunur, %75 aşınmış tekerlek hurdada kalır (`WheelWearPlayTests` içindeki `RemovingAnAxleReturnsOnlyItsServiceableWheel` genişletilir).
+   - **Kurtarma (en az bir yol).** Araca binmeden verilen bir “kurtarma çağır” komutu; dost bir şirketin yardımı sayılır (tasarım belgesi §4). Araç dik olarak üsteki boş bir yere konur; aşınması, hasarı ve ölü sürücüsü olduğu gibi kalır. Teslim edilmemiş sandık hasarıyla birlikte kendi alış noktasına, parça sandığı tedarikçinin deposuna döner (sahibi yine oyuncudur). Kurtarma bedava taşımacılık olmamalı: atölyede duran parça sandığı kendiliğinden açılır ve 4.4’ün “parçayı kendin getir” adımı boşa çıkar. Bedeli oyun saatidir (bir saat olayıyla biter); eğitimde para istenmez. Komut araç dururken ve kilitli değilken, adımlar arasında çalışır (`IslandDirector.Unregister`, sonra `MoonSurface.Drop`). Yapılmayacaklar: fiziksel çekme, kurtarma aracı ve sürücüyü diriltme (5. ve 8. aşamalar). Şirketin her aracın konumunu bilmesi geçicidir: 8.6’ya kadar böyle kalır. _Test:_ sinyal kaybı, devrilme ve ölü sürücüden sonra kurtarma; kaydet–yükle; kurtarılan sandık bir kez teslim edilir.
+
+   _Görüşler:_ Codex (gpt-6.3-astra, high) danışıldı; Gemini’nin haftalık kotası bitmişti. Codex üç kararda da aynı yönü önerdi; kurtarmanın bedava taşımaya dönüşme riskini ve 1.9’daki kayıt sırası ile kütle sorununu o gösterdi.
 5. **Servo kontrolü, seviye 1.** Tuş atama ve sıralı komutlar; ikisi ayrı ayrı açılabilir.
 
 _Bitti sayılır:_ Kabul senaryosundaki ilk iki iş baştan sona oynanır.
@@ -703,9 +712,6 @@ Sahne, asset, gölgelendirici ya da görsel doğrulama gerektirdiği için paral
 
 ### Karar bekleyenler
 
-- **Çıkışsız durumlar.** Devrilen ya da sıkışan araç için kurtarma yolu yok. Sinyali kopan insansız araç kalıcı kayıptır (iki uç da sabit). Ölü sürücülü ya da sinyalsiz araçtaki sandık indirilemez (`G` yalnız araç sürülürken çalışır) ve tek sandık olduğu için kontrat bitmez. Tek çıkış F9. Kurtarma tasarımda 5 ve 8. aşamalara ait; ikinci işten (4.4) önce en az bir yol (yükü dışarıdan alma, aracı üsse çekme) gerekip gerekmediği kararlaştırılmalı.
-- **Aşama 1.9’un sırası.** Hareketli parçalar atlandı; 2–4.2 tek gövde varsayımıyla kuruldu (`SuspensionVehicle` uykusu, `OrbitRails`, `PartMass`, `CargoBay`, `VehicleAssembly.Refit`). 4.5’ten (servo) önce yapılmazsa garaj, kayıt, ada ve ray kodu ikinci kez açılır.
-- **Parça örneğinin durumu.** `PartLedger` adet sayar; aşınmış tekerlek, hasarlı parça, batarya şarjı (6.4), arıza (9.3) ve örneğe özgü üretim kusuru (10.3) için yer yok. Durumlu örnek mi, kalite sınıfı başına sayım mı, 4.3’ün tekerlek aşınması bağlanmadan seçilmeli.
 - **Ay’ın yarıçapı.** Sahnede 36,2 km: göz hizasında ufuk yaklaşık 330 m’de, tepeler “minyatür gezegen” gibi yakın, gerçek yoğunluktaki kaya ve 500 krater bu ölçekte seyrek. Tasarım kararıysa görsel sınır olarak buraya yazılmalı.
 - **Kodun sessizce seçtikleri.** Kamera ve alıcı takılan her tasarım uzaktan sürülür ve sinyal kesilince kendiliğinden durur (tasarım §8: sistem güvenli duruş eklemez). Fiyat çarpanı 8×, ilk ödeme 100 000, emek 300 s/parça + 12 s/kg kaynaksız. Tasarım belgesinde “geçici” diye işaretlenmeli ya da kararlaştırılmalı.
 - **Ses.** Projede tek `AudioSource` yok; yol haritasında ve tasarım belgesinde ses için madde de yok.
