@@ -80,6 +80,7 @@
   "gameplay": {
     "editor": [
       "CargoModelTests",
+      "CargoPlacementTests",
       "SuitOxygenTests"
     ],
     "playmode": [

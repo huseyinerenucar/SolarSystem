@@ -8,14 +8,17 @@ using UnityEngine;
 /// first delivery is a crate standing between the two rovers at the base, to be brought to a
 /// marked zone a short drive away. Once it is delivered the second opens (stage 4.4, tutorial
 /// steps 2–5): a relay antenna crate too wide for either starter, which needs the supplier's
-/// cargo rack bought, brought home and fitted. The <see cref="ContractBoard"/> opens and keeps
-/// the contracts; the board is added to this object at run time.
+/// cargo rack bought, brought home and fitted. Once that is delivered the third opens (the design
+/// job): a 5 m girder that rests on several cargo spaces (<see cref="CargoPlacement"/>), which no
+/// starter can carry until its cargo bed is lengthened in the garage. The
+/// <see cref="ContractBoard"/> opens and keeps the contracts; the board is added to this object at
+/// run time.
 ///
-/// The definitions come from Resources (Assets/Contracts) unless <see cref="definition"/> and
-/// <see cref="second"/> are set. A save from before either contract gets it after the load: the
-/// second only once the first is delivered. The second crate is placed only on free ground: while
-/// a vehicle or cargo stands within <see cref="pickupClearance"/> of its place it waits, and the
-/// board says so.
+/// The definitions come from Resources (Assets/Contracts) unless <see cref="definition"/>,
+/// <see cref="second"/> and <see cref="third"/> are set. A save from before a contract gets it
+/// after the load, once the one before is delivered. Every cargo after the first is placed only on
+/// free ground: while a vehicle or cargo stands within <see cref="pickupClearance"/> of its place
+/// it waits, and the board says so.
 ///
 /// The zone markers are drawn by <see cref="BuildMarkers"/> here until they get a home of their
 /// own: the board calls it for every contract.
@@ -26,12 +29,16 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
     public const string DefinitionId = "first-delivery";
     /// <summary>The id of the second delivery's definition.</summary>
     public const string SecondDefinitionId = "antenna-delivery";
+    /// <summary>The id of the third delivery's definition.</summary>
+    public const string ThirdDefinitionId = "girder-delivery";
 
     public PlayerFleet fleet;
     [Tooltip("The first delivery; empty for the one in Resources.")]
     public ContractDefinition definition;
     [Tooltip("The second delivery; empty for the one in Resources.")]
     public ContractDefinition second;
+    [Tooltip("The third delivery; empty for the one in Resources.")]
+    public ContractDefinition third;
     [Tooltip("The second crate is placed once no vehicle or cargo is this close to its place, metres.")]
     public float pickupClearance = 4f;
 
@@ -50,6 +57,10 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
     public ContractDefinition SecondDefinition => second;
     /// <summary>The second contract, once it is open; null before.</summary>
     public DeliveryContract SecondContract => second != null ? ContractBoard.Find(second.contractId) : null;
+    /// <summary>The third delivery's terms; valid after <c>Awake</c>.</summary>
+    public ContractDefinition ThirdDefinition => third;
+    /// <summary>The third contract, once it is open; null before.</summary>
+    public DeliveryContract ThirdContract => third != null ? ContractBoard.Find(third.contractId) : null;
 
     void Awake()
     {
@@ -57,6 +68,8 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
             definition = ContractDefinition.Load(DefinitionId);
         if (second == null)
             second = ContractDefinition.Load(SecondDefinitionId);
+        if (third == null)
+            third = ContractDefinition.Load(ThirdDefinitionId);
         if (!TryGetComponent(out board))
             board = gameObject.AddComponent<ContractBoard>();
         if (board.fleet == null)
@@ -66,6 +79,8 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
             board.Define(definition);
         if (second != null)
             board.Define(second);
+        if (third != null)
+            board.Define(third);
         WorldBootstrap.Join(this);
     }
 
@@ -130,40 +145,58 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
 
     /// <summary>
     /// Open the first delivery if the game does not have it (a new game, or a save from before
-    /// it), and the second once the first is delivered.
+    /// it), and each later one once the one before is delivered.
     /// </summary>
     public void Adopt()
     {
         board.Open(definition);
-        OpenSecond();
+        OpenNext();
     }
 
-    // Between steps: the crate is placed here, not from a contract's step.
+    // Between steps: the cargo is placed here, not from a contract's step.
     void LateUpdate()
     {
         if (Ready)
-            OpenSecond();
+            OpenNext();
     }
 
-    void OpenSecond()
+    void OpenNext()
     {
         string blocked = null;
-        DeliveryContract first = Contract;
-        if (second != null && ContractBoard.Find(second.contractId) == null && first != null && first.Status == DeliveryContract.State.Delivered)
+        ContractDefinition next = Next();
+        if (next != null)
         {
-            blocked = Obstruction();
+            blocked = Obstruction(next);
             if (blocked == null)
-                board.Open(second);
+                board.Open(next);
         }
         board.Waiting = blocked != null ? $"The next job waits for free ground at the base: move {blocked}" : null;
     }
 
-    /// <summary>What stands where the second crate goes, or null if nothing does.</summary>
-    string Obstruction()
+    /// <summary>The first contract of the tutorial that is not open while the one before it is delivered, or null.</summary>
+    ContractDefinition Next()
     {
-        double3 g = surface.Ground(board.PickupFor(second));
+        ContractDefinition before = definition;
+        foreach (ContractDefinition d in new[] { second, third })
+        {
+            if (d == null)
+                return null;
+            if (ContractBoard.Find(d.contractId) == null)
+            {
+                DeliveryContract done = ContractBoard.Find(before.contractId);
+                return done != null && done.Status == DeliveryContract.State.Delivered ? d : null;
+            }
+            before = d;
+        }
+        return null;
+    }
+
+    /// <summary>What stands where <paramref name="next"/>'s cargo goes, or null if nothing does.</summary>
+    string Obstruction(ContractDefinition next)
+    {
+        double3 g = surface.Ground(board.PickupFor(next));
         var place = new Vector3D(g.x, g.y, g.z);
-        float reach = pickupClearance + 0.5f * Mathf.Max(second.cargoSize.x, second.cargoSize.z);
+        float reach = pickupClearance + 0.5f * Mathf.Max(next.cargoSize.x, next.cargoSize.z);
         IReadOnlyList<DriveStation> stations = DriveStation.All;
         for (int i = 0; i < stations.Count; i++)
             if (Near(stations[i].transform))
@@ -189,7 +222,7 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
     /// <paramref name="deliveredCrate"/> (hidden) stands on it, a child of the markers' root.
     /// </summary>
     public static void BuildMarkers(MoonSurface surface, PlayerFleet fleet, double3 zone, Vector3D zoneCentre, float zoneRadius,
-        Vector3 cargoSize, out GameObject deliveredCrate)
+        Vector3 cargoSize, out GameObject deliveredCrate, string cargoLook = null)
     {
         var root = new GameObject("Delivery Zone").transform;
         var anchor = root.gameObject.AddComponent<SurfaceAnchor>();
@@ -231,7 +264,7 @@ public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
         deliveredCrate = new GameObject("Delivered Cargo");
         deliveredCrate.transform.SetParent(root, false);
         deliveredCrate.transform.localPosition = at + (platformHeight + 0.5f * cargoSize.y) * Vector3.up;
-        Cargo.BuildLook(deliveredCrate.transform, cargoSize);
+        Cargo.BuildLook(deliveredCrate.transform, cargoSize, cargoLook);
         deliveredCrate.SetActive(false);
         anchor.Place();
 

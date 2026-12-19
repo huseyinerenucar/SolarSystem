@@ -12,6 +12,9 @@ using UnityEngine;
 /// deck's friction and the lashings of the place it stands on (<see cref="CargoRestraint"/>).
 /// Cargo they cannot hold leaves the vehicle as <see cref="LooseCargo"/>.
 ///
+/// Where cargo stands is <see cref="CargoPlacement"/>'s rule: long cargo (stage 4.4) rests on
+/// several cargo spaces, and its supports are found again from where it stands, after a load too.
+///
 /// The bay saves what it carries and builds it again on a load; the vehicle's mass properties
 /// come from the save. It goes on the root after <see cref="VehicleAssembly"/>, whose parts must
 /// be there first.
@@ -23,7 +26,7 @@ public class CargoBay : MonoBehaviour, ISaveable
     [Tooltip("Distance from the vehicle's origin to cargo it can load, metres.")]
     public float reach = 5f;
 
-    /// <summary>Where cargo is put down, in the vehicle's axes; the first free place is taken.</summary>
+    /// <summary>Where a crate is put down, in the vehicle's axes; the first free place is taken.</summary>
     static readonly Vector3[] spots = { new(2.5f, 0, 0), new(-2.5f, 0, 0), new(0, 0, -3.5f), new(0, 0, 3.5f) };
 
     Rigidbody body;
@@ -31,7 +34,8 @@ public class CargoBay : MonoBehaviour, ISaveable
     SimulationLoop loop;
     Vector3 before;
     bool sampled;
-    float tieDown = -1f;
+    CargoPlacement placement;
+    bool placed;
 
     /// <summary>The cargo aboard, or null.</summary>
     public Cargo Cargo { get; private set; }
@@ -89,9 +93,9 @@ public class CargoBay : MonoBehaviour, ISaveable
                 return "The cargo is still moving";
         }
         Cargo.Item item = standing.Data;
-        var assembly = GetComponent<VehicleAssembly>();
-        if (!assembly.TryPlaceCargo(item.size, out Vector3 position))
-            return "No room for the cargo on this vehicle";
+        string full = Place(item, out Vector3 position);
+        if (full != null)
+            return full;
         standing.Remove();
         Secure(item, position);
         return null;
@@ -108,10 +112,21 @@ public class CargoBay : MonoBehaviour, ISaveable
             return refused;
         if (Cargo != null)
             return "The vehicle already carries cargo";
-        if (!GetComponent<VehicleAssembly>().TryPlaceCargo(item.size, out Vector3 position))
-            return "No room for the cargo on this vehicle";
+        string full = Place(item, out Vector3 position);
+        if (full != null)
+            return full;
         Secure(item, position);
         return null;
+    }
+
+    /// <summary>Where the item would stand aboard, or why it cannot (long cargo says why).</summary>
+    string Place(in Cargo.Item item, out Vector3 position)
+    {
+        bool found = GetComponent<VehicleAssembly>().TryPlaceCargo(item.Shape, out CargoPlacement at, out string why);
+        position = at.centre;
+        if (found)
+            return null;
+        return item.overhang > 0f ? $"No room for the cargo on this vehicle: {why}" : "No room for the cargo on this vehicle";
     }
 
     /// <summary>Whether cargo of this size would fit aboard now, the bay being empty.</summary>
@@ -134,10 +149,10 @@ public class CargoBay : MonoBehaviour, ISaveable
         if (Cargo == null)
             return "No cargo aboard";
         Cargo.Item item = Cargo.Data;
-        if (!TryFindSpot(item.size, out double3 direction))
+        if (!TryFindSpot(item, out double3 direction, out double3 forward))
             return "No free ground beside the vehicle";
         Remove();
-        StandingCargo.Place(surface, item, direction);
+        StandingCargo.Place(surface, item, direction, forward);
         return null;
     }
 
@@ -154,16 +169,22 @@ public class CargoBay : MonoBehaviour, ISaveable
         assembly.Reweigh();
     }
 
-    /// <summary>Lashing capacity of the place the cargo stands on, N; 0 with nothing aboard.</summary>
-    public float TieDown
+    /// <summary>Lashing capacity of the place the cargo stands on (all its supports), N; 0 with nothing aboard.</summary>
+    public float TieDown => Cargo == null ? 0f : Placement.tieDown;
+
+    /// <summary>Where the cargo aboard stands and what it rests on; found from the design and its place, not saved.</summary>
+    public CargoPlacement Placement
     {
         get
         {
             if (Cargo == null)
-                return 0f;
-            if (tieDown < 0f)
-                tieDown = GetComponent<VehicleAssembly>().TieDownAt(Cargo.transform.localPosition);
-            return tieDown;
+                return default;
+            if (!placed)
+            {
+                placement = GetComponent<VehicleAssembly>().CargoAt(Cargo.Data.Shape, Cargo.transform.localPosition);
+                placed = true;
+            }
+            return placement;
         }
     }
 
@@ -175,7 +196,7 @@ public class CargoBay : MonoBehaviour, ISaveable
         float g = gravity != null ? gravity.Acceleration.magnitude : 0f;
         if (g < 0.01f)
             g = 1.62f;
-        float limit = CargoRestraint.SidewaysLimit(Cargo.Data.Restraint(TieDown), g);
+        float limit = CargoRestraint.SidewaysLimit(Placement.Restraint(Cargo.Data), g);
         string held = TieDown > 0f ? "secured" : "aboard, not lashed";
         return $"{held}, holds to {limit.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} m/s² sideways";
     }
@@ -246,7 +267,7 @@ public class CargoBay : MonoBehaviour, ISaveable
             loop.Clock.Schedule($"{item.displayName} destroyed", loop.Clock.Time + loop.Clock.Step);
 
         Quaternion deck = Cargo.transform.rotation;
-        Restraint = CargoRestraint.Check(item.Restraint(TieDown), Quaternion.Inverse(deck) * force);
+        Restraint = CargoRestraint.Check(Placement.Restraint(item), Quaternion.Inverse(deck) * force);
         if (Restraint.outcome != CargoRestraint.Outcome.Held)
             Release(deck * Restraint.excess, after, dt);
     }
@@ -309,21 +330,32 @@ public class CargoBay : MonoBehaviour, ISaveable
         var weight = root.AddComponent<PartMass>();
         weight.mass = item.mass;
         weight.centreOffset = item.centreOfMass;
-        tieDown = -1f;
+        placed = false;
         sampled = false;
     }
 
-    /// <summary>Ground beside, behind or in front of the vehicle with nothing else on it.</summary>
-    bool TryFindSpot(Vector3 size, out double3 direction)
+    /// <summary>
+    /// Ground beside, behind or in front of the vehicle with nothing else on it. Long cargo lies
+    /// along the vehicle (<paramref name="forward"/>, body axes) clear of its extent, with the
+    /// ground under both of its ends.
+    /// </summary>
+    bool TryFindSpot(in Cargo.Item item, out double3 direction, out double3 forward)
     {
+        Vector3 size = item.size;
+        bool spans = item.overhang > 0f;
         PhysicsScene physics = PhysicsIsland.PhysicsOf(gameObject.scene);
         Quaternion toScene = BodyAxes.ToSceneRotation(surface.Body, gameObject.scene);
+        Vector3 ahead = Quaternion.Inverse(toScene) * transform.forward;
+        forward = new double3(ahead.x, ahead.y, ahead.z);
         var hits = new Collider[16];
-        foreach (Vector3 offset in spots)
+        foreach (Vector3 offset in spans ? LongSpots(size) : spots)
         {
             Vector3D at = BodyAxes.FromScene(surface.Body, gameObject.scene, transform.TransformPoint(offset));
             direction = math.normalize(new double3(at.x, at.y, at.z));
-            (Vector3D centre, Quaternion rotation) = StandingCargo.Pose(surface, size, direction);
+            (Vector3D centre, Quaternion rotation) = spans ? StandingCargo.Pose(surface, size, direction, forward)
+                : StandingCargo.Pose(surface, size, direction);
+            if (spans && !StandingCargo.EndsRest(surface, size, centre, rotation))
+                continue;
             int count = physics.OverlapBox(BodyAxes.ToScene(surface.Body, gameObject.scene, centre), 0.5f * size, hits, toScene * rotation,
                 Physics.AllLayers, QueryTriggerInteraction.Ignore);
             bool free = true;
@@ -337,8 +369,23 @@ public class CargoBay : MonoBehaviour, ISaveable
         return false;
     }
 
-    /// <summary>Version 2: the cargo's stage 4.3 data (<see cref="Cargo.Write"/>).</summary>
-    public int StateVersion => 2;
+    /// <summary>Beside the vehicle on either side, then behind and in front, clear of its extent by half a metre.</summary>
+    Vector3[] LongSpots(Vector3 size)
+    {
+        Bounds extent = GetComponent<VehicleAssembly>().Extent;
+        const float margin = 0.5f;
+        float side = 0.5f * size.x + margin;
+        return new[]
+        {
+            new Vector3(extent.max.x + side, 0, extent.center.z),
+            new Vector3(extent.min.x - side, 0, extent.center.z),
+            new Vector3(extent.center.x, 0, extent.min.z - 0.5f * size.z - margin),
+            new Vector3(extent.center.x, 0, extent.max.z + 0.5f * size.z + margin),
+        };
+    }
+
+    /// <summary>Version 2: the cargo's stage 4.3 data; 3: its overhang and look (<see cref="Cargo.Write"/>, the version is its layout).</summary>
+    public int StateVersion => 3;
 
     public void WriteState(SaveWriter w)
     {

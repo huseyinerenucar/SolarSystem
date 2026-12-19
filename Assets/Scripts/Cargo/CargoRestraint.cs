@@ -14,6 +14,11 @@ using UnityEngine;
 ///
 /// Pretension is not modelled: a lashing's rated direct capacity is what it adds, which is
 /// conservative for over-the-top lashings (UNECE CTU Code, annex 7). Pure C#, SI units.
+///
+/// Long cargo across several supports (stage 4.4, <see cref="CargoPlacement"/>) gives its
+/// footprint along z and one lashing per support: it tips about the footprint's real edge, and
+/// each lashing holds with its own distance from that edge, so the lashings of one support near
+/// the pivot hold little.
 /// </summary>
 public static class CargoRestraint
 {
@@ -38,6 +43,19 @@ public static class CargoRestraint
         public float friction;
         /// <summary>Direct capacity of the lashings, N (0: friction alone).</summary>
         public float tieDown;
+        /// <summary>Long cargo: the supports' footprint along z from the box's centre, m.</summary>
+        public float footMin, footMax;
+        /// <summary>Long cargo: one per support; null for cargo on one cargo space.</summary>
+        public Lashing[] lashings;
+    }
+
+    /// <summary>The straps of one support of long cargo: over the top across the cargo at <see cref="z"/>.</summary>
+    public struct Lashing
+    {
+        /// <summary>From the box's centre, m, deck axes.</summary>
+        public float z;
+        /// <summary>Direct capacity, N.</summary>
+        public float capacity;
     }
 
     public struct Result
@@ -71,13 +89,15 @@ public static class CargoRestraint
 
         // Tipping about the lower edge on the side the cargo lags toward.
         float tip = 0f;
-        if (side > 1e-6f)
+        if (side > 1e-6f && load.lashings != null)
+            tip = LongTip(load, sideways, normal);
+        else if (side > 1e-6f)
         {
             Vector3 d = sideways / side;
             Vector3 half = 0.5f * load.size;
+            float height = half.y + load.centreOfMass.y;
             float edge = Mathf.Abs(d.x) * half.x + Mathf.Abs(d.z) * half.z;
             float arm = edge + d.x * load.centreOfMass.x + d.z * load.centreOfMass.z;
-            float height = half.y + load.centreOfMass.y;
             float holding = Mathf.Max(normal, 0f) * Mathf.Max(arm, 0f) + lash * 2f * edge;
             tip = side * height / Mathf.Max(holding, 1e-6f);
             if (side * height > 0f && holding <= 0f)
@@ -96,6 +116,40 @@ public static class CargoRestraint
             result.outcome = Outcome.Tips;
         return result;
     }
+
+    /// <summary>
+    /// Tipping of long cargo, checked about each edge of its footprint on its own: across about the
+    /// side edge, along about the end of the outermost support. Lashings hold with their distance
+    /// from that edge. A diagonal push tips the cargo if either part does.
+    /// </summary>
+    static float LongTip(in Load load, Vector3 sideways, float normal)
+    {
+        Vector3 half = 0.5f * load.size;
+        float height = half.y + load.centreOfMass.y;
+        float press = Mathf.Max(normal, 0f);
+        float lash = Mathf.Max(0f, load.tieDown);
+        float tip = 0f;
+        if (Mathf.Abs(sideways.x) > 1e-6f)
+        {
+            float dx = Mathf.Sign(sideways.x);
+            float holding = press * Mathf.Max(half.x + dx * load.centreOfMass.x, 0f) + lash * 2f * half.x;
+            tip = Mathf.Max(tip, Ratio(Mathf.Abs(sideways.x) * height, holding));
+        }
+        if (Mathf.Abs(sideways.z) > 1e-6f)
+        {
+            float dz = Mathf.Sign(sideways.z);
+            // Distance along dz from the pivot, the end of the footprint against dz.
+            float back = dz > 0f ? -load.footMin : load.footMax;
+            float holding = press * Mathf.Max(back + dz * load.centreOfMass.z, 0f);
+            foreach (Lashing l in load.lashings)
+                holding += Mathf.Max(0f, l.capacity) * Mathf.Max(0f, dz * l.z + back);
+            tip = Mathf.Max(tip, Ratio(Mathf.Abs(sideways.z) * height, holding));
+        }
+        return tip;
+    }
+
+    static float Ratio(float moment, float holding) =>
+        moment > 0f && holding <= 0f ? float.PositiveInfinity : moment / Mathf.Max(holding, 1e-6f);
 
     /// <summary>
     /// The largest sideways acceleration, m/s², that <paramref name="load"/> stands on a level deck

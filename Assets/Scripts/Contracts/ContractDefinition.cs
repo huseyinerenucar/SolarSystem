@@ -49,6 +49,21 @@ public class ContractDefinition : ScriptableObject
     public string cargoName = "Supply crate";
     [Tooltip("Kilograms.")] public float cargoMass = 100f;
     [Tooltip("Metres.")] public Vector3 cargoSize = new(0.7f, 0.5f, 0.7f);
+    [Tooltip("0 for cargo that stands on one cargo space; for long cargo, lying along z across several, the share of its length that may reach past the supports at each end.")]
+    [Range(0f, 0.45f)] public float cargoOverhang;
+    [Tooltip("The prop the cargo is drawn with, sliced to its size; empty for a crate.")]
+    public string cargoLook = "";
+    [Tooltip("What the contract panel tells the player while no vehicle of theirs can carry the cargo and there is no solution part; empty for nothing.")]
+    public string advice = "";
+
+    /// <summary>The cargo as it is placed at the pickup point, intact.</summary>
+    public Cargo.Item CargoItem()
+    {
+        var item = Cargo.Item.Crate(cargoId, cargoName, cargoMass, cargoSize);
+        item.overhang = cargoOverhang;
+        item.look = cargoLook;
+        return item;
+    }
 
     [Header("Pickup")]
     public PickupRule pickup = PickupRule.AtBase;
@@ -100,6 +115,8 @@ public class ContractDefinition : ScriptableObject
             errors.Add("negative payment");
         if (cargoMass <= 0 || cargoSize.x <= 0 || cargoSize.y <= 0 || cargoSize.z <= 0)
             errors.Add("cargo without mass or size");
+        if (cargoOverhang < 0 || cargoOverhang >= 0.5f)
+            errors.Add("overhang outside 0 to 0.5");
         if (zoneRadius <= 0)
             errors.Add("zone without radius");
         if (minDistance < 0 || maxDistance < minDistance)

@@ -294,60 +294,24 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
     /// </summary>
     public bool TryPlaceCargo(Vector3 size, out Vector3 centre, out float tieDown)
     {
-        centre = default;
-        tieDown = -1f;
-        foreach (PlacedPart p in Design.parts)
-        {
-            PartDefinition d = catalogue.Get(p.part);
-            if (d.cargoSpace.size == Vector3.zero || d.cargoTieDown <= tieDown)
-                continue;
-            Bounds space = p.ToVehicle(d.cargoSpace);
-            var at = new Vector3(space.center.x, space.min.y + 0.5f * size.y, space.center.z);
-            if (Vector3.Min(space.size, size) == size && IsFree(new Bounds(at, size), p))
-            {
-                centre = at;
-                tieDown = d.cargoTieDown;
-            }
-        }
-        if (tieDown >= 0f)
-            return true;
-        tieDown = 0f;
-        return false;
+        bool found = TryPlaceCargo(CargoPlacement.Shape.Box(size), out CargoPlacement placement, out _);
+        centre = placement.centre;
+        tieDown = found ? placement.tieDown : 0f;
+        return found;
     }
+
+    /// <summary>Where cargo of this shape stands on this vehicle (<see cref="CargoPlacement.TryFind"/>), and why not.</summary>
+    public bool TryPlaceCargo(in CargoPlacement.Shape shape, out CargoPlacement placement, out string why) =>
+        CargoPlacement.TryFind(Design, catalogue, shape, out placement, out why);
+
+    /// <summary>The supports of cargo of this shape already standing at <paramref name="centre"/> (vehicle axes).</summary>
+    public CargoPlacement CargoAt(in CargoPlacement.Shape shape, Vector3 centre) => CargoPlacement.At(Design, catalogue, shape, centre);
 
     /// <summary>Lashing capacity of the cargo space that holds a point (vehicle axes), N; 0 if none does.</summary>
-    public float TieDownAt(Vector3 point)
-    {
-        foreach (PlacedPart p in Design.parts)
-        {
-            PartDefinition d = catalogue.Get(p.part);
-            if (d.cargoSpace.size != Vector3.zero && p.ToVehicle(d.cargoSpace).Contains(point))
-                return d.cargoTieDown;
-        }
-        return 0f;
-    }
+    public float TieDownAt(Vector3 point) => CargoAt(CargoPlacement.Shape.Box(Vector3.zero), point).tieDown;
 
-    bool IsFree(Bounds box, PlacedPart under)
-    {
-        foreach (PlacedPart p in Design.parts)
-        {
-            if (p.Equals(under))
-                continue;
-            PartDefinition d = catalogue.Get(p.part);
-            if (d.clearance.size != Vector3.zero && Overlaps(p.ToVehicle(d.clearance)))
-                return false;
-            foreach (PartShape s in d.Shapes)
-                if (s.collider && Overlaps(p.ToVehicle(s.Bounds)))
-                    return false;
-        }
-        return true;
-
-        bool Overlaps(Bounds other)
-        {
-            Vector3 depth = Vector3.Min(box.max, other.max) - Vector3.Max(box.min, other.min);
-            return Mathf.Min(depth.x, depth.y, depth.z) > 1e-3f;
-        }
-    }
+    /// <summary>How far the vehicle's colliders reach, vehicle axes.</summary>
+    public Bounds Extent => CargoPlacement.Extent(Design, catalogue);
 
     void BuildPart(PartDefinition d, PlacedPart p)
     {

@@ -287,7 +287,8 @@ public class LooseCargo : MonoBehaviour, ISaveable
         StandingCargo.Place(body, item, centre, rotation);
     }
 
-    public int StateVersion => 1;
+    /// <summary>Version 2: the cargo's overhang and look (<see cref="Cargo.Write"/> layout 3; version 1 wrote layout 2).</summary>
+    public int StateVersion => 2;
 
     public void WriteState(SaveWriter w)
     {
@@ -298,7 +299,7 @@ public class LooseCargo : MonoBehaviour, ISaveable
 
     public void ReadState(SaveReader r)
     {
-        Fill(Cargo.Read(r, 2));
+        Fill(Cargo.Read(r, r.StateVersion + 1));
         stillSteps = r.ReadInt();
         carrierId = r.ReadString();
     }

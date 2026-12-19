@@ -597,27 +597,19 @@ public class PartTrade : MonoBehaviour, IWorldPart
 }
 
 /// <summary>
-/// Whether a loose part can be carried home (stage 4.1): crated on its own, it must stand in a
-/// cargo space of the vehicle, as <see cref="VehicleAssembly.TryPlaceCargo(Vector3, out Vector3)"/>
-/// places cargo on an empty vehicle. Pure C#, from the design alone.
+/// Whether a loose part or other cargo can be carried home (stage 4.1): crated on its own, it
+/// must stand on an empty vehicle of the design as <see cref="CargoPlacement"/> places cargo.
+/// Pure C#, from the design alone.
 /// </summary>
 public static class PartCarrying
 {
     /// <summary>Whether cargo of this size can be secured on an empty vehicle of this design.</summary>
-    public static bool Fits(Vector3 size, VehicleDesign design, PartCatalogue catalogue)
-    {
-        foreach (PlacedPart p in design.parts)
-        {
-            PartDefinition d = catalogue.Find(p.part);
-            if (d == null || d.cargoSpace.size == Vector3.zero)
-                continue;
-            Bounds space = p.ToVehicle(d.cargoSpace);
-            var box = new Bounds(new Vector3(space.center.x, space.min.y + 0.5f * size.y, space.center.z), size);
-            if (Vector3.Min(space.size, size) == size && IsFree(box, p, design, catalogue))
-                return true;
-        }
-        return false;
-    }
+    public static bool Fits(Vector3 size, VehicleDesign design, PartCatalogue catalogue) =>
+        CargoPlacement.TryFind(design, catalogue, CargoPlacement.Shape.Box(size), out _, out _);
+
+    /// <summary>Whether cargo of this shape can be secured on an empty vehicle of this design; <paramref name="why"/> says why not.</summary>
+    public static bool Fits(in CargoPlacement.Shape shape, VehicleDesign design, PartCatalogue catalogue, out string why) =>
+        CargoPlacement.TryFind(design, catalogue, shape, out _, out why);
 
     /// <summary>Whether one of this part, in its crate, can be secured on an empty vehicle of this design.</summary>
     public static bool Fits(PartDefinition part, VehicleDesign design, PartCatalogue catalogue) =>
@@ -630,29 +622,5 @@ public static class PartCarrying
             if (Fits(part, designs[i], catalogue))
                 return false;
         return designs.Count > 0;
-    }
-
-    static bool IsFree(Bounds box, PlacedPart under, VehicleDesign design, PartCatalogue catalogue)
-    {
-        foreach (PlacedPart p in design.parts)
-        {
-            if (p.Equals(under))
-                continue;
-            PartDefinition d = catalogue.Find(p.part);
-            if (d == null)
-                continue;
-            if (d.clearance.size != Vector3.zero && Overlaps(p.ToVehicle(d.clearance)))
-                return false;
-            foreach (PartShape s in d.Shapes)
-                if (s.collider && Overlaps(p.ToVehicle(s.Bounds)))
-                    return false;
-        }
-        return true;
-
-        bool Overlaps(Bounds other)
-        {
-            Vector3 depth = Vector3.Min(box.max, other.max) - Vector3.Max(box.min, other.min);
-            return Mathf.Min(depth.x, depth.y, depth.z) > 1e-3f;
-        }
     }
 }

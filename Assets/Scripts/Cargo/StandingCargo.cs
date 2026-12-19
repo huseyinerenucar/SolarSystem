@@ -28,10 +28,14 @@ public class StandingCargo : MonoBehaviour, ISaveable
         return root;
     }
 
-    /// <summary>Stand cargo on the ground at a direction in body axes.</summary>
-    public static StandingCargo Place(MoonSurface surface, in Cargo.Item item, double3 direction)
+    /// <summary>
+    /// Stand cargo on the ground at a direction in body axes. Long cargo lies along
+    /// <paramref name="forward"/> (body axes), or along the meridian without one.
+    /// </summary>
+    public static StandingCargo Place(MoonSurface surface, in Cargo.Item item, double3 direction, double3? forward = null)
     {
-        (Vector3D centre, Quaternion rotation) = Pose(surface, item.size, direction);
+        (Vector3D centre, Quaternion rotation) = item.overhang > 0f ? Pose(surface, item.size, direction, forward ?? new double3(0, 1, 0))
+            : Pose(surface, item.size, direction);
         return Place(surface.Body, item, centre, rotation);
     }
 
@@ -58,8 +62,43 @@ public class StandingCargo : MonoBehaviour, ISaveable
         return (new Vector3D(centre.x, centre.y, centre.z), Quaternion.FromToRotation(Vector3.up, new Vector3((float)up.x, (float)up.y, (float)up.z)));
     }
 
-    /// <summary>Version 2: the cargo's stage 4.3 data (<see cref="Cargo.Write"/>).</summary>
-    public int StateVersion => 2;
+    /// <summary>
+    /// As <see cref="Pose(MoonSurface, Vector3, double3)"/>, with the box's z axis along
+    /// <paramref name="forward"/> (body axes) laid on the ground; long cargo lies so.
+    /// </summary>
+    public static (Vector3D centre, Quaternion rotation) Pose(MoonSurface surface, Vector3 size, double3 direction, double3 forward)
+    {
+        double3 up = SurfaceSite.Normal(surface, direction, 0.5 * math.max(size.x, size.z));
+        double3 centre = surface.Ground(direction) + up * (0.5 * size.y);
+        double3 along = forward - up * math.dot(forward, up);
+        if (math.lengthsq(along) < 1e-8)
+            along = math.cross(up, new double3(1, 0, 0));
+        Quaternion rotation = Quaternion.LookRotation(ToVector3(math.normalize(along)), ToVector3(up));
+        return (new Vector3D(centre.x, centre.y, centre.z), rotation);
+    }
+
+    /// <summary>
+    /// Whether a box at this pose (body axes) has the ground under both of its ends near its own
+    /// floor: long cargo on a crest or across a dip would hang in the air or sink in.
+    /// </summary>
+    public static bool EndsRest(MoonSurface surface, Vector3 size, Vector3D centre, Quaternion rotation, float sink = 0.15f, float gap = 0.3f)
+    {
+        Vector3 up = rotation * Vector3.up, along = rotation * Vector3.forward;
+        foreach (float end in new[] { -0.5f, 0.5f })
+        {
+            Vector3D floor = centre + new Vector3D(along * (end * size.z) - up * (0.5f * size.y));
+            double3 ground = surface.Ground(math.normalize(new double3(floor.x, floor.y, floor.z)));
+            double above = math.dot(ground - new double3(floor.x, floor.y, floor.z), new double3(up.x, up.y, up.z));
+            if (above > sink || above < -gap)
+                return false;
+        }
+        return true;
+    }
+
+    static Vector3 ToVector3(double3 v) => new((float)v.x, (float)v.y, (float)v.z);
+
+    /// <summary>Version 2: the cargo's stage 4.3 data; 3: its overhang and look (<see cref="Cargo.Write"/>, the version is its layout).</summary>
+    public int StateVersion => 3;
 
     public void WriteState(SaveWriter w)
     {

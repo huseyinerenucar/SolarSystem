@@ -57,29 +57,44 @@ public class ContractView
             return $"The cargo broke loose{Where(contract.body, cargo.Loose.BodyPosition(out _), from)}";
         if (cargo.Standing == null)
             return $"Bring the cargo to the zone{Where(contract.body, contract.zoneCentre, from)}";
-        Vector3 size = cargo.Data.size;
-        if (!AnyCarries(size))
-            return "Too large for your vehicles" + Step(board != null ? board.Definition(contract.definitionId)?.solution : null);
-        if (station != null && !Carries(station, size))
-            return $"Too large for {station.displayName}: take a vehicle that can carry it";
+        CargoPlacement.Shape shape = cargo.Data.Shape;
+        if (!AnyCarries(shape, out string why))
+        {
+            ContractDefinition definition = board != null ? board.Definition(contract.definitionId) : null;
+            string step = Step(definition?.solution);
+            if (step == "" && shape.Spans)
+                step = $": {why}" + (string.IsNullOrEmpty(definition?.advice) ? "" : $" · {definition.advice}");
+            return "Too large for your vehicles" + step;
+        }
+        if (station != null && !Carries(station, shape, out why))
+            return shape.Spans ? $"{station.displayName} cannot carry it ({why}): take a vehicle that can"
+                : $"Too large for {station.displayName}: take a vehicle that can carry it";
         if (station != null && station.TryGetComponent(out CargoBay bay) && bay.Cargo == null && bay.Nearest() == cargo)
             return station.AtRest ? "Press G to load the cargo" : "Stop to load the cargo";
         return $"Fetch the cargo{Where(contract.body, cargo.Standing.Anchor.bodyPosition, from)}";
     }
 
-    /// <summary>Whether the empty vehicle can carry cargo of this size; true for a vehicle without a design.</summary>
-    static bool Carries(DriveStation station, Vector3 size) =>
-        !station.TryGetComponent(out VehicleAssembly vehicle) || vehicle.Design == null || PartCarrying.Fits(size, vehicle.Design, PartCatalogue.Main);
-
-    /// <summary>Whether a vehicle of the player's can carry cargo of this size; true without vehicles.</summary>
-    static bool AnyCarries(Vector3 size)
+    /// <summary>Whether the empty vehicle can carry cargo of this shape, and why not; true for a vehicle without a design.</summary>
+    static bool Carries(DriveStation station, in CargoPlacement.Shape shape, out string why)
     {
+        why = null;
+        return !station.TryGetComponent(out VehicleAssembly vehicle) || vehicle.Design == null
+            || PartCarrying.Fits(shape, vehicle.Design, PartCatalogue.Main, out why);
+    }
+
+    /// <summary>Whether a vehicle of the player's can carry cargo of this shape; true without vehicles. <paramref name="why"/> is the first one's reason.</summary>
+    static bool AnyCarries(in CargoPlacement.Shape shape, out string why)
+    {
+        why = null;
         IReadOnlyList<DriveStation> stations = DriveStation.All;
         if (stations.Count == 0)
             return true;
         for (int i = 0; i < stations.Count; i++)
-            if (Carries(stations[i], size))
+        {
+            if (Carries(stations[i], shape, out string reason))
                 return true;
+            why ??= $"{stations[i].displayName}: {reason}";
+        }
         return false;
     }
 

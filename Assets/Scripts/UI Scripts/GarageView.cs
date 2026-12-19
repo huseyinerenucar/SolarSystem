@@ -128,6 +128,28 @@ public class GarageView
         }
     }
 
+    /// <summary>
+    /// For each open contract's long cargo, whether the draft carries it and why not: "Steel
+    /// girder: support span 2.20 / 2.50 m · lane blocked by Mast".
+    /// </summary>
+    static void CargoStatus(StringBuilder text, VehicleDesign design, PartCatalogue catalogue)
+    {
+        ContractBoard board = ContractBoard.Instance;
+        if (board == null || design == null)
+            return;
+        foreach (DeliveryContract contract in board.Contracts)
+        {
+            if (contract.Status == DeliveryContract.State.Delivered)
+                continue;
+            Cargo cargo = Cargo.Find(contract.cargoId);
+            if (cargo == null || !cargo.Data.Shape.Spans)
+                continue;
+            text.Append(PartCarrying.Fits(cargo.Data.Shape, design, catalogue, out string why)
+                ? $"\n{cargo.Data.displayName}: carries it"
+                : $"\n{cargo.Data.displayName}: {why}");
+        }
+    }
+
     /// <summary>Why the design cannot be built, what the work takes and gives back and how long it takes.</summary>
     public static string Status(PartTrade trade, Garage garage) =>
         Status(trade, garage, RefitBill.Of(garage.Vehicle, garage.Draft.Design));
@@ -143,6 +165,7 @@ public class GarageView
         text.Append($"\nTurn {garage.Turns.x * 90}° {garage.Turns.y * 90}° {garage.Turns.z * 90}°");
         if (garage.Mirrored)
             text.Append(" · mirrored");
+        CargoStatus(text, after, catalogue);
         double seconds = AssemblyLabour.Seconds(before, after, catalogue);
         if (seconds == 0)
         {

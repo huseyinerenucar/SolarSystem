@@ -186,8 +186,7 @@ public class ContractBoard : MonoBehaviour, IWorldPart
         entity.Register();
         contract = go.GetComponent<DeliveryContract>();
         ApplyTerms(contract, definition);
-        StandingCargo.Place(surface, Cargo.Item.Crate(definition.cargoId, definition.cargoName, definition.cargoMass, definition.cargoSize),
-            contract.PickupDirection);
+        StandingCargo.Place(surface, definition.CargoItem(), contract.PickupDirection);
         Tie(definition.contractId, contract);
         return contract;
     }
@@ -311,7 +310,7 @@ public class ContractBoard : MonoBehaviour, IWorldPart
         Vector3D centre = contract.zoneCentre;
         double3 zone = math.normalize(new double3(centre.x, centre.y, centre.z));
         Vector3 cargoSize = definition != null ? definition.cargoSize : new Vector3(0.7f, 0.5f, 0.7f);
-        FirstContract.BuildMarkers(surface, fleet, zone, centre, contract.zoneRadius, cargoSize, out GameObject delivered);
+        FirstContract.BuildMarkers(surface, fleet, zone, centre, contract.zoneRadius, cargoSize, out GameObject delivered, definition?.cargoLook);
         markers[id] = new Markers { zone = centre, radius = contract.zoneRadius, root = delivered.transform.parent.gameObject, delivered = delivered };
     }
 

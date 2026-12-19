@@ -30,6 +30,16 @@ public class Cargo : MonoBehaviour
         public float breakDeltaV;
         /// <summary>0 intact, 1 destroyed.</summary>
         public float damage;
+        /// <summary>
+        /// 0 for cargo that stands on one cargo space; for long cargo (stage 4.4) the share of its
+        /// length that may reach past its supports at each end (<see cref="CargoPlacement"/>).
+        /// </summary>
+        public float overhang;
+        /// <summary>The prop it is drawn with, sliced to its size; empty for a crate.</summary>
+        public string look;
+
+        /// <summary>What <see cref="CargoPlacement"/> needs to know of it.</summary>
+        public CargoPlacement.Shape Shape => new() { size = size, centreOfMass = centreOfMass, overhang = overhang };
 
         /// <summary>
         /// A packed crate: centre of mass at its middle, a steel-shod crate on an aluminium deck
@@ -89,16 +99,24 @@ public class Cargo : MonoBehaviour
         if (!TryGetComponent(out BoxCollider box))
             box = gameObject.AddComponent<BoxCollider>();
         box.size = item.size;
-        BuildLook(transform, item.size);
+        BuildLook(transform, item.size, item.look);
     }
 
-    /// <summary>A painted crate with two straps, filling <paramref name="size"/>. Drawn only: no colliders.</summary>
-    public static void BuildLook(Transform parent, Vector3 size)
+    /// <summary>
+    /// The prop <paramref name="look"/> sliced to <paramref name="size"/>, or a painted crate with
+    /// two straps for none. Drawn only: no colliders.
+    /// </summary>
+    public static void BuildLook(Transform parent, Vector3 size, string look = null)
     {
-        // The baked case keeps its edges, corners and straps at any size; primitives otherwise.
-        if (PropLibrary.PlaceSliced(parent, "Crate", Vector3.zero, Quaternion.identity, size) != null)
+        // The baked prop keeps its edges, corners and straps at any size; primitives otherwise.
+        if (PropLibrary.PlaceSliced(parent, string.IsNullOrEmpty(look) ? "Crate" : look, Vector3.zero, Quaternion.identity, size) != null)
             return;
         PartCatalogue catalogue = PartCatalogue.Main;
+        if (!string.IsNullOrEmpty(look))
+        {
+            Box(look, Vector3.zero, size, catalogue.strapMaterial);
+            return;
+        }
         const float strap = 0.01f;
         Box("Crate", Vector3.zero, size - 2 * strap * Vector3.one, catalogue.cargoMaterial);
         foreach (float side in new[] { -0.25f, 0.25f })
@@ -125,7 +143,10 @@ public class Cargo : MonoBehaviour
         Destroy(gameObject);
     }
 
-    /// <summary>The item as its owners save it; their state version 2 added the stage 4.3 fields.</summary>
+    /// <summary>The layout <see cref="Write"/> writes: 2 added the stage 4.3 fields, 3 the overhang and the look.</summary>
+    public const int Format = 3;
+
+    /// <summary>The item as its owners save it, in layout <see cref="Format"/>.</summary>
     public static void Write(SaveWriter w, in Item item)
     {
         w.Write(item.id);
@@ -137,25 +158,35 @@ public class Cargo : MonoBehaviour
         w.Write(item.fragility);
         w.Write(item.breakDeltaV);
         w.Write(item.damage);
+        w.Write(item.overhang);
+        w.Write(item.look ?? "");
     }
 
     /// <summary>
-    /// Read an item written by an owner at <paramref name="version"/>: before 2 it was a box
-    /// with no more than its mass and size, read as an intact crate.
+    /// Read an item written in layout <paramref name="format"/> (see <see cref="Format"/>; each
+    /// owner maps its own state version to it): before 2 it was a box with no more than its mass
+    /// and size, read as an intact crate; before 3 it stood on one cargo space.
     /// </summary>
-    public static Item Read(SaveReader r, int version)
+    public static Item Read(SaveReader r, int format)
     {
         string id = r.ReadString(), displayName = r.ReadString();
         float mass = r.ReadFloat();
         Vector3 size = r.ReadVector3();
         Item item = Item.Crate(id, displayName, mass, size);
-        if (version < 2)
+        if (format < 2)
             return item;
         item.centreOfMass = r.ReadVector3();
         item.friction = r.ReadFloat();
         item.fragility = r.ReadFloat();
         item.breakDeltaV = r.ReadFloat();
         item.damage = r.ReadFloat();
+        if (format >= 3)
+        {
+            item.overhang = r.ReadFloat();
+            item.look = r.ReadString();
+            if (!(item.overhang >= 0f && item.overhang < 0.5f))
+                throw new System.IO.InvalidDataException($"Cargo '{id}': bad overhang {item.overhang}.");
+        }
         if (!(mass > 0f) || !(item.friction >= 0f) || !(item.damage >= 0f && item.damage <= 1f)
             || Mathf.Abs(item.centreOfMass.x) > 0.5f * size.x || Mathf.Abs(item.centreOfMass.y) > 0.5f * size.y
             || Mathf.Abs(item.centreOfMass.z) > 0.5f * size.z)
