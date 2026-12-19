@@ -25,11 +25,12 @@ public class PartMass : MonoBehaviour
     /// under it. A part with a <see cref="definition"/> has that definition's mass properties (its
     /// transform must be unscaled), one with a BoxCollider is a solid box (its centre of mass moved
     /// by <see cref="centreOffset"/>, its inertia still the uniform box's); any other part is a
-    /// point mass at its transform. Call after adding, removing or moving parts.
+    /// point mass at its transform. Parts under a nested body of their own (a jointed arm) belong
+    /// to that body and are left out. Call after adding, removing or moving parts.
     /// </summary>
     public static void Recompute(Rigidbody body)
     {
-        PartMass[] parts = body.GetComponentsInChildren<PartMass>();
+        PartMass[] parts = System.Array.FindAll(body.GetComponentsInChildren<PartMass>(), p => OwnBody(p.transform) == body.transform);
         Transform root = body.transform;
         Quaternion rootInverse = Quaternion.Inverse(root.rotation);
 
@@ -77,6 +78,15 @@ public class PartMass : MonoBehaviour
         body.centerOfMass = com;
         body.inertiaTensor = Vector3.Max(principal, Vector3.one * 1e-4f);
         body.inertiaTensorRotation = axes;
+    }
+
+    /// <summary>The nearest object at or above <paramref name="t"/> with a Rigidbody or an ArticulationBody.</summary>
+    static Transform OwnBody(Transform t)
+    {
+        for (; t != null; t = t.parent)
+            if (t.TryGetComponent(out Rigidbody _) || t.TryGetComponent(out ArticulationBody _))
+                return t;
+        return null;
     }
 
     static Vector3 SolidBox(BoxCollider box, float m)

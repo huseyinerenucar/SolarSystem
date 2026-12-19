@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
@@ -135,6 +137,8 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
     readonly RaycastHit[] hits = new RaycastHit[16];
     bool[] clamped = Array.Empty<bool>();
     int stillSteps;
+    readonly List<Joint> joints = new();
+    readonly List<Rigidbody> jointed = new();
 
     /// <summary>Steps the vehicle has stood parked and still; it sleeps at <see cref="sleepSteps"/>.</summary>
     public int StillSteps => stillSteps;
@@ -172,14 +176,83 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.Ground = w.soilCollider = null;
         }
         stillSteps = 0;
+        RefreshJoints();
         if (!Body.isKinematic)
             Body.WakeUp();
     }
+
+    /// <summary>
+    /// Find the bodies jointed to the vehicle's body under its root (a moving arm, link by link);
+    /// call after adding or removing one. The tyres hold the whole assembly.
+    /// </summary>
+    public void RefreshJoints()
+    {
+        GetComponentsInChildren(true, joints);
+        jointed.Clear();
+        for (bool grew = true; grew;)
+        {
+            grew = false;
+            foreach (Joint j in joints)
+            {
+                Rigidbody a = j.GetComponent<Rigidbody>(), b = j.connectedBody;
+                if (b == null || !b.transform.IsChildOf(transform))
+                    continue;
+                bool hasA = a == Body || jointed.Contains(a), hasB = b == Body || jointed.Contains(b);
+                if (hasA == hasB)
+                    continue;
+                jointed.Add(hasA ? b : a);
+                grew = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The vehicle's body and the bodies jointed to it as one rigid body: mass, centre of mass,
+    /// inverse world inertia, and its velocities this step will reach under the forces already
+    /// on it. PhysX solves the joints after the tyres, so tyres that held the chassis alone
+    /// would hold it against everything but its arm: the arm's weight, passed on through the
+    /// joint, pitches the predicted chassis, and the tyres push the vehicle along to cancel the
+    /// contact speed that pitch would cause (31 mm/s for a 150 kg load 4 m ahead, stage 1.9).
+    /// </summary>
+    void Assembly(float dt, out float mass, out Vector3 com, out float3x3 inverseInertia, out Vector3 v, out Vector3 omega)
+    {
+        mass = rb.mass;
+        Vector3 weighted = rb.worldCenterOfMass * rb.mass;
+        foreach (Rigidbody b in jointed)
+            if (b != null && !b.isKinematic)
+            {
+                mass += b.mass;
+                weighted += b.worldCenterOfMass * b.mass;
+            }
+        com = weighted / mass;
+        float3x3 inertia = float3x3.zero;
+        float3 momentum = float3.zero, angularMomentum = float3.zero, force = float3.zero, torque = float3.zero;
+        for (int i = -1; i < jointed.Count; i++)
+        {
+            Rigidbody b = i < 0 ? rb : jointed[i];
+            if (b == null || b.isKinematic)
+                continue;
+            float3x3 r = new(b.rotation * b.inertiaTensorRotation);
+            float3x3 own = math.mul(math.mul(r, float3x3.Scale(b.inertiaTensor)), math.transpose(r));
+            float3 d = b.worldCenterOfMass - com, vb = b.linearVelocity, f = b.GetAccumulatedForce(dt);
+            inertia += own + b.mass * (math.dot(d, d) * float3x3.identity - OuterProduct(d, d));
+            momentum += b.mass * vb;
+            angularMomentum += math.mul(own, (float3)b.angularVelocity) + b.mass * math.cross(d, vb);
+            force += f;
+            torque += (float3)b.GetAccumulatedTorque(dt) + math.cross(d, f);
+        }
+        inverseInertia = math.inverse(inertia);
+        v = (momentum + force * dt) / mass;
+        omega = math.mul(inverseInertia, angularMomentum + torque * dt);
+    }
+
+    static float3x3 OuterProduct(float3 a, float3 b) => new(a * b.x, a * b.y, a * b.z);
 
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
         gravity = GetComponent<GravityBody>();
+        RefreshJoints();
     }
 
     void OnEnable() => Subscribe();
@@ -219,12 +292,20 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         if (rb.IsSleeping())
         {
             // Asleep: no suspension or gravity, so nothing moves and PhysX skips the body.
-            // Controls that drive off wake it; gravity missed this step's pass, so it goes in now.
-            if (Parked)
+            // Controls that drive off, or a jointed body that woke, wake it and everything
+            // jointed to it; gravity missed this step's pass, so it goes in now.
+            if (Parked && !JointedAwake())
                 return;
             rb.WakeUp();
             if (gravity != null)
                 gravity.Apply();
+            foreach (Rigidbody b in jointed)
+                if (b != null && !b.isKinematic && b.IsSleeping())
+                {
+                    b.WakeUp();
+                    if (b.TryGetComponent(out GravityBody g))
+                        g.Apply();
+                }
             stillSteps = 0;
         }
         else if (stillSteps >= sleepSteps)
@@ -332,12 +413,22 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
         Vector3 com = rb.worldCenterOfMass;
         Quaternion inertiaRotation = rb.rotation * rb.inertiaTensorRotation;
         Vector3 inverseInertia = Inverse(rb.inertiaTensor);
+        bool assembly = jointed.Count > 0;
+        float3x3 assemblyInverseInertia = default;
+        // Spin per unit torque: of the body alone, or of the assembly it is jointed to.
+        Vector3 Turn(Vector3 torque) => assembly ? (Vector3)math.mul(assemblyInverseInertia, torque) : ApplyInverseInertia(torque, inertiaRotation, inverseInertia);
 
         // Everything already added this step (gravity, frame forces, suspension) is in the
         // prediction, so the tyres hold against it.
         Vector3 linear = rb.linearVelocity, angular = rb.angularVelocity;
-        Vector3 v = linear + rb.GetAccumulatedForce(dt) / mass * dt;
-        Vector3 omega = angular + ApplyInverseInertia(rb.GetAccumulatedTorque(dt), inertiaRotation, inverseInertia) * dt;
+        Vector3 v, omega;
+        if (assembly)
+            Assembly(dt, out mass, out com, out assemblyInverseInertia, out v, out omega);
+        else
+        {
+            v = linear + rb.GetAccumulatedForce(dt) / mass * dt;
+            omega = angular + ApplyInverseInertia(rb.GetAccumulatedTorque(dt), inertiaRotation, inverseInertia) * dt;
+        }
 
         Quaternion steer = Quaternion.AngleAxis(steerAngle, up);
         float r = wheelRadius, diameter = 2f * wheelRadius;
@@ -360,8 +451,8 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             w.side = Vector3.Cross(n, f);
             w.arm = w.ContactPoint - com;
             // Spin of the body per unit impulse along each direction, and the inverse effective mass.
-            w.turnForward = ApplyInverseInertia(Vector3.Cross(w.arm, w.forward), inertiaRotation, inverseInertia);
-            w.turnSide = ApplyInverseInertia(Vector3.Cross(w.arm, w.side), inertiaRotation, inverseInertia);
+            w.turnForward = Turn(Vector3.Cross(w.arm, w.forward));
+            w.turnSide = Turn(Vector3.Cross(w.arm, w.side));
             w.invMassForward = 1f / mass + Vector3.Dot(Vector3.Cross(w.turnForward, w.arm), w.forward);
             w.invMassSide = 1f / mass + Vector3.Dot(Vector3.Cross(w.turnSide, w.arm), w.side);
             w.GroundSpeed = Vector3.Dot(linear + Vector3.Cross(angular, w.arm), f);
@@ -553,9 +644,27 @@ public class SuspensionVehicle : MonoBehaviour, ISaveable
             Wheel w = wheels[i];
             still = w.Grounded && !w.Sliding && Mathf.Abs(w.compressionRate) < sleepSuspensionSpeed;
         }
+        // The bodies jointed to it sleep with it: one left awake would wake it again.
+        foreach (Rigidbody b in jointed)
+            still &= b == null || b.isKinematic
+                     || (b.linearVelocity.sqrMagnitude < sleepSpeed * sleepSpeed && b.angularVelocity.sqrMagnitude < sleepSpeed * sleepSpeed);
         stillSteps = still ? stillSteps + 1 : 0;
         if (stillSteps >= sleepSteps)
+        {
             rb.Sleep();
+            foreach (Rigidbody b in jointed)
+                if (b != null && !b.isKinematic)
+                    b.Sleep();
+        }
+    }
+
+    /// <summary>True if a body jointed to the vehicle's body is awake (a contact or a joint drive woke it).</summary>
+    bool JointedAwake()
+    {
+        foreach (Rigidbody b in jointed)
+            if (b != null && !b.isKinematic && !b.IsSleeping())
+                return true;
+        return false;
     }
 
     /// <summary>
