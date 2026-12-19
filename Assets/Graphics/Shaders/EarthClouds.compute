@@ -1,0 +1,147 @@
+// Earth's cloud cover, baked once: BakeCover fills the six faces of a cube map (in the
+// planet's axes, y through the poles) with a value in 0..1 whose square times
+// CloudLayer.MaxOpticalDepth is the optical depth; BakeDetail fills a tiling 3D noise
+// that AtmosphereScattering.hlsl uses to break up cloud edges at close range.
+//
+// The cover is noise shaped by the climate's zonal bands: the wet belt at the equator,
+// the clear subtropics near 25 degrees, the storm tracks near 55 degrees. Large-scale
+// domain warping bends the fields into fronts and swirls.
+#pragma kernel BakeCover
+#pragma kernel BakeDetail
+
+RWTexture2DArray<float> _Cover;
+RWTexture3D<float> _Detail;
+uint _Size, _DetailSize;
+uint _Seed;
+float _Coverage; // shifts the threshold: 0 is the default cover
+
+uint Hash(uint3 v)
+{
+    v *= uint3(1597334673u, 3812015801u, 2798796415u);
+    uint h = (v.x ^ v.y ^ v.z) * 1597334673u;
+    h ^= h >> 16;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    return h;
+}
+
+float3 Gradient(int3 cell, int period)
+{
+    if (period > 0)
+        cell = ((cell % period) + period) % period;
+    uint h = Hash(uint3(cell + 4096) + _Seed);
+    float3 g = float3(h & 1023u, (h >> 10) & 1023u, (h >> 20) & 1023u) / 511.5 - 1.0;
+    return normalize(g + 1e-4);
+}
+
+// Gradient noise in about -1..1; period > 0 makes it tile over that many cells.
+float Noise(float3 p, int period)
+{
+    int3 i = (int3)floor(p);
+    float3 f = p - floor(p);
+    float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float n000 = dot(Gradient(i + int3(0, 0, 0), period), f - float3(0, 0, 0));
+    float n100 = dot(Gradient(i + int3(1, 0, 0), period), f - float3(1, 0, 0));
+    float n010 = dot(Gradient(i + int3(0, 1, 0), period), f - float3(0, 1, 0));
+    float n110 = dot(Gradient(i + int3(1, 1, 0), period), f - float3(1, 1, 0));
+    float n001 = dot(Gradient(i + int3(0, 0, 1), period), f - float3(0, 0, 1));
+    float n101 = dot(Gradient(i + int3(1, 0, 1), period), f - float3(1, 0, 1));
+    float n011 = dot(Gradient(i + int3(0, 1, 1), period), f - float3(0, 1, 1));
+    float n111 = dot(Gradient(i + int3(1, 1, 1), period), f - float3(1, 1, 1));
+    float n = lerp(lerp(lerp(n000, n100, u.x), lerp(n010, n110, u.x), u.y),
+                   lerp(lerp(n001, n101, u.x), lerp(n011, n111, u.x), u.y), u.z);
+    return n * 1.5;
+}
+
+float Fbm(float3 p, int octaves, int period)
+{
+    float sum = 0.0, amplitude = 0.5;
+    for (int i = 0; i < octaves; i++)
+    {
+        sum += amplitude * Noise(p, period);
+        p = p * 2.0 + 13.7 * (period > 0 ? 0.0 : 1.0);
+        period *= 2;
+        amplitude *= 0.5;
+    }
+    return sum;
+}
+
+// Billowy: folds the noise so the valleys are sharp and the tops round.
+float Billow(float3 p, int octaves, int period)
+{
+    float sum = 0.0, amplitude = 0.5, total = 0.0;
+    for (int i = 0; i < octaves; i++)
+    {
+        sum += amplitude * (1.0 - abs(Noise(p, period)) * 1.6);
+        total += amplitude;
+        p *= 2.0;
+        period *= 2;
+        amplitude *= 0.5;
+    }
+    return sum / total;
+}
+
+float3 FaceDirection(uint face, float u, float v)
+{
+    switch (face)
+    {
+        case 0: return float3(1, -v, -u);
+        case 1: return float3(-1, -v, u);
+        case 2: return float3(u, 1, v);
+        case 3: return float3(u, -1, -v);
+        case 4: return float3(u, -v, 1);
+        default: return float3(-u, -v, -1);
+    }
+}
+
+float Bump(float x, float centre, float width)
+{
+    float t = (x - centre) / width;
+    return exp(-t * t);
+}
+
+[numthreads(8, 8, 1)]
+void BakeCover(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Size || id.y >= _Size)
+        return;
+    float u = (id.x + 0.5) * 2.0 / _Size - 1.0;
+    float v = (id.y + 0.5) * 2.0 / _Size - 1.0;
+    float3 p = normalize(FaceDirection(id.z, u, v));
+    float latitude = degrees(asin(clamp(p.y, -1.0, 1.0)));
+    float absLatitude = abs(latitude);
+
+    // Fronts and swirls: two levels of warping, stronger in the storm tracks.
+    float storm = Bump(absLatitude, 55.0, 18.0);
+    float3 warp1 = float3(Fbm(p * 1.3 + 11.0, 3, 0), Fbm(p * 1.3 + 37.0, 3, 0), Fbm(p * 1.3 + 71.0, 3, 0));
+    float3 q = p + warp1 * (0.25 + 0.35 * storm);
+    float3 warp2 = float3(Fbm(q * 3.1 + 5.0, 3, 0), Fbm(q * 3.1 + 53.0, 3, 0), Fbm(q * 3.1 + 97.0, 3, 0));
+    q += warp2 * (0.08 + 0.10 * storm);
+    // Winds run along the parallels: stretch the fields east-west.
+    float3 zonal = float3(q.x, q.y * 1.8, q.z);
+
+    float large = Fbm(zonal * 2.6, 4, 0);
+    float medium = Fbm(zonal * 8.0 + 19.0, 5, 0);
+    float fine = Fbm(q * 30.0 + 3.0, 5, 0);
+
+    // Zonal climate: share of sky covered, about 0.65 on average.
+    float climate = 0.58 + 0.20 * Bump(latitude, 6.0, 7.0) - 0.13 * Bump(absLatitude, 24.0, 9.0)
+                  + 0.22 * storm - 0.10 * Bump(absLatitude, 90.0, 15.0);
+    float field = large * 0.30 + medium * 0.50 + fine * 0.26 + (climate - 0.62) * 1.0 + 0.16 + _Coverage;
+    // Below the threshold the sky is clear: thin veils everywhere would grey the sky from the ground.
+    float cover = smoothstep(0.05, 0.25, field);
+    // Thickness: deep in the cores of the systems, thin at their edges.
+    float depth = saturate(0.30 + 1.6 * (field - 0.05) + 0.5 * fine);
+    _Cover[id] = saturate(pow(cover, 1.5) * lerp(0.5, 1.0, depth));
+}
+
+[numthreads(4, 4, 4)]
+void BakeDetail(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _DetailSize || id.y >= _DetailSize || id.z >= _DetailSize)
+        return;
+    const int period = 4;
+    float3 p = (id + 0.5) / _DetailSize * period;
+    float value = Billow(p, 4, period) * 0.75 + (Fbm(p + 0.5, 4, period) * 0.5 + 0.5) * 0.25;
+    _Detail[id] = saturate(value);
+}

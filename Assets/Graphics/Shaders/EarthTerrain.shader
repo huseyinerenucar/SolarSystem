@@ -51,6 +51,7 @@
             
             #include "/GeoMath.hlsl"
             #include "/Includes/Triplanar.hlsl"
+            #include "Includes/AtmosphereScattering.hlsl"
 
             struct Attributes
             {
@@ -244,7 +245,12 @@
 
                 float3 dayColor = lerp(dayLandColor, dayWaterColor, lakeMask);
                 dayColor *= lerp(curvature, 1.0, 0.5);
-                float3 finalColor = dayColor * mainLight.color + nightColor;
+                // Under the air the Sun is dimmed and reddened towards the terminator,
+                // and the sky lights the ground too (AtmosphereScattering.hlsl).
+                float3 sunThroughAir, skyLight;
+                AtmosphereGroundLight(sunDot, normalize(TransformObjectToWorldDir(objRadial)), dirToSun, sunThroughAir, skyLight);
+                float3 skyAlbedo = lerp(landAlbedo, unlitWaterColor, lakeMask);
+                float3 finalColor = (dayColor * sunThroughAir + skyAlbedo * skyLight) * mainLight.color + nightColor;
 
                 return float4(finalColor, 1.0);
             }

@@ -100,7 +100,8 @@ public class SunGlare : MonoBehaviour
 
         Shader.SetGlobalVector(DirectionId, direction);
         float pupil = Mathf.Cos(offAxis * Mathf.Deg2Rad) * shade;
-        float illuminance = sun.IlluminanceLux * pupil * visible;
+        // A planet's air between the eye and the Sun dims the glare with the disc.
+        float illuminance = sun.IlluminanceLux * pupil * visible * PlanetAtmosphere.SunTransmittance(eye, direction);
         Shader.SetGlobalFloat(IlluminanceId, illuminance);
         glareRenderer.enabled = true;
         MeanVeilLuminance = illuminance * MeanVeilPerLux(cam, direction);

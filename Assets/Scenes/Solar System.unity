@@ -45407,6 +45407,7 @@ GameObject:
   - component: {fileID: 160402869}
   - component: {fileID: 160402870}
   - component: {fileID: 160402871}
+  - component: {fileID: 160402872}
   m_Layer: 0
   m_Name: Earth
   m_TagString: Untagged
@@ -45486,6 +45487,28 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 0
   m_CollisionDetection: 2
+--- !u!114 &160402872
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 160402868}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71f2224c64b2ba94f847b121c1d46c7d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SolarSystem::PlanetAtmosphere
+  shader: {fileID: 4800000, guid: a77c27919df29b840adc54ca6010f22f, type: 3}
+  groundRadius: 0
+  steps: 24
+  limbRays: 5
+  cloudCompute: {fileID: 7200000, guid: 9102513aa65242d4a8b9585bc7a9e6a8, type: 3}
+  cloudSeed: 7
+  cloudCoverage: 0
+  cloudDrift: 0.0043
+  cloudSteps: 32
+  depthRange: 1.1
 --- !u!1 &272480470
 GameObject:
   m_ObjectHideFlags: 0
@@ -91142,6 +91165,7 @@ MonoBehaviour:
   searchRadius: 4000
   mastHeight: 15
   antennaRange: 10000
+  startCameraAtBase: 1
   structureMaterial: {fileID: 2100000, guid: cb2b051d81433804bbb9ea9108bf3c32, type: 2}
   wheelMaterial: {fileID: 2100000, guid: 4ae1cf15d35717e4d87cb5bbe53be1b4, type: 2}
 --- !u!4 &410765156
@@ -91843,6 +91867,7 @@ MonoBehaviour:
   loadOnStart: 0
   disableLoading: 0
   addCollider: 1
+  reliefScale: 1
 --- !u!1 &1046469885
 GameObject:
   m_ObjectHideFlags: 19
@@ -92345,6 +92370,7 @@ MonoBehaviour:
   maxDistance: 40
   followRate: 2
   groundClearance: 0.5
+  collisionRadius: 0.3
   yaw: 0
   pitch: 0
   distance: 9
@@ -92364,6 +92390,8 @@ MonoBehaviour:
   fits: {r: 0.2, g: 1, b: 0.35, a: 0.45}
   refused: {r: 1, g: 0.25, b: 0.2, a: 0.45}
   chosen: {r: 1, g: 0.85, b: 0.2, a: 0.35}
+  added: {r: 0.35, g: 0.65, b: 1, a: 0.6}
+  removed: {r: 1, g: 0.1, b: 0.1, a: 0.3}
 --- !u!1 &1332340586
 GameObject:
   m_ObjectHideFlags: 0
@@ -138436,6 +138464,7 @@ MonoBehaviour:
   loadOnStart: 0
   disableLoading: 0
   addCollider: 1
+  reliefScale: 0.0508
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

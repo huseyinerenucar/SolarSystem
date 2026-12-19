@@ -46,6 +46,7 @@
             
             #include "/GeoMath.hlsl"
             #include "/Includes/Triplanar.hlsl"
+            #include "Includes/AtmosphereScattering.hlsl"
 
             struct Attributes
             {
@@ -160,14 +161,18 @@
 
                 // Lambert shading in light units, so the ocean follows the exposure like the
                 // land. (The old half-Lambert wrap lit the night side.)
-                float3 sunLight = mainLight.color;
                 half NdotL_sphere = dot(sphereNormal, lightDir);
+                // Under the air the Sun is dimmed and reddened towards the terminator,
+                // and the sky lights the water too (AtmosphereScattering.hlsl).
+                float3 sunThroughAir, skyLight;
+                AtmosphereGroundLight(NdotL_sphere, normalize(sphereNormal), lightDir, sunThroughAir, skyLight);
+                float3 sunLight = mainLight.color * sunThroughAir;
                 half diffuseShading = saturate(NdotL_sphere);
                 
                 half ripple = saturate(smoothstep(-0.53, 0.54, dot(waveNormal, -worldViewDir)));
                 albedo *= 1 + ripple * 0.5; // proportional: a flat +0.15 swamps a 0.05 linear ocean albedo
 
-                float3 litColor = albedo * diffuseShading * sunLight + specularColor;
+                float3 litColor = albedo * diffuseShading * sunLight + specularColor * sunThroughAir;
                 float3 shadowedColor = albedo * _ShadowColor.rgb * diffuseShading * sunLight;
 
                 half foamNoise = triplanar(_Noise, sampler_Noise, i.positionOS, sphereNormal_obj, 1.5, 0).r;
@@ -195,6 +200,7 @@
                 float moonFacing = saturate(dot(sphereNormal, _MoonlightDirection.xyz));
                 float nightIlluminance = _MoonlightIlluminance * moonFacing + _NightSkyIlluminance;
                 oceanCol += albedo * (nightIlluminance / PI * _CameraExposure);
+                oceanCol += albedo * skyLight * mainLight.color;
                 
                 return half4(oceanCol, 1.0);
             }

@@ -100,6 +100,18 @@ public class SunShadowCaster : MonoBehaviour
 
     public float DarkSkyEV100 => darkSkyEV100;
 
+    /// <summary>
+    /// Mean luminance of a planet's air in view, cd/m^2, set by PlanetAtmosphere: a floor
+    /// for the exposure, metered like a body's disc. 0 without air in view.
+    /// </summary>
+    public float SkyLuminance { get; set; }
+
+    /// <summary>Exposure that puts a uniform field of this luminance at middle grey.</summary>
+    public float FieldEV100(float luminance) =>
+        luminance > 0f
+            ? Mathf.Min(Mathf.Log(luminance * 100f / MeterCalibrationK, 2f) - MiddleGreyCompensation, maximumEV100)
+            : float.NegativeInfinity;
+
     public static float IntensityFor(float illuminanceLux, float exposureEV100) =>
         illuminanceLux / (1.2f * Mathf.Pow(2f, exposureEV100)) / Mathf.PI;
 
@@ -334,6 +346,7 @@ public class SunShadowCaster : MonoBehaviour
         float target = MeteredEV100 ?? SpaceEV100;
         if (glare && glare.enabled)
             target = Mathf.Max(target, VeilEV100(glare.MeanVeilLuminance));
+        target = Mathf.Max(target, FieldEV100(SkyLuminance));
         float adaptationTime = target > exposureEV100 ? brightAdaptationTime : darkAdaptationTime;
         float blend = 1f - Mathf.Exp(-Time.unscaledDeltaTime / Mathf.Max(adaptationTime, 1e-3f));
         exposureEV100 = Mathf.Lerp(exposureEV100, target, blend);
