@@ -37,7 +37,8 @@ public class PlayerFleet : MonoBehaviour
 
     /// <summary>How far around a rover the terrain must be ready: its parts' reach with a margin, at least the starters'.</summary>
     public static float TrackRadius(VehicleAssembly vehicle) => Mathf.Max(RoverRadius, vehicle.Reach + 1f);
-    const float DropClearance = 0.85f;
+    /// <summary>Height of a starter rover's root above the ground when it is dropped, metres.</summary>
+    public const float DropClearance = 0.85f;
 
     MoonSurface surface;
     double3 site;
@@ -48,11 +49,14 @@ public class PlayerFleet : MonoBehaviour
     public CommsAntenna Mast { get; private set; }
     /// <summary>The base's centre, a unit direction in body axes; valid once <see cref="Ready"/>.</summary>
     public double3 Site => site;
+    /// <summary>The recovery calls under way, once <see cref="Ready"/>.</summary>
+    public VehicleRecovery Recovery { get; private set; }
 
     void Awake()
     {
         SaveRegistry.Register(SeatKind, () => BuildForLoad(DriveMode.Seat));
         SaveRegistry.Register(RemoteKind, () => BuildForLoad(DriveMode.Remote));
+        SaveRegistry.Register(VehicleRecovery.Kind, VehicleRecovery.Build);
         GameSave.Loaded += OnLoaded;
     }
 
@@ -60,6 +64,7 @@ public class PlayerFleet : MonoBehaviour
     {
         SaveRegistry.Unregister(SeatKind);
         SaveRegistry.Unregister(RemoteKind);
+        SaveRegistry.Unregister(VehicleRecovery.Kind);
         GameSave.Loaded -= OnLoaded;
     }
 
@@ -117,6 +122,16 @@ public class PlayerFleet : MonoBehaviour
         registered.Clear();
         bool dropped = AdoptOrDrop(SeatId, DriveMode.Seat, 8);
         AdoptOrDrop(RemoteId, DriveMode.Remote, 15);
+        // Saves from before recovery have none: no calls under way.
+        SaveId recovery = SaveId.Find(VehicleRecovery.Id);
+        if (recovery == null)
+        {
+            recovery = VehicleRecovery.Build().GetComponent<SaveId>();
+            recovery.id = VehicleRecovery.Id;
+            recovery.Register();
+        }
+        Recovery = recovery.GetComponent<VehicleRecovery>();
+        Recovery.Adopt(this, surface);
         return dropped;
     }
 

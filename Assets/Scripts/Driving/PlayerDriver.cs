@@ -7,8 +7,11 @@ using UnityEngine.InputSystem;
 /// vehicle's <see cref="DriveStation"/> and gives the view to the <see cref="VehicleCamera"/>.
 /// F takes the last driven (or first) vehicle and leaves it again, Tab goes to the next one, G
 /// loads the cargo beside a standing vehicle or unloads it (<see cref="CargoBay"/>), or packs
-/// the parts waiting at a workshop or depot into a crate aboard (<see cref="PartTrade"/>). A
-/// manned vehicle is driven from its seat, an unmanned one from the base while it has a radio link.
+/// the parts waiting at a workshop or depot into a crate aboard (<see cref="PartTrade"/>). R
+/// calls recovery (<see cref="VehicleRecovery"/>): the first press names the vehicle (the one
+/// driven, else the last driven), Tab names the next one, and R again within a few seconds
+/// makes the call. A manned vehicle is driven from its seat, an unmanned one from the base
+/// while it has a radio link.
 ///
 /// Taking the controls puts the clock at 1×. Pausing works while driving; fast-forward only
 /// with the vehicle standing on its brakes, and any driving command ends it.
@@ -21,13 +24,17 @@ using UnityEngine.InputSystem;
 public class PlayerDriver : MonoBehaviour, ISaveable
 {
     InputActionMap map;
-    InputAction driveAction, steerAction, brakeAction, lookAction, zoomAction, useAction, nextAction, cargoAction;
+    InputAction driveAction, steerAction, brakeAction, lookAction, zoomAction, useAction, nextAction, cargoAction, recoverAction;
     VehicleCamera vehicleCamera;
     FreeCamera free;
     UIToolkitProcessor ui;
     DriveStation station;
     string lastId, loadedId;
     bool hadControl;
+    /// <summary>The vehicle named by a first press of R, and until when (real time) R confirms it.</summary>
+    DriveStation recoveryTarget;
+    float recoveryUntil;
+    const float RecoveryConfirmSeconds = 5f;
 
     public static PlayerDriver Instance { get; private set; }
 
@@ -97,6 +104,9 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         cargoAction = map.AddAction("Cargo", InputActionType.Button);
         cargoAction.AddBinding("<Keyboard>/g");
         cargoAction.AddBinding("<Gamepad>/buttonWest");
+
+        recoverAction = map.AddAction("CallRecovery", InputActionType.Button);
+        recoverAction.AddBinding("<Keyboard>/r");
     }
 
     void Update()
@@ -108,7 +118,11 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         if (station != null ? !station.CanOperate || !station.Operated : vehicleCamera.Attached)
             Leave();
 
-        if (useAction.WasPressedThisFrame())
+        if (recoverAction.WasPressedThisFrame())
+            CallRecovery();
+        if (RecoveryPending && nextAction.WasPressedThisFrame())
+            NameRecovery(After(recoveryTarget));
+        else if (useAction.WasPressedThisFrame())
         {
             if (Driving)
                 Leave();
@@ -191,6 +205,52 @@ public class PlayerDriver : MonoBehaviour, ISaveable
         station = null;
         if (vehicleCamera.Attached)
             vehicleCamera.Detach();
+    }
+
+    bool RecoveryPending => recoveryTarget != null && Time.unscaledTime <= recoveryUntil;
+
+    /// <summary>Name a vehicle for recovery on the first press, call it on the second.</summary>
+    void CallRecovery()
+    {
+        if (!RecoveryPending)
+        {
+            NameRecovery(station != null ? new List<DriveStation> { station } : LastFirst());
+            return;
+        }
+        DriveStation target = recoveryTarget;
+        recoveryTarget = null;
+        VehicleRecovery recovery = VehicleRecovery.Instance;
+        var assembly = target.GetComponent<VehicleAssembly>();
+        string refused = recovery == null ? "Recovery is not available" : recovery.Check(assembly);
+        if (refused == null)
+        {
+            // The view leaves with the driver; the call releases the controls itself.
+            if (target == station)
+                Leave();
+            refused = recovery.Call(assembly);
+        }
+        if (refused != null)
+        {
+            Notify($"{target.displayName}: {refused}");
+            return;
+        }
+        Notify($"{target.displayName}: recovery called, at the base in an hour");
+    }
+
+    void NameRecovery(List<DriveStation> candidates)
+    {
+        recoveryTarget = candidates.Count > 0 ? candidates[0] : null;
+        if (recoveryTarget == null)
+        {
+            Notify("No vehicle to recover");
+            return;
+        }
+        recoveryUntil = Time.unscaledTime + RecoveryConfirmSeconds;
+        string refused = VehicleRecovery.Instance != null ? VehicleRecovery.Instance.Check(recoveryTarget.GetComponent<VehicleAssembly>()) : null;
+        string hint = candidates.Count > 1 || station == null ? ", Tab for another vehicle" : "";
+        Notify(refused != null
+            ? $"{recoveryTarget.displayName}: {refused}{hint}"
+            : $"Recover {recoveryTarget.displayName} to the base (1 h)? R to call{hint}");
     }
 
     void TakeFirst(List<DriveStation> candidates)

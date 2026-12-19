@@ -491,6 +491,25 @@ public class PartTrade : MonoBehaviour
         }
     }
 
+    /// <summary>Whether this cargo is a crate holding the player's parts.</summary>
+    public bool IsPartsCrate(string cargoId) =>
+        Ready && Ledger.Places(Player.AccountId).Contains(StockLocation.InCargo(cargoId));
+
+    /// <summary>
+    /// A crate of the player's parts brought back by a recovery: its parts wait at the supplier's
+    /// depot again, still the player's, used ones with their wear. The caller takes the crate out
+    /// of the game. False if the cargo holds none of the player's parts.
+    /// </summary>
+    public bool ReturnCrate(string cargoId)
+    {
+        if (!IsPartsCrate(cargoId))
+            return false;
+        StockLocation crate = StockLocation.InCargo(cargoId);
+        int parts = Ledger.MoveAll(Player.AccountId, crate, Depot);
+        Notify($"{parts} part{(parts == 1 ? "" : "s")} back at the supplier's depot");
+        return true;
+    }
+
     /// <summary>Tell the player through the time panel.</summary>
     public static void Notify(string text)
     {

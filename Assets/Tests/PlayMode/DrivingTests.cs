@@ -57,6 +57,9 @@ public partial class DrivingTests
             Object.DestroyImmediate(s.gameObject);
         foreach (CommsAntenna a in new List<CommsAntenna>(CommsAntenna.All))
             Object.DestroyImmediate(a.gameObject);
+        // Spawned by the fleet, not one of the objects the tests made.
+        foreach (VehicleRecovery r in Object.FindObjectsByType<VehicleRecovery>(FindObjectsSortMode.None))
+            Object.DestroyImmediate(r.gameObject);
         foreach (PhysicsIsland island in new List<PhysicsIsland>(PhysicsIsland.All))
             island.Close();
         foreach (GameObject go in created)

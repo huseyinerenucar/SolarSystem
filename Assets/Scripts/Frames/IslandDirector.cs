@@ -187,8 +187,13 @@ public class IslandDirector : MonoBehaviour
         int i = members.FindIndex(m => m.rb == vehicle);
         if (i < 0)
             return;
-        StreamerOf(vehicle.gameObject.scene)?.Untrack(vehicle);
+        Scene scene = vehicle.gameObject.scene;
+        StreamerOf(scene)?.Untrack(vehicle);
         members.RemoveAt(i);
+        // An island measured from this vehicle is measured from another member now.
+        PhysicsIsland island = PhysicsIsland.Of(scene);
+        if (island != null && island.Reference == vehicle.transform)
+            island.Reference = FirstMember(scene);
     }
 
     /// <summary>Change how far a managed vehicle reaches, after its parts changed.</summary>

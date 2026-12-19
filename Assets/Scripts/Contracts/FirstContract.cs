@@ -47,6 +47,8 @@ public class FirstContract : MonoBehaviour
     public DeliveryContract Contract { get; private set; }
     /// <summary>The zone's centre on the ground in body axes, valid once <see cref="Ready"/>.</summary>
     public Vector3D ZoneCentre => zoneCentre;
+    /// <summary>Where the crate stands before it is taken, a direction in body axes; valid once <see cref="Ready"/>.</summary>
+    public double3 PickupPoint => SurfaceSite.Offset(surface, fleet.Site, cargoPlace.x, cargoPlace.y);
 
     void Awake()
     {
