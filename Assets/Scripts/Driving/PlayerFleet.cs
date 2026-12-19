@@ -13,7 +13,7 @@ using UnityEngine;
 /// director. A save without them (from before stage 3.3) gets new ones. The mast is not saved:
 /// its place follows from the site and the ground, so it is the same in every game.
 /// </summary>
-public class PlayerFleet : MonoBehaviour
+public class PlayerFleet : MonoBehaviour, IWorldPart
 {
     public string bodyName = "Moon";
     [Tooltip("Site on the body, degrees; the base goes to the nearest gentle ground. At the start of a game it is morning at −160°: the Sun is 20° up and stays up for about 45 hours.")]
@@ -46,6 +46,7 @@ public class PlayerFleet : MonoBehaviour
 
     /// <summary>True once the base stands: the game can be saved and loaded.</summary>
     public bool Ready { get; private set; }
+    public WorldStage Stage => WorldStage.Fleet;
     public CommsAntenna Mast { get; private set; }
     /// <summary>The base's centre, a unit direction in body axes; valid once <see cref="Ready"/>.</summary>
     public double3 Site => site;
@@ -57,7 +58,7 @@ public class PlayerFleet : MonoBehaviour
         SaveRegistry.Register(SeatKind, () => BuildForLoad(DriveMode.Seat));
         SaveRegistry.Register(RemoteKind, () => BuildForLoad(DriveMode.Remote));
         SaveRegistry.Register(VehicleRecovery.Kind, VehicleRecovery.Build);
-        GameSave.Loaded += OnLoaded;
+        WorldBootstrap.Join(this);
     }
 
     void OnDestroy()
@@ -65,7 +66,7 @@ public class PlayerFleet : MonoBehaviour
         SaveRegistry.Unregister(SeatKind);
         SaveRegistry.Unregister(RemoteKind);
         SaveRegistry.Unregister(VehicleRecovery.Kind);
-        GameSave.Loaded -= OnLoaded;
+        WorldBootstrap.Leave(this);
     }
 
     IEnumerator Start()
@@ -82,7 +83,7 @@ public class PlayerFleet : MonoBehaviour
             yield break;
         site = GentleSite(MoonSurface.Direction(latitude, longitude));
         Mast = BuildMast(site);
-        bool newGame = Adopt();
+        bool newGame = AdoptRovers();
         Ready = true;
         if (newGame && startCameraAtBase)
             ShowBase();
@@ -103,18 +104,14 @@ public class PlayerFleet : MonoBehaviour
         view.Detach();
     }
 
-    void OnLoaded(SimulationLoop _)
-    {
-        // Before the surface is ready, Start adopts them.
-        if (Ready)
-            Adopt();
-    }
+    /// <summary>Take over the loaded rovers and recovery calls after a load (<see cref="WorldBootstrap"/>).</summary>
+    public void Adopt() => AdoptRovers();
 
     /// <summary>
     /// Take over the loaded rovers where they are, and drop the ones that are missing at the base.
     /// Returns true when the manned rover was dropped, that is, in a new game.
     /// </summary>
-    bool Adopt()
+    bool AdoptRovers()
     {
         foreach (Rigidbody old in registered)
             if (old != null)

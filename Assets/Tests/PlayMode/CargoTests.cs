@@ -15,19 +15,38 @@ public partial class DrivingTests
 {
     FirstContract job;
 
+    /// <summary>The first contract's crate.</summary>
+    string CrateId => job.Definition.cargoId;
+    static Company Player => CompanyRegistry.Player;
+
+    /// <summary>The first delivery with its zone close by (the game's is 300–900 m out).</summary>
+    static ContractDefinition NearbyDelivery()
+    {
+        ContractDefinition near = Object.Instantiate(ContractDefinition.Load(FirstContract.DefinitionId));
+        near.minDistance = 50;
+        near.maxDistance = 300;
+        near.maxZoneSlope = 12;
+        near.maxWaySlope = 18;
+        return near;
+    }
+
+    /// <summary>The tutorial with the nearby first delivery, inactive until the caller turns it on.</summary>
+    FirstContract MakeJob()
+    {
+        GameObject go = Make("First Contract");
+        go.SetActive(false);
+        FirstContract made = go.AddComponent<FirstContract>();
+        made.fleet = fleet;
+        made.definition = NearbyDelivery();
+        return made;
+    }
+
     /// <summary>The base of <see cref="Build"/> with the first contract, its zone close by.</summary>
     IEnumerator BuildJob()
     {
         yield return Build();
-        GameObject go = Make("First Contract");
-        go.SetActive(false);
-        job = go.AddComponent<FirstContract>();
-        job.fleet = fleet;
-        job.minDistance = 50;
-        job.maxDistance = 300;
-        job.maxZoneSlope = 12;
-        job.maxWaySlope = 18;
-        go.SetActive(true);
+        job = MakeJob();
+        job.gameObject.SetActive(true);
         for (int i = 0; i < 100 && !job.Ready; i++)
             yield return null;
         Assert.IsTrue(job.Ready, "the contract did not start");
@@ -40,7 +59,7 @@ public partial class DrivingTests
         if (job == null)
             return;
         foreach (SaveId id in Object.FindObjectsByType<SaveId>(FindObjectsSortMode.None))
-            if (id.kind == StandingCargo.Kind || id.kind == LooseCargo.Kind || id.kind == FirstContract.CompanyKind || id.kind == FirstContract.ContractKind
+            if (id.kind == StandingCargo.Kind || id.kind == LooseCargo.Kind || id.kind == CompanyRegistry.Kind || id.kind == ContractBoard.ContractKind
                 || id.kind == PartTrade.StockKind)
                 Object.DestroyImmediate(id.gameObject);
         foreach (string name in new[] { "Delivery Zone", "Supplier Depot" })
@@ -85,9 +104,9 @@ public partial class DrivingTests
     void AssertPaidOnce()
     {
         Assert.AreEqual(DeliveryContract.State.Delivered, job.Contract.Status);
-        Assert.AreEqual(1, job.Company.Payments.Count);
-        Assert.AreEqual(job.payment, job.Company.Balance);
-        Assert.IsNull(Cargo.Find(FirstContract.CargoId), "the delivered cargo is still in the game");
+        Assert.AreEqual(1, Player.Payments.Count);
+        Assert.AreEqual(job.Definition.payment, Player.Balance);
+        Assert.IsNull(Cargo.Find(CrateId), "the delivered cargo is still in the game");
     }
 
     [UnityTest]
@@ -99,12 +118,12 @@ public partial class DrivingTests
         {
             CargoBay bay = BayOf(id);
             float empty = MassOf(bay);
-            Cargo crate = Cargo.Find(FirstContract.CargoId);
+            Cargo crate = Cargo.Find(CrateId);
             Assert.AreSame(crate, bay.Nearest(), $"{id}: the crate is out of reach");
             StringAssert.Contains("secured", bay.Toggle());
             Assert.AreEqual(1, Cargo.All.Count);
-            Assert.IsNull(Cargo.Find(FirstContract.CargoId).Standing);
-            Assert.AreEqual(empty + job.cargoMass, MassOf(bay), 0.01f);
+            Assert.IsNull(Cargo.Find(CrateId).Standing);
+            Assert.AreEqual(empty + job.Definition.cargoMass, MassOf(bay), 0.01f);
             Assert.AreEqual("The vehicle already carries cargo", bay.Load(null));
             VehicleAssembly rover = AssemblyOf(id);
             StringAssert.Contains("cargo aboard", string.Join(" ", rover.Refit(Heavy(rover.Design))));
@@ -115,16 +134,16 @@ public partial class DrivingTests
             Assert.AreEqual(1, Cargo.All.Count);
             Assert.IsNull(bay.Cargo);
             Assert.AreEqual(empty, MassOf(bay), 0.01f);
-            StandingCargo standing = Cargo.Find(FirstContract.CargoId).Standing;
+            StandingCargo standing = Cargo.Find(CrateId).Standing;
             double3 at = new(standing.Anchor.bodyPosition.x, standing.Anchor.bodyPosition.y, standing.Anchor.bodyPosition.z);
-            Assert.AreEqual(0.5 * job.cargoSize.y, surface.Altitude(at), 0.1, "the crate does not stand on the ground");
+            Assert.AreEqual(0.5 * job.Definition.cargoSize.y, surface.Altitude(at), 0.1, "the crate does not stand on the ground");
             yield return Run(3);
             AssertStands(rover, "unloaded");
             Assert.AreSame(standing.GetComponent<Cargo>(), bay.Nearest(), "what was put down cannot be taken up again");
 
             // Back to its place for the next rover.
             (standing.Anchor.bodyPosition, standing.Anchor.bodyRotation) =
-                StandingCargo.Pose(surface, job.cargoSize, SurfaceSite.Offset(surface, fleet.Site, job.cargoPlace.x, job.cargoPlace.y));
+                StandingCargo.Pose(surface, job.Definition.cargoSize, SurfaceSite.Offset(surface, fleet.Site, job.Definition.pickupOffset.x, job.Definition.pickupOffset.y));
             standing.Anchor.Place();
         }
     }
@@ -158,8 +177,8 @@ public partial class DrivingTests
         Debug.Log($"zone {(job.Contract.zoneCentre - new Vector3D(surface.Ground(fleet.Site).x, surface.Ground(fleet.Site).y, surface.Ground(fleet.Site).z)).magnitude:F0} m from the base; stopped {(At(bay) - job.Contract.zoneCentre).magnitude:F1} m from its centre");
         AssertPaidOnce();
         Assert.IsNull(bay.Cargo, "the delivered cargo stayed aboard");
-        Assert.AreEqual(loaded - job.cargoMass, MassOf(bay), 0.01f);
-        CollectionAssert.Contains(events, $"First delivery: delivered, {DeliveryContract.Amount(job.payment)} paid");
+        Assert.AreEqual(loaded - job.Definition.cargoMass, MassOf(bay), 0.01f);
+        CollectionAssert.Contains(events, $"First delivery: delivered, {DeliveryContract.Amount(job.Definition.payment)} paid");
         Assert.AreEqual("Delivered and paid", ContractView.TaskLine(job.Contract, driver.Station, driver.Station.transform));
         yield return Run(5);
         AssertPaidOnce();
@@ -181,7 +200,7 @@ public partial class DrivingTests
         yield return BuildJob();
         byte[] standing = GameSave.Capture(loop, null, SaveTime);
         float empty = MassOf(BayOf(PlayerFleet.SeatId));
-        Assert.IsNull(BayOf(PlayerFleet.SeatId).Load(Cargo.Find(FirstContract.CargoId)));
+        Assert.IsNull(BayOf(PlayerFleet.SeatId).Load(Cargo.Find(CrateId)));
         yield return Run(5);
         byte[] carried = GameSave.Capture(loop, null, SaveTime);
 
@@ -200,8 +219,8 @@ public partial class DrivingTests
         {
             GameSave.Restore(loop, standing);
             Assert.AreEqual(1, Cargo.All.Count);
-            Assert.IsNotNull(Cargo.Find(FirstContract.CargoId).Standing);
-            Assert.AreEqual(0, job.Company.Balance);
+            Assert.IsNotNull(Cargo.Find(CrateId).Standing);
+            Assert.AreEqual(0, Player.Balance);
             Assert.AreEqual(empty, MassOf(BayOf(PlayerFleet.SeatId)), 0.01f);
             CollectionAssert.AreEqual(standing, GameSave.Capture(loop, null, SaveTime), "standing cargo changed in the load");
             yield return null;
@@ -209,7 +228,7 @@ public partial class DrivingTests
             GameSave.Restore(loop, carried);
             Assert.AreEqual(1, Cargo.All.Count);
             Assert.IsNotNull(BayOf(PlayerFleet.SeatId).Cargo);
-            Assert.AreEqual(empty + job.cargoMass, MassOf(BayOf(PlayerFleet.SeatId)), 0.01f);
+            Assert.AreEqual(empty + job.Definition.cargoMass, MassOf(BayOf(PlayerFleet.SeatId)), 0.01f);
             CollectionAssert.AreEqual(carried, GameSave.Capture(loop, null, SaveTime), "carried cargo changed in the load");
             Assert.AreEqual((zone - job.Contract.zoneCentre).magnitude, 0, "the loaded contract is not tied to the zone");
             yield return Run(2);
@@ -223,6 +242,65 @@ public partial class DrivingTests
         }
     }
 
+    /// <summary>
+    /// The board indexes the first contract, the world is built in order, and a contract state
+    /// from before version 3 (without its terms) gets the first delivery's terms and today's
+    /// sites back, keeping its progress.
+    /// </summary>
+    [UnityTest]
+    [Timeout(300000)]
+    public IEnumerator AnOldContractStateGetsItsTerms()
+    {
+        yield return BuildJob();
+        Assert.IsNull(WorldBootstrap.NotReadyReason());
+        var stages = new List<WorldStage>();
+        foreach (IWorldPart part in WorldBootstrap.Parts)
+            stages.Add(part.Stage);
+        CollectionAssert.IsOrdered(stages);
+        CollectionAssert.IsSubsetOf(new[] { WorldStage.Fleet, WorldStage.Contracts, WorldStage.Tutorial }, stages);
+
+        ContractBoard board = job.Board;
+        DeliveryContract contract = job.Contract;
+        Assert.AreSame(contract, board.OpenForCargo(CrateId));
+        Assert.AreSame(contract, board.Current);
+        Assert.AreSame(Player, contract.company);
+        Assert.AreEqual(CompanyRole.Player, CompanyRegistry.RoleOf(CompanyRegistry.PlayerId));
+        Vector3D zone = contract.zoneCentre, pickup = contract.pickup;
+        Assert.AreEqual(0, (zone - board.ZoneFor(job.Definition)).magnitude);
+
+        // A version 2 state: progress only, the terms were the contract builder's.
+        using var buffer = new System.IO.MemoryStream();
+        using (var w = new SaveWriter(buffer))
+        {
+            w.Write((int)DeliveryContract.State.Open);
+            w.Write(1.25);
+            w.Write(true);
+            w.Write(0.0);
+            w.Write(0f);
+        }
+        contract.zoneCentre = new Vector3D(1, 2, 3);
+        contract.pickup = default;
+        contract.payment = 1;
+        contract.title = "stale";
+        contract.definitionId = null;
+        contract.company = null;
+        SaveReader.Open(buffer.ToArray(), contract.ReadState, 2);
+        Assert.IsTrue(contract.LegacyTerms);
+        board.Adopt();
+
+        Assert.IsFalse(contract.LegacyTerms);
+        Assert.AreEqual(1.25, contract.Dwell);
+        Assert.IsTrue(contract.CargoInZone);
+        Assert.AreEqual(DeliveryContract.State.Open, contract.Status);
+        Assert.AreEqual(FirstContract.DefinitionId, contract.definitionId);
+        Assert.AreEqual(job.Definition.payment, contract.payment);
+        Assert.AreEqual(job.Definition.title, contract.title);
+        Assert.AreEqual(0, (zone - contract.zoneCentre).magnitude, "the old contract's zone moved");
+        Assert.AreEqual(0, (pickup - contract.pickup).magnitude, "the old contract's pickup moved");
+        Assert.AreSame(Player, contract.company);
+        Assert.AreEqual(1, Cargo.All.Count, "the board placed a second crate");
+    }
+
     [UnityTest]
     [Timeout(300000)]
     public IEnumerator ASaveFromBeforeTheContractGetsIt()
@@ -231,22 +309,16 @@ public partial class DrivingTests
         yield return Run(4);
         byte[] old = GameSave.Capture(loop);
         yield return Run(1);
-        GameObject go = Make("First Contract");
-        go.SetActive(false);
-        job = go.AddComponent<FirstContract>();
-        job.fleet = fleet;
-        job.minDistance = 50;
-        job.maxZoneSlope = 12;
-        job.maxWaySlope = 18;
-        go.SetActive(true);
-        yield return null;
-        yield return null;
+        job = MakeJob();
+        job.gameObject.SetActive(true);
+        for (int i = 0; i < 100 && !job.Ready; i++)
+            yield return null;
         Assert.IsTrue(job.Ready);
         GameSave.Restore(loop, old);
         yield return Run(1);
         Assert.AreEqual(DeliveryContract.State.Open, job.Contract.Status);
-        Assert.AreSame(job.Company, job.Contract.company);
+        Assert.AreSame(Player, job.Contract.company);
         Assert.AreEqual(1, Cargo.All.Count);
-        Assert.AreSame(Cargo.Find(FirstContract.CargoId), BayOf(PlayerFleet.SeatId).Nearest());
+        Assert.AreSame(Cargo.Find(CrateId), BayOf(PlayerFleet.SeatId).Nearest());
     }
 }

@@ -54,7 +54,7 @@ public sealed class SaveController : MonoBehaviour
 
     /// <summary>
     /// Why the scene cannot be saved or loaded now, or null when it can: the loop must exist and
-    /// not be inside a step, and every Moon surface and rival fleet must have finished starting.
+    /// not be inside a step, and the world must have finished building (<see cref="WorldBootstrap.NotReadyReason"/>).
     /// </summary>
     public static string NotReadyReason()
     {
@@ -63,22 +63,7 @@ public sealed class SaveController : MonoBehaviour
             return "no simulation loop";
         if (loop.Stepping)
             return "inside a physics step";
-        foreach (MoonSurface surface in FindObjectsByType<MoonSurface>(FindObjectsSortMode.None))
-            if (!surface.Ready)
-                return "terrain still loading";
-        foreach (RivalFleet fleet in FindObjectsByType<RivalFleet>(FindObjectsSortMode.None))
-            if (!fleet.Ready)
-                return "rival fleet still starting";
-        foreach (PlayerFleet fleet in FindObjectsByType<PlayerFleet>(FindObjectsSortMode.None))
-            if (!fleet.Ready)
-                return "player base still starting";
-        foreach (FirstContract contract in FindObjectsByType<FirstContract>(FindObjectsSortMode.None))
-            if (!contract.Ready)
-                return "first contract still starting";
-        foreach (PartTrade trade in FindObjectsByType<PartTrade>(FindObjectsSortMode.None))
-            if (!trade.Ready)
-                return "part trade still starting";
-        return null;
+        return WorldBootstrap.NotReadyReason();
     }
 
     /// <summary>True when <see cref="NotReadyReason"/> has nothing against saving.</summary>

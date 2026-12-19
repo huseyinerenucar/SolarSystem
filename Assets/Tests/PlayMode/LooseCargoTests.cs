@@ -63,11 +63,11 @@ public partial class DrivingTests
         rover.AddForce(kick, ForceMode.VelocityChange);
         loop.Advance(Step);
         Assert.IsNull(bay.Cargo, "the knock did not free the cargo");
-        Cargo crate = Cargo.Find(FirstContract.CargoId);
+        Cargo crate = Cargo.Find(CrateId);
         Assert.IsNotNull(crate, "the cargo is gone");
         Assert.IsNotNull(crate.Loose, "the cargo is not loose");
         Assert.AreEqual(1, Cargo.All.Count);
-        Assert.AreEqual(loaded - job.cargoMass, rover.mass, 0.01f);
+        Assert.AreEqual(loaded - job.Definition.cargoMass, rover.mass, 0.01f);
         Assert.AreEqual(rover.gameObject.scene, crate.gameObject.scene);
         Assert.IsTrue(surface.Director.Manages(crate.Loose.Body), "nothing keeps ground under the loose cargo");
         // The crate lags behind the vehicle; together they keep the momentum the knock gave.
@@ -78,7 +78,7 @@ public partial class DrivingTests
         // Gravity, the tyres and the spin about the new centre act in the step too.
         Assert.Less((after - expected).magnitude, 0.25f * expected.magnitude, $"momentum {after} after the release, {expected} expected");
         yield return null;
-        CollectionAssert.Contains(events, $"{job.cargoName} broke loose: slid off");
+        CollectionAssert.Contains(events, $"{job.Definition.cargoName} broke loose: slid off");
         Assert.AreNotEqual(ClockMode.FastForward, loop.Clock.Mode);
         StringAssert.Contains("broke loose", ContractView.TaskLine(job.Contract, driver.Station, driver.Station.transform));
 
@@ -91,9 +91,9 @@ public partial class DrivingTests
         byte[] flying = GameSave.Capture(loop, null, SaveTime);
 
         // It falls off, comes to rest and stands on the ground again.
-        for (int i = 0; i < 150 && Cargo.Find(FirstContract.CargoId).Standing == null; i++)
+        for (int i = 0; i < 150 && Cargo.Find(CrateId).Standing == null; i++)
             yield return Run(0.2f);
-        crate = Cargo.Find(FirstContract.CargoId);
+        crate = Cargo.Find(CrateId);
         Assert.IsNotNull(crate.Standing, "the loose cargo never came to rest");
         Assert.AreEqual(1, Cargo.All.Count);
         Vector3D at = crate.Standing.Anchor.bodyPosition;
@@ -103,14 +103,14 @@ public partial class DrivingTests
         GameSave.Restore(loop, flying);
         CollectionAssert.AreEqual(flying, GameSave.Capture(loop, null, SaveTime), "loose cargo changed in the load");
         yield return null;
-        crate = Cargo.Find(FirstContract.CargoId);
+        crate = Cargo.Find(CrateId);
         Assert.IsNotNull(crate.Loose, "the load lost the loose cargo");
         Assert.IsTrue(crate.Loose.OnCarrier, "the load forgot which vehicle it fell from");
         Assert.IsTrue(surface.Director.Manages(crate.Loose.Body));
         Assert.IsNull(BayOf(PlayerFleet.SeatId).Cargo);
-        for (int i = 0; i < 150 && Cargo.Find(FirstContract.CargoId).Standing == null; i++)
+        for (int i = 0; i < 150 && Cargo.Find(CrateId).Standing == null; i++)
             yield return Run(0.2f);
-        Assert.IsNotNull(Cargo.Find(FirstContract.CargoId).Standing, "after the load it never came to rest");
+        Assert.IsNotNull(Cargo.Find(CrateId).Standing, "after the load it never came to rest");
 
         // And goes aboard again.
         bay = BayOf(PlayerFleet.SeatId);
@@ -126,7 +126,7 @@ public partial class DrivingTests
     {
         yield return BuildJob();
         List<string> events = Events();
-        Cargo crate = Cargo.Find(FirstContract.CargoId);
+        Cargo crate = Cargo.Find(CrateId);
         Cargo.Item item = crate.Data;
         crate.Remove();
         yield return null;
@@ -143,11 +143,11 @@ public partial class DrivingTests
 
         loop.SetSpeed(1f);
         yield return Run(1);
-        Assert.AreEqual(0f, Cargo.Find(FirstContract.CargoId).Data.damage, "falling freely damaged it");
+        Assert.AreEqual(0f, Cargo.Find(CrateId).Data.damage, "falling freely damaged it");
         float damage = 0f;
         for (int i = 0; i < 100 && job.Contract.Status == DeliveryContract.State.Open; i++)
         {
-            Cargo c = Cargo.Find(FirstContract.CargoId);
+            Cargo c = Cargo.Find(CrateId);
             if (c != null)
                 damage = c.Data.damage;
             yield return Run(0.2f);
@@ -160,7 +160,7 @@ public partial class DrivingTests
         yield return Run(1);
         AssertPaidOnce();
         string condition = CargoDamage.Describe(damage);
-        CollectionAssert.Contains(events, $"First delivery: delivered, cargo {condition}, {DeliveryContract.Amount(job.payment)} paid");
+        CollectionAssert.Contains(events, $"First delivery: delivered, cargo {condition}, {DeliveryContract.Amount(job.Definition.payment)} paid");
         StringAssert.Contains(condition, ContractView.TaskLine(job.Contract, null, null));
 
         // The record survives a save.

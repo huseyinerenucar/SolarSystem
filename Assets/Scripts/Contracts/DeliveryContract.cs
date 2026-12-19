@@ -9,6 +9,11 @@ using UnityEngine;
 /// The check is a state machine on the step, not a trigger: entering the zone is not an
 /// event that a load could repeat, and the dwell time and the paid state are saved. The
 /// payment reference is the contract's id, so the company refuses a second payment too.
+///
+/// It saves the terms resolved when it opened (state version 3): its definition, the cargo, the
+/// pickup point, the zone and the payment, so a later change of the definition or of the rules
+/// that place sites does not move an open job. The <see cref="ContractBoard"/> ties the body and
+/// the company to it after a load.
 /// </summary>
 public class DeliveryContract : MonoBehaviour, ISaveable
 {
@@ -29,6 +34,21 @@ public class DeliveryContract : MonoBehaviour, ISaveable
     public string title = "Delivery";
     public long payment = 100000;
     public Company company;
+    [Tooltip("Id of the ContractDefinition it was opened from; empty for a contract made by code.")]
+    public string definitionId;
+    [Tooltip("Save id of the company that is paid.")]
+    public string payeeId;
+    [Tooltip("Where the cargo was picked up: a direction from the body's centre, in its axes.")]
+    public Vector3D pickup;
+
+    /// <summary>The pickup point as a direction in body axes.</summary>
+    public Unity.Mathematics.double3 PickupDirection => new(pickup.x, pickup.y, pickup.z);
+
+    /// <summary>
+    /// True after loading a state from before version 3, which saved no terms: the board fills
+    /// them in from the definition and the sites as they were found then.
+    /// </summary>
+    public bool LegacyTerms { get; set; }
 
     public State Status { get; private set; } = State.Open;
     /// <summary>Time stopped in the zone so far, seconds.</summary>
@@ -155,8 +175,8 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         return true;
     }
 
-    /// <summary>Version 2: the damage of the delivered cargo.</summary>
-    public int StateVersion => 2;
+    /// <summary>Version 2: the damage of the delivered cargo. Version 3: the terms.</summary>
+    public int StateVersion => 3;
 
     public void WriteState(SaveWriter w)
     {
@@ -165,6 +185,14 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         w.Write(CargoInZone);
         w.Write(DeliveredAt);
         w.Write(DeliveredDamage);
+        w.Write(definitionId);
+        w.Write(cargoId);
+        w.Write(title);
+        w.Write(payeeId);
+        w.Write(pickup);
+        w.Write(zoneCentre);
+        w.Write(zoneRadius);
+        w.Write(payment);
     }
 
     public void ReadState(SaveReader r)
@@ -174,5 +202,17 @@ public class DeliveryContract : MonoBehaviour, ISaveable
         CargoInZone = r.ReadBool();
         DeliveredAt = r.ReadDouble();
         DeliveredDamage = r.StateVersion >= 2 ? r.ReadFloat() : 0f;
+        // Older states keep the terms the contract was built with.
+        LegacyTerms = r.StateVersion < 3;
+        if (LegacyTerms)
+            return;
+        definitionId = r.ReadString();
+        cargoId = r.ReadString();
+        title = r.ReadString();
+        payeeId = r.ReadString();
+        pickup = r.ReadVector3D();
+        zoneCentre = r.ReadVector3D();
+        zoneRadius = r.ReadFloat();
+        payment = r.ReadLong();
     }
 }

@@ -87,9 +87,9 @@ public class UIToolkitProcessor : MonoBehaviour
         timeView.Refresh(scriptableVariables.isUIMode);
         DriveStation station = PlayerDriver.Instance != null ? PlayerDriver.Instance.Station : null;
         driveView.Refresh(station);
-        FirstContract job = FirstContract.Instance;
+        DeliveryContract contract = ContractBoard.Instance != null && ContractBoard.Instance.Ready ? ContractBoard.Instance.Current : null;
         Camera view = Camera.main;
-        contractView.Refresh(job != null ? job.Contract : null, job != null ? job.Company : null, station, view != null ? view.transform : null);
+        contractView.Refresh(contract, contract != null ? contract.company : null, station, view != null ? view.transform : null);
         partsView.Refresh(PartTrade.Instance, scriptableVariables.isUIMode);
         garageView.Refresh(Garage.Instance);
     }

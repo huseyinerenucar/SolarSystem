@@ -461,7 +461,7 @@ public class SaveLoadTests
             byte[] block = r.ReadBlockBytes();
             if (key == typeof(SuspensionVehicle).FullName && version == 3)
                 w.Block(b => SaveReader.Open(block, v => VehicleAsVersion1(v, b)));
-            else if (key == typeof(DeliveryContract).FullName && version == 2)
+            else if (key == typeof(DeliveryContract).FullName && version == 3)
                 w.Block(b => SaveReader.Open(block, v => ContractAsVersion1(v, b)));
             else
             {
@@ -501,7 +501,10 @@ public class SaveLoadTests
         Assert.IsTrue(r.AtEnd);
     }
 
-    /// <summary>A version 2 DeliveryContract block as version 1 wrote it: without the delivered cargo's damage.</summary>
+    /// <summary>
+    /// A version 3 DeliveryContract block as version 1 wrote it: without the delivered cargo's
+    /// damage and the saved terms. The rig's contract is a placed entity that keeps its terms.
+    /// </summary>
     static void ContractAsVersion1(SaveReader r, SaveWriter w)
     {
         w.Write(r.ReadInt());
@@ -509,6 +512,15 @@ public class SaveLoadTests
         w.Write(r.ReadBool());
         w.Write(r.ReadDouble());
         Assert.AreEqual(0f, r.ReadFloat(), "the test's cargo is not damaged");
+        // Version 3: definition, cargo, title, payee, pickup, zone centre and radius, payment.
+        r.ReadString();
+        r.ReadString();
+        r.ReadString();
+        r.ReadString();
+        r.ReadVector3D();
+        r.ReadVector3D();
+        r.ReadFloat();
+        r.ReadLong();
         Assert.IsTrue(r.AtEnd);
     }
 

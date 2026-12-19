@@ -16,7 +16,7 @@ using UnityEngine;
 /// gets new ones, with the starting stock. The sites, the depot's buildings, the offers and the
 /// prices are not saved: they follow from the ground and the catalogue, like the base.
 /// </summary>
-public class PartTrade : MonoBehaviour
+public class PartTrade : MonoBehaviour, IWorldPart
 {
     public const string StockKind = "part-stock", StockId = "part-stock", SupplierId = "supplier-company";
     public const string WorkshopSite = "player-workshop", DepotSite = "supplier-depot";
@@ -29,7 +29,6 @@ public class PartTrade : MonoBehaviour
         public Lot(string part, int count) { this.part = part; this.count = count; }
     }
 
-    public FirstContract contract;
     public string supplierName = "Mare Supply Co.";
     [Tooltip("Price of a part at the depot as a multiple of its cost on Earth, rounded to 100.")]
     public double markup = 8;
@@ -47,8 +46,10 @@ public class PartTrade : MonoBehaviour
     public float depotRadius = 15f;
     [Tooltip("Distance of the depot from the base, metres.")]
     public float minDistance = 1000f, maxDistance = 2500f;
-    [Tooltip("Least distance of the depot from the first contract's zone, metres.")]
+    [Tooltip("Least distance of the depot from the zone of this contract definition, metres.")]
     public float zoneClearance = 300f;
+    [Tooltip("The contract definition whose zone the depot keeps away from. Its zone, not the open contracts', so the depot stands in the same place in every game.")]
+    public string clearOfDefinition = FirstContract.DefinitionId;
     [Tooltip("Steepest ground at the depot and on the way, degrees.")]
     public float maxSiteSlope = 5f, maxWaySlope = 10f;
 
@@ -60,6 +61,7 @@ public class PartTrade : MonoBehaviour
 
     /// <summary>True once the depot stands: the game can be saved and loaded.</summary>
     public bool Ready { get; private set; }
+    public WorldStage Stage => WorldStage.Stock;
     public PartStock Stock { get; private set; }
     public Company Player { get; private set; }
     public Company Supplier { get; private set; }
@@ -77,7 +79,7 @@ public class PartTrade : MonoBehaviour
     {
         Instance = this;
         SaveRegistry.Register(StockKind, BuildStock);
-        GameSave.Loaded += OnLoaded;
+        WorldBootstrap.Join(this);
     }
 
     void OnDestroy()
@@ -85,23 +87,24 @@ public class PartTrade : MonoBehaviour
         if (Instance == this)
             Instance = null;
         SaveRegistry.Unregister(StockKind);
-        GameSave.Loaded -= OnLoaded;
+        WorldBootstrap.Leave(this);
     }
 
     IEnumerator Start()
     {
-        while (contract != null && !contract.Ready)
-            yield return null;
-        if (contract == null)
+        yield return WorldBootstrap.WaitTurn(this);
+        fleet = WorldBootstrap.Find<PlayerFleet>();
+        ContractBoard board = WorldBootstrap.Find<ContractBoard>();
+        ContractDefinition clearOf = board != null ? board.Definition(clearOfDefinition) : null;
+        if (fleet == null || clearOf == null)
         {
-            Debug.LogError("PartTrade needs the first contract, whose company buys the parts.", this);
+            Debug.LogError($"PartTrade needs the player's fleet and the contract board with '{clearOfDefinition}'.", this);
             enabled = false;
             yield break;
         }
-        fleet = contract.fleet;
         surface = MoonSurface.Of(fleet.bodyName);
         workshopCentre = ToVector(surface.Ground(fleet.Site));
-        Vector3D zone = contract.ZoneCentre;
+        Vector3D zone = board.ZoneFor(clearOf);
         (double3 depot, bool reachable) = SurfaceSite.FindReachable(surface, fleet.Site, minDistance, maxDistance, depotRadius,
             maxSiteSlope, maxWaySlope, d => (ToVector(surface.Ground(d)) - zone).magnitude > zoneClearance);
         if (!reachable)
@@ -112,22 +115,13 @@ public class PartTrade : MonoBehaviour
         Ready = true;
     }
 
-    void OnLoaded(SimulationLoop _)
+    /// <summary>Take over the loaded supplier and stock, make what is missing (also after a load, <see cref="WorldBootstrap"/>).</summary>
+    public void Adopt()
     {
-        // Before the depot is there, Start adopts them.
-        if (Ready)
-            Adopt();
-    }
-
-    /// <summary>Take over the loaded supplier and stock, make what is missing.</summary>
-    void Adopt()
-    {
-        SaveId company = SaveId.Find(FirstContract.CompanyId);
-        Player = company != null ? company.GetComponent<Company>() : null;
+        Player = CompanyRegistry.Player;
         if (Player == null)
-            throw new InvalidOperationException("PartTrade: the player's company is missing; FirstContract adopts it first.");
-        Supplier = Own(SupplierId, BuildSupplier, out _).GetComponent<Company>();
-        Supplier.name = supplierName;
+            throw new InvalidOperationException("PartTrade: the player's company is missing; the contract board adopts it first.");
+        Supplier = CompanyRegistry.Own(SupplierId, supplierName, CompanyRole.Supplier);
         Stock = Own(StockId, BuildStock, out bool isNew).GetComponent<PartStock>();
         if (isNew)
             foreach (Lot lot in startingStock)
@@ -171,15 +165,6 @@ public class PartTrade : MonoBehaviour
         return entity;
     }
 
-    static GameObject BuildSupplier()
-    {
-        // Saved as a company: FirstContract's factory builds it again on a load.
-        var go = new GameObject("Supplier");
-        go.AddComponent<SaveId>().kind = FirstContract.CompanyKind;
-        go.AddComponent<Company>();
-        return go;
-    }
-
     /// <summary>An empty stock with the game's offers, for a new game or for a load to fill in.</summary>
     GameObject BuildStock()
     {
@@ -189,7 +174,7 @@ public class PartTrade : MonoBehaviour
         PartCatalogue catalogue = PartCatalogue.Main;
         foreach (Lot lot in offers)
             market.AddOffer(new PartOffer { seller = SupplierId, site = DepotSite, part = lot.part, price = Price(catalogue.Get(lot.part)), quantity = lot.count });
-        market.SetRelation(SupplierId, FirstContract.CompanyId, Relation.Neutral);
+        market.SetRelation(SupplierId, CompanyRegistry.PlayerId, Relation.Neutral);
         return go;
     }
 

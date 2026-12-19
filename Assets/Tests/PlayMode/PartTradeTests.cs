@@ -22,7 +22,7 @@ public partial class DrivingTests
         yield return BuildTradeOnly();
     }
 
-    int Have(string part, StockLocation at) => trade.Ledger.Count(part, job.Company.AccountId, at);
+    int Have(string part, StockLocation at) => trade.Ledger.Count(part, Player.AccountId, at);
 
     PartOffer WheelOffer => trade.Market.Find(PartTrade.SupplierId, PartTrade.DepotSite, Wheel);
 
@@ -36,7 +36,7 @@ public partial class DrivingTests
         PartOffer offer = WheelOffer;
         int offered = offer.quantity;
         StringAssert.StartsWith("Bought 2 × Wheel", trade.Buy(offer, 2));
-        Assert.AreEqual(50000 - 2 * offer.price, job.Company.Balance);
+        Assert.AreEqual(50000 - 2 * offer.price, Player.Balance);
         Assert.AreEqual(2 * offer.price, trade.Supplier.Balance);
         Assert.AreEqual(offered - 2, offer.quantity);
         Assert.AreEqual(2, Have(Wheel, trade.Depot));
@@ -91,7 +91,7 @@ public partial class DrivingTests
         trade.Buy(WheelOffer, 2);
         StringAssert.Contains("not in the workshop", string.Join(" ", trade.Refit(rover, axle)));
 
-        trade.Ledger.Move(Wheel, job.Company.AccountId, trade.Depot, trade.Workshop, 2);
+        trade.Ledger.Move(Wheel, Player.AccountId, trade.Depot, trade.Workshop, 2);
         CollectionAssert.IsEmpty(trade.Refit(rover, axle));
         Assert.AreEqual(axle.parts.Count, rover.Design.parts.Count);
         Assert.AreEqual(0, Have(Wheel, trade.Workshop));
@@ -108,14 +108,14 @@ public partial class DrivingTests
     {
         yield return BuildTrade();
         trade.Buy(WheelOffer, 1);
-        long balance = job.Company.Balance;
+        long balance = Player.Balance;
         CargoBay bay = BayOf(PlayerFleet.SeatId);
 
         // A crate packed at the base stands in for one packed at the depot.
-        trade.Ledger.Move(Wheel, job.Company.AccountId, trade.Depot, StockLocation.Site("test-site"));
+        trade.Ledger.Move(Wheel, Player.AccountId, trade.Depot, StockLocation.Site("test-site"));
         var item = Cargo.Item.Crate(trade.Stock.NextCrateId(), "Parts (Wheel)", 40, PartPacking.Crate(new[] { (PartCatalogue.Main.Get(Wheel), 1) }).size);
         Assert.IsNull(bay.Take(item));
-        trade.Ledger.Move(Wheel, job.Company.AccountId, StockLocation.Site("test-site"), StockLocation.InCargo(item.id));
+        trade.Ledger.Move(Wheel, Player.AccountId, StockLocation.Site("test-site"), StockLocation.InCargo(item.id));
         yield return Run(3);
         byte[] carried = GameSave.Capture(loop, null, SaveTime);
         int left = WheelOffer.quantity;
@@ -129,7 +129,7 @@ public partial class DrivingTests
         {
             GameSave.Restore(loop, carried);
             yield return null;
-            Assert.AreEqual(balance, job.Company.Balance);
+            Assert.AreEqual(balance, Player.Balance);
             Assert.AreEqual(left, WheelOffer.quantity, "the depot's quantities were not saved");
             Assert.AreEqual(1, Have(Wheel, StockLocation.InCargo(item.id)));
             Assert.AreEqual(0, Have(Wheel, trade.Workshop));
@@ -164,7 +164,7 @@ public partial class DrivingTests
         Assert.AreEqual(0, Have(Wheel, trade.Depot));
         foreach (PartTrade.Lot lot in trade.startingStock)
             Assert.AreEqual(lot.count, Have(lot.part, trade.Workshop));
-        Assert.AreEqual(0, job.Company.Balance);
+        Assert.AreEqual(0, Player.Balance);
         Assert.AreEqual(trade.offers.First(l => l.part == Wheel).count, WheelOffer.quantity);
         Assert.AreEqual(1, Object.FindObjectsByType<PartStock>().Length);
         Assert.AreEqual(2, Object.FindObjectsByType<Company>().Length, "the player's company and the supplier");
@@ -176,7 +176,6 @@ public partial class DrivingTests
         GameObject go = Make("Part Trade");
         go.SetActive(false);
         trade = go.AddComponent<PartTrade>();
-        trade.contract = job;
         trade.minDistance = 60;
         trade.maxDistance = 300;
         trade.zoneClearance = 40;
@@ -186,6 +185,6 @@ public partial class DrivingTests
         for (int i = 0; i < 100 && !trade.Ready; i++)
             yield return null;
         Assert.IsTrue(trade.Ready, "the part trade did not start");
-        Assert.IsTrue(job.Company.Pay("test-grant", 50000, 0));
+        Assert.IsTrue(Player.Pay("test-grant", 50000, 0));
     }
 }

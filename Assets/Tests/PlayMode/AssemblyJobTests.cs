@@ -19,7 +19,7 @@ public partial class DrivingTests
     void StockTwoWheels()
     {
         trade.Buy(WheelOffer, 2);
-        trade.Ledger.Move(Wheel, job.Company.AccountId, trade.Depot, trade.Workshop, 2);
+        trade.Ledger.Move(Wheel, Player.AccountId, trade.Depot, trade.Workshop, 2);
     }
 
     [UnityTest]

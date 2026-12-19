@@ -18,7 +18,7 @@ using UnityEngine;
 /// (<see cref="GameSave.Loaded"/>), registering them with the director where the save put
 /// them. A fleet that finds rovers already loaded when its surface is ready does not spawn.
 /// </summary>
-public class RivalFleet : MonoBehaviour
+public class RivalFleet : MonoBehaviour, IWorldPart
 {
     public string bodyName = "Moon";
     public MoonShape shape;
@@ -49,17 +49,19 @@ public class RivalFleet : MonoBehaviour
     public IReadOnlyList<SuspensionVehicle> Fleet => fleet;
     /// <summary>True once the fleet has spawned or taken over its rovers: it can be saved and loaded.</summary>
     public bool Ready { get; private set; }
+    /// <summary>Nothing waits for the rivals: they build as soon as the ground is ready.</summary>
+    public WorldStage Stage => WorldStage.Rivals;
 
     void Awake()
     {
         SaveRegistry.Register(RoverKind, BuildForLoad);
-        GameSave.Loaded += OnLoaded;
+        WorldBootstrap.Join(this);
     }
 
     void OnDestroy()
     {
         SaveRegistry.Unregister(RoverKind);
-        GameSave.Loaded -= OnLoaded;
+        WorldBootstrap.Leave(this);
     }
     public IslandDirector Director => director;
 
@@ -84,7 +86,7 @@ public class RivalFleet : MonoBehaviour
         body = surface.Body;
         field = surface.HeightField;
         director = surface.Director;
-        if (Adopt() == 0)
+        if (AdoptRovers() == 0)
             Spawn();
         Ready = true;
     }
@@ -104,7 +106,7 @@ public class RivalFleet : MonoBehaviour
     /// Take over the rovers a load built: they are where the save put them (scene and pose),
     /// so the director tracks them without moving them. Returns how many.
     /// </summary>
-    int Adopt()
+    int AdoptRovers()
     {
         // The rovers a load replaced are disabled now and destroyed at the end of the frame.
         foreach (SuspensionVehicle old in fleet)
@@ -124,12 +126,8 @@ public class RivalFleet : MonoBehaviour
         return fleet.Count;
     }
 
-    void OnLoaded(SimulationLoop _)
-    {
-        // Before the surface is ready, Start adopts them.
-        if (director != null)
-            Adopt();
-    }
+    /// <summary>Take over the rovers after a load (<see cref="WorldBootstrap"/>, once <see cref="Ready"/>).</summary>
+    public void Adopt() => AdoptRovers();
 
     /// <summary>A bare rover for a load to place and fill in; the save sets its id, pose and state.</summary>
     GameObject BuildForLoad()

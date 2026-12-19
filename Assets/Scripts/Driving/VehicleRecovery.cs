@@ -12,7 +12,7 @@ using UnityEngine;
 /// until a clock event an hour later. Then, between physics steps, it is put upright on free,
 /// gentle ground at the base; its wear, cargo damage and dead driver stay as they are. The
 /// company's cargo aboard, or loose or standing within <see cref="CargoReach"/> of the vehicle,
-/// goes back where it came from: the first contract's crate (while the contract is open) to its
+/// goes back where it came from: a contract's crate (while the contract is open) to its
 /// pickup point, a crate of parts to the supplier's depot, its parts still the player's. Recovery
 /// must not carry cargo where the player wants it: a parts crate standing in the workshop would
 /// unpack itself.
@@ -189,8 +189,8 @@ public class VehicleRecovery : MonoBehaviour, ISaveable
                 continue;
             }
             float radius = PlayerFleet.TrackRadius(vehicle);
-            List<Cargo> going = Returning(vehicle, out Cargo contractCrate);
-            string blocked = Plan(vehicle, radius, going, contractCrate, out double3 spot);
+            List<Cargo> going = Returning(vehicle, out List<(Cargo cargo, double3 pickup)> crates);
+            string blocked = Plan(vehicle, radius, going, crates, out double3 spot);
             if (blocked != null)
             {
                 retryAt[call.vehicle] = Time.unscaledTime + 2f;
@@ -203,15 +203,15 @@ public class VehicleRecovery : MonoBehaviour, ISaveable
             }
             retryAt.Remove(call.vehicle);
             calls.Remove(call);
-            Cargo.Item crate = contractCrate != null ? contractCrate.Data : default;
+            var placing = crates.ConvertAll(c => (item: c.cargo.Data, c.pickup));
             CargoBay bay = vehicle.GetComponent<CargoBay>();
             foreach (Cargo cargo in going)
                 SendBack(cargo, bay);
             vehicle.Busy = null;
             Bring(vehicle, spot, radius);
-            // After the vehicle has left: it may have stood on the pickup point.
-            if (contractCrate != null)
-                StandingCargo.Place(surface, crate, FirstContract.Instance.PickupPoint);
+            // After the vehicle has left: it may have stood on a pickup point.
+            foreach (var (item, pickup) in placing)
+                StandingCargo.Place(surface, item, pickup);
             PartTrade.Notify($"{vehicle.name}: recovered to the base");
         }
     }
@@ -229,16 +229,16 @@ public class VehicleRecovery : MonoBehaviour, ISaveable
 
     /// <summary>
     /// The company's cargo aboard the vehicle or on the ground around it that has a home to go
-    /// back to: the first contract's crate while the contract is open, and crates of parts.
-    /// Other cargo stays where it is.
+    /// back to: the crates of open contracts (in <paramref name="crates"/> with their pickup
+    /// points too), and crates of parts. Other cargo stays where it is.
     /// </summary>
-    List<Cargo> Returning(VehicleAssembly vehicle, out Cargo contractCrate)
+    List<Cargo> Returning(VehicleAssembly vehicle, out List<(Cargo cargo, double3 pickup)> crates)
     {
-        contractCrate = null;
+        crates = new List<(Cargo, double3)>();
         var going = new List<Cargo>();
         Vector3D at = BodyAxes.FromScene(surface.Body, vehicle.gameObject.scene, vehicle.transform.position);
         CargoBay bay = vehicle.GetComponent<CargoBay>();
-        FirstContract contract = FirstContract.Instance;
+        ContractBoard board = ContractBoard.Instance != null && ContractBoard.Instance.Ready ? ContractBoard.Instance : null;
         PartTrade trade = PartTrade.Instance;
         foreach (Cargo cargo in Cargo.All)
         {
@@ -246,10 +246,10 @@ public class VehicleRecovery : MonoBehaviour, ISaveable
             if (!aboard && (!TryPlaceOf(cargo, out Vector3D place) || (place - at).magnitude > CargoReach))
                 continue;
             string id = cargo.Data.id;
-            if (contract != null && contract.Ready && id == FirstContract.CargoId
-                && contract.Contract != null && contract.Contract.Status != DeliveryContract.State.Delivered)
+            DeliveryContract contract = board != null ? board.OpenForCargo(id) : null;
+            if (contract != null)
             {
-                contractCrate = cargo;
+                crates.Add((cargo, contract.PickupDirection));
                 going.Add(cargo);
             }
             else if (trade != null && trade.IsPartsCrate(id))
@@ -292,7 +292,7 @@ public class VehicleRecovery : MonoBehaviour, ISaveable
     /// clear of the mast, the other vehicles and the cargo staying or coming back, on gentle
     /// ground. Returns why it cannot go yet, or null.
     /// </summary>
-    string Plan(VehicleAssembly vehicle, float radius, List<Cargo> going, Cargo contractCrate, out double3 spot)
+    string Plan(VehicleAssembly vehicle, float radius, List<Cargo> going, List<(Cargo cargo, double3 pickup)> crates, out double3 spot)
     {
         spot = default;
         // Each obstacle with the room a vehicle keeps around it and the room it fills (its reach).
@@ -308,12 +308,12 @@ public class VehicleRecovery : MonoBehaviour, ISaveable
                 double half = 0.5 * cargo.Data.size.magnitude;
                 taken.Add((place, half, half));
             }
-        if (contractCrate != null)
+        foreach (var (crate, direction) in crates)
         {
             // The base was laid out with the crate between the two rovers, closer than the room
             // a moving vehicle keeps: a crate only needs its own place free.
-            Vector3D pickup = Point(surface.Ground(FirstContract.Instance.PickupPoint));
-            double size = 0.5 * contractCrate.Data.size.magnitude;
+            Vector3D pickup = Point(surface.Ground(direction));
+            double size = 0.5 * crate.Data.size.magnitude;
             if (taken.Exists(t => (t.at - pickup).magnitude < t.fills + size))
                 return "the crate's pickup point is taken";
             taken.Add((pickup, size, size));

@@ -114,7 +114,7 @@ public partial class DrivingTests
         CargoBay bay = BayOf(PlayerFleet.SeatId);
         StringAssert.Contains("secured", bay.Toggle());
         driver.Leave();
-        double3 pickup = job.PickupPoint;
+        double3 pickup = job.Contract.PickupDirection;
 
         // Far from the base the crate is set down beside the rover, then the rover goes on its back.
         yield return Strand(PlayerFleet.SeatId, 140, -90);
@@ -126,7 +126,7 @@ public partial class DrivingTests
         Assert.Less(Upright(seat), -0.5f, "the rover is not on its back");
         Assert.Greater(FromBase(seat), 120);
         Assert.IsNull(bay.Cargo);
-        Cargo spilled = Cargo.Find(FirstContract.CargoId);
+        Cargo spilled = Cargo.Find(CrateId);
         Assert.IsNotNull(spilled.Standing, "the crate is not standing beside the rover");
         Assert.Less((spilled.Standing.Anchor.bodyPosition - At(seat)).magnitude, VehicleRecovery.CargoReach);
 
@@ -148,7 +148,7 @@ public partial class DrivingTests
         yield return UntilRecoveryFires(fired);
         CollectionAssert.AreEqual(new[] { $"{seat.name} recovered ({PlayerFleet.SeatId})" }, fired);
         Assert.Greater(FromBase(seat), 120, "the vehicle moved before the hour was over");
-        float damage = Cargo.Find(FirstContract.CargoId).Data.damage;
+        float damage = Cargo.Find(CrateId).Data.damage;
         // And one after the event, before the frame that moves the vehicle.
         byte[] due = GameSave.Capture(loop, null, SaveTime);
         yield return null;
@@ -162,7 +162,7 @@ public partial class DrivingTests
             Assert.Greater(Upright(s), 0.95f, $"{when}: not upright");
             Assert.IsTrue(surface.Director.Manages(s.Vehicle.Body), $"{when}: nothing keeps ground under it");
             Assert.AreEqual(1, Cargo.All.Count, $"{when}: the crate is doubled or lost");
-            Cargo crate = Cargo.Find(FirstContract.CargoId);
+            Cargo crate = Cargo.Find(CrateId);
             Assert.IsNotNull(crate.Standing, $"{when}: the crate is not standing");
             Vector3D at = crate.Standing.Anchor.bodyPosition;
             double3 ground = surface.Ground(pickup);
@@ -199,7 +199,7 @@ public partial class DrivingTests
             StringAssert.DoesNotContain(" recovered (", e.Name);
 
         // The recovered crate is delivered once.
-        Vector3D standing = Cargo.Find(FirstContract.CargoId).Standing.Anchor.bodyPosition;
+        Vector3D standing = Cargo.Find(CrateId).Standing.Anchor.bodyPosition;
         job.Contract.zoneCentre = standing;
         loop.SetSpeed(1f);
         yield return Run(job.Contract.dwellSeconds + 2f);

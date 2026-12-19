@@ -728,6 +728,24 @@ Sahne, asset, gölgelendirici ya da görsel doğrulama gerektirdiği için paral
   - **Açık kalan.** İkinci kargonun ne olduğu ve kimin verdiği (tasarım belgesi §11) ikinci işle kararlaştırılır; öneri dost bir şirketin 1,2 m’lik anten ya da panel sandığı.
 
   _Görüşler:_ Codex (gpt-6.3-astra, high) danışıldı ve dört kararda da aynı yönü önerdi; kabulde çözülen terimleri kaydetme ve rafın paketli boyu onun önerisi. Gemini’nin haftalık kotası bitmişti.
+
+  _Yapıldı (2026-12-19), raf hariç:_ [WorldBootstrap](../Assets/Scripts/World/WorldBootstrap.cs) sahipleri (`IWorldPart`) aşamaya göre sıralar: filo, kontratlar, eğitim, stok, rakipler. Her sahip alt aşamalar `Ready` olunca kurulur (`WaitTurn`). Yüklemeden sonra (geri alma dahil) hazır olanların `Adopt`’u aynı sırayla çağrılır. Sahiplerin kendi `Loaded` abonelikleri kalktı. `SaveController` yalnız `WorldBootstrap.NotReadyReason` sorar. Kurtarma çağrılarını filo sahiplenir (kararda stokla birlikteydi). Sahiplenme eşzamanlı olduğu için sıra farkı sonucu değiştirmez. Rakipler kimseyi beklemez. Kontratlar:
+  - [ContractDefinition](../Assets/Scripts/Contracts/ContractDefinition.cs) `Assets/Contracts/Resources/Contracts/first-delivery.asset` dosyasındadır. Değerleri sahnedeki eski alanlarla aynıdır.
+  - [ContractBoard](../Assets/Scripts/Contracts/ContractBoard.cs) eğitimin nesnesine çalışırken eklenir; sahneye yeni nesne gerekmedi. Kontratları açar, sahiplenir ve dizinler (`OpenForCargo`, `Current`). İşaretleri her kontrat için çizer, teslim edilen yükü kaldırır. Şirket, kontrat ve yük fabrikalarını kaydeder.
+  - [CompanyRegistry](../Assets/Scripts/Contracts/CompanyRegistry.cs) şirketleri rolleriyle tutar.
+  - `FirstContract` artık yalnız eğitimdir. İşaretleri şimdilik onun statik `BuildMarkers`’ı çizer; gövdesi değişmedi.
+  - Depo, ilk teslimatın tanımdan çıkan alanından uzak durur (`ZoneFor`). Bu yüzden her oyunda aynı yerdedir.
+  - Kurtarma ve kontrat paneli panoya sorar.
+  - `DeliveryContract` durum sürümü 3 oldu. Çözülen terimleri de kaydeder: tanım, kargo, başlık, alacaklı, alış noktası, alan, ödeme. Sürüm 1 ve 2 durumları ilk teslimata ve bugünkü sahalara bağlanır; ilerleme, hasar ve ödeme korunur.
+  - Kimlikler ve türler aynı kaldı. Kontratın türü `delivery-contract` olarak yine aynıdır.
+
+  _Test:_ `DrivingTests` 38/38. Yeni `AnOldContractStateGetsItsTerms` testi şunları sınar: kurulum sırası, panonun dizini, şirketin rolü ve sürüm 2 durumunun terimlerini geri alması. `SaveLoadTests` 5/5 geçti (sürüm 5 kaydının yeniden yazımı kontrat sürümü 3’ü okur). `SaveStateTests` 5/5 geçti. _İnceleme:_ Codex (gpt-6.3-astra, medium) dört bulgu verdi:
+  - Fabrikalar `Start`’tan önce yüzeyi bulamayabiliyordu. Düzeltildi.
+  - Teslim edilmiş yükün sahiplenmede hemen kaldırılması eski davranışla aynı. Bu yüzden değiştirilmedi.
+  - Rakiplerin beklememesi bilinçli.
+  - Hazır olmadan alınan eski kontrat kaydı ihtimali var. Ancak kayıt hazır olmadan alınmıyor.
+
+  _Kalan:_ yük rafı. Parça varlıklarında ve `PartCatalogueBuilder`’da başka bir oturumun kaydedilmemiş değişiklikleri olduğu için katalog yeniden kurulmadı. Gerçek sahnede Play Mode ile görsel doğrulama yapılmadı.
 - **3.1’in açığı.** `AxialStiffness`, `YieldForce` gibi rijitlik ve dayanım alanlarını hiçbir sistem okumuyor; malzeme yalnız kütleyi ve fiyatı değiştiriyor. Şasi hasarı hiçbir pakette yok: 4.3’e alınmalı ya da açıkça bir aşamaya yazılmalı.
 - **5.4 (kayıt).** Arazi sürümü (`MoonHeightField.Version`) kayıtta yok: arazi değişirse eski kayıttaki araç, sandık ve depo zeminin altında ya da üstünde kalır. Bileşen anahtarı tip adıdır (`GetType().FullName`); ad alanı eklemek bütün kayıtları bozar, ön denetim tablosu da `nameof` ile anahtarlı. Ortak `Cargo.Item` bloğu sahibinin sürümüyle okunuyor (üç yerde ayrı sürüm). Yükleme sonrası sahiplenme sırası `Awake` sırasına bağlı (`PartTrade.Adopt`, `FirstContract`’ın önce çalışmasını bekler). `OrbitTransferTests`’teki 1 baytlık fark açıklanmadı.
 - **Adım sonu komut kuyruğu.** Varlık kurma ve yıkma, refit ve sandık açma kare başına bir kez `LateUpdate`’te yapılıyor (`FirstContract`, `PartTrade`, `LooseCargo`, `Garage`); ileri sarmada karedeki adım sayısı duvar saatine bağlı olduğu için sonuç birkaç adım kayabilir. 9.6’nın “fizikli ve fiziksiz aynı sonuç” testinden önce `SimulationLoop`’a adımlar arasında çalışan ertelenmiş komut kuyruğu gerekir.
