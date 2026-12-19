@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 /// <summary>
@@ -186,6 +187,27 @@ public partial class DrivingTests
         Assert.AreEqual(1, paid, "the girder contract was not paid exactly once");
     }
 
+    /// <summary>
+    /// A fixed concrete-like block pinned to the ground <paramref name="distance"/> metres ahead
+    /// of the vehicle, square to its path and as tall as the cargo deck.
+    /// </summary>
+    GameObject WallAhead(Component vehicle, float distance)
+    {
+        var wall = new GameObject("Test Wall");
+        wall.SetActive(false);
+        SceneManager.MoveGameObjectToScene(wall, vehicle.gameObject.scene);
+        Quaternion toScene = BodyAxes.ToSceneRotation(moon, vehicle.gameObject.scene);
+        Transform t = vehicle.transform;
+        var box = wall.AddComponent<BoxCollider>();
+        box.size = new Vector3(6f, 3f, 1f);
+        var anchor = wall.AddComponent<SurfaceAnchor>();
+        anchor.body = moon;
+        anchor.bodyPosition = BodyAxes.FromScene(moon, vehicle.gameObject.scene, t.position + distance * t.forward + 0.5f * t.up);
+        anchor.bodyRotation = Quaternion.Inverse(toScene) * t.rotation;
+        wall.SetActive(true);
+        return wall;
+    }
+
     [UnityTest]
     [Timeout(900000)]
     public IEnumerator TheGirderUnloadsBreaksLooseAndComesHome()
@@ -225,16 +247,19 @@ public partial class DrivingTests
         yield return Tap(Key.G);
         Assert.IsNotNull(bay.Cargo, "G did not take the girder up again");
 
-        // A knock beyond its lashings throws it off; it comes to rest on the ground.
-        Rigidbody rover = bay.GetComponent<Rigidbody>();
-        loop.SetSpeed(1f);
-        rover.WakeUp();
-        yield return Run(0.04f);
-        rover.AddForce(2.5f * rover.transform.forward, ForceMode.VelocityChange);
-        loop.Advance(Step);
-        Assert.IsNull(bay.Cargo, "the knock did not free the girder");
+        // Driven into a wall, it breaks loose; it comes to rest on the ground.
+        GameObject wall = WallAhead(bay, 9f);
+        float impact = 0f;
+        for (int i = 0; i < 100 && bay.Cargo != null; i++)
+        {
+            impact = Mathf.Max(impact, driver.Station.ForwardSpeed);
+            yield return Press(Key.W);
+            yield return Run(0.1f);
+        }
+        Debug.Log($"girder: hit the wall at {impact:0.00} m/s");
+        Assert.IsNull(bay.Cargo, "the crash did not free the girder");
         girder = Cargo.Find(GirderId);
-        Assert.IsNotNull(girder?.Loose, "the girder is not loose");
+        Assert.IsTrue(girder != null && (girder.Loose != null || girder.Standing != null), "the girder is neither loose nor on the ground");
         yield return Press(Key.B);
         for (int i = 0; i < 300 && Cargo.Find(GirderId)?.Standing == null; i++)
             yield return Run(0.2f);
@@ -242,6 +267,7 @@ public partial class DrivingTests
         girder = Cargo.Find(GirderId);
         Assert.IsNotNull(girder?.Standing, "the loose girder never came to rest on the ground");
         Assert.AreEqual(job.ThirdDefinition.cargoOverhang, girder.Data.overhang, "the girder lost its rule when it broke loose");
+        Object.Destroy(wall);
 
         // Recovery takes it back to its pickup point with the vehicle.
         Vector3D pickup = GirderPickup;
