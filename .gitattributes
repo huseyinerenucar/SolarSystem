@@ -2,3 +2,5 @@
 # still in plain git history; move them with `git lfs migrate` if the history is rewritten.
 *.png filter=lfs diff=lfs merge=lfs -text
 *.exr filter=lfs diff=lfs merge=lfs -text
+# The main scene is over GitHub's 50 MB limit. Earlier versions stay in plain git history.
+Assets/Scenes/Solar[[:space:]]System.unity filter=lfs diff=lfs merge=lfs -text
