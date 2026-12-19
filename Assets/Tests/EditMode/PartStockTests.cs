@@ -111,7 +111,7 @@ public class PartStockTests
 
         var copy = new PartLedger();
         copy.Add("junk", Me, Depot);
-        Read(saved, copy.Read);
+        Read(saved, r => copy.Read(r));
         CollectionAssert.AreEqual(ledger.Entries.ToList(), copy.Entries.ToList());
 
         // A negative count must throw and leave the ledger as it was.
@@ -124,8 +124,142 @@ public class PartStockTests
             w.Write("depot");
             w.Write(-2);
         });
-        Assert.Throws<InvalidDataException>(() => Read(bad, copy.Read));
+        Assert.Throws<InvalidDataException>(() => Read(bad, r => copy.Read(r)));
         CollectionAssert.AreEqual(ledger.Entries.ToList(), copy.Entries.ToList());
+    }
+
+    const string Wheel = "wheel-mesh-400";
+
+    [Test]
+    public void UsedPartsKeepTheirIdAndWearThroughMoves()
+    {
+        var ledger = new PartLedger();
+        PartLedger.UsedPart worn = ledger.AddUsed(Wheel, Me, Workshop, 0.2f);
+        PartLedger.UsedPart light = ledger.AddUsed(Wheel, Me, Workshop, 0.125f);
+        ledger.Add(Wheel, Me, Workshop);
+        Assert.AreNotEqual(worn.id, light.id);
+        Assert.AreEqual(3, ledger.Count(Wheel, Me, Workshop));
+        CollectionAssert.AreEqual(new[] { light, worn }, ledger.Used(Wheel, Me, Workshop), "least worn first");
+        CollectionAssert.AreEqual(new[] { (Wheel, 3) }, ledger.At(Workshop, Me));
+
+        // New parts go first, then the least worn.
+        CollectionAssert.AreEqual(new[] { 0f, 0.125f }, ledger.Peek(Wheel, Me, Workshop, 2));
+        Assert.IsNull(ledger.Peek(Wheel, Me, Workshop, 4));
+        Assert.IsTrue(ledger.Move(Wheel, Me, Workshop, Crate, 2));
+        CollectionAssert.AreEqual(new[] { light }, ledger.Used(Wheel, Me, Crate));
+        Assert.AreEqual(2, ledger.Count(Wheel, Me, Crate));
+        CollectionAssert.AreEqual(new[] { worn }, ledger.Used(Wheel, Me, Workshop));
+
+        Assert.AreEqual(2, ledger.MoveAll(Me, Crate, Workshop));
+        CollectionAssert.AreEqual(new[] { light, worn }, ledger.Used(Wheel, Me, Workshop));
+        Assert.IsTrue(ledger.Remove(Wheel, Me, Workshop, 2));
+        CollectionAssert.AreEqual(new[] { worn }, ledger.Used(Wheel, Me, Workshop));
+        Assert.IsTrue(ledger.Remove(Wheel, Me, Workshop));
+        Assert.IsEmpty(ledger.Entries.ToList(), "a pile with only used parts is dropped when empty");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ledger.AddUsed(Wheel, Me, Workshop, 0f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ledger.AddUsed(Wheel, Me, Workshop, float.NaN));
+    }
+
+    [Test]
+    public void UsedPartsAreSavedAndOldLedgersReadAsNew()
+    {
+        var ledger = new PartLedger();
+        ledger.Add("camera", Me, Depot, 2);
+        PartLedger.UsedPart used = ledger.AddUsed(Wheel, Me, Workshop, 0.125f);
+        byte[] saved = Write(ledger.Write);
+
+        var copy = new PartLedger();
+        Read(saved, r => copy.Read(r));
+        CollectionAssert.AreEqual(ledger.Entries.ToList(), copy.Entries.ToList());
+        CollectionAssert.AreEqual(new[] { used }, copy.Used(Wheel, Me, Workshop));
+        Assert.AreNotEqual(used.id, copy.AddUsed(Wheel, Me, Workshop, 0.5f).id, "ids keep counting after a load");
+        var again = new PartLedger();
+        Read(saved, r => again.Read(r));
+        CollectionAssert.AreEqual(saved, Write(again.Write), "a loaded ledger writes the same bytes");
+
+        // A ledger from before used parts holds only counts.
+        byte[] old = Write(w =>
+        {
+            w.Write(1);
+            w.Write(Wheel);
+            w.Write(Me);
+            w.Write((int)StockLocation.Kind.Site);
+            w.Write("workshop");
+            w.Write(2);
+        });
+        Read(old, r => copy.Read(r, withUsed: false));
+        Assert.AreEqual(2, copy.Count(Wheel, Me, Workshop));
+        Assert.IsEmpty(copy.Used(Wheel, Me, Workshop));
+
+        // A repeated id or a wear out of range throws and leaves the ledger as it was.
+        foreach (float wear in new[] { 0f, 1.5f, float.NaN })
+        {
+            byte[] bad = Write(w =>
+            {
+                w.Write(0);
+                w.Write(1);
+                w.Write(1);
+                w.Write(Wheel);
+                w.Write(Me);
+                w.Write((int)StockLocation.Kind.Site);
+                w.Write("workshop");
+                w.Write("part-1");
+                w.Write(wear);
+            });
+            Assert.Throws<InvalidDataException>(() => Read(bad, r => copy.Read(r)));
+            Assert.AreEqual(2, copy.Count(Wheel, Me, Workshop));
+        }
+        byte[] ahead = Write(w =>
+        {
+            w.Write(0);
+            w.Write(3);
+            w.Write(1);
+            w.Write(Wheel);
+            w.Write(Me);
+            w.Write((int)StockLocation.Kind.Site);
+            w.Write("workshop");
+            w.Write("part-7");
+            w.Write(0.1f);
+        });
+        Assert.Throws<InvalidDataException>(() => Read(ahead, r => copy.Read(r)), "an id past the counter would come again");
+        byte[] twice = Write(w =>
+        {
+            w.Write(0);
+            w.Write(2);
+            w.Write(2);
+            for (int i = 0; i < 2; i++)
+            {
+                w.Write(Wheel);
+                w.Write(Me);
+                w.Write((int)StockLocation.Kind.Site);
+                w.Write("workshop");
+                w.Write("part-1");
+                w.Write(0.1f);
+            }
+        });
+        Assert.Throws<InvalidDataException>(() => Read(twice, r => copy.Read(r)));
+        Assert.AreEqual(2, copy.Count(Wheel, Me, Workshop));
+    }
+
+    [Test]
+    public void RefitFitsStockWheelsWithTheirWearAndReturnsWornOnesUsed()
+    {
+        var ledger = new PartLedger();
+        ledger.AddUsed(Wheel, Me, Workshop, 0.125f);
+        var from = new VehicleDesign();
+        var to = new VehicleDesign();
+        to.parts.Add(new PlacedPart(Wheel, Vector3Int.zero));
+        RefitBill bill = RefitBill.Of(from, to);
+        Func<string, float> fit = bill.Fitting(ledger, Me, Workshop);
+        Assert.AreEqual(0.125f, fit(Wheel));
+        Assert.AreEqual(0f, fit(Wheel), "nothing more was taken");
+        bill.Apply(ledger, Me, Workshop);
+        Assert.AreEqual(0, ledger.Count(Wheel, Me, Workshop));
+
+        RefitBill back = RefitBill.Of(to, from, new[] { (Wheel, 0.125f) });
+        back.Apply(ledger, Me, Workshop);
+        Assert.AreEqual(0.125f, ledger.Used(Wheel, Me, Workshop).Single().wear);
     }
 
     static (PartMarket market, PartOffer offer, Account buyer, Account seller, PartLedger ledger) Market(long money = 10000)

@@ -290,7 +290,7 @@ public class PartTrade : MonoBehaviour
         errors.AddRange(bill.Missing(Ledger, Player.AccountId, Workshop, id => PartCatalogue.Main.Find(id)?.displayName ?? id));
         if (errors.Count > 0)
             return errors;
-        errors = vehicle.Refit(next);
+        errors = vehicle.Refit(next, bill.Fitting(Ledger, Player.AccountId, Workshop));
         if (errors.Count == 0)
         {
             bill.Apply(Ledger, Player.AccountId, Workshop);
@@ -435,7 +435,15 @@ public class PartTrade : MonoBehaviour
             vehicle.Busy = null;
             // Count scrap at removal, before the refit rebuilds the wheels.
             RefitBill bill = job.IsRenewal ? RefitBill.Renewal(job.from, job.renew) : RefitBill.Of(vehicle, job.to);
-            List<string> errors = job.IsRenewal ? vehicle.RenewWheels(job.renew) : vehicle.Refit(job.to);
+            if (bill.Missing(Ledger, Player.AccountId, job.Reserved, p => p).Count > 0)
+            {
+                CancelAssembly(job);
+                Notify($"{vehicle.name}: {job.Work} stopped: the parts taken for it are not all there");
+                continue;
+            }
+            // The wheels fitted are the parts reserved for the job, used ones with their wear.
+            Func<string, float> fit = bill.Fitting(Ledger, Player.AccountId, job.Reserved);
+            List<string> errors = job.IsRenewal ? vehicle.RenewWheels(job.renew, fit) : vehicle.Refit(job.to, fit);
             if (errors.Count > 0)
             {
                 // A vehicle pushed out of place waits; the parts stay taken.
@@ -449,10 +457,7 @@ public class PartTrade : MonoBehaviour
             }
             waiting.Remove(job.id);
             Stock.Jobs.Remove(job);
-            foreach (var (part, count) in bill.needed)
-                Ledger.Remove(part, Player.AccountId, job.Reserved, count);
-            foreach (var (part, count) in bill.returned)
-                Ledger.Add(part, Player.AccountId, Workshop, count);
+            bill.Apply(Ledger, Player.AccountId, job.Reserved, Workshop);
             if (!job.IsRenewal && vehicle.TryGetComponent(out Rigidbody body))
                 surface.Director.SetRadius(body, PlayerFleet.TrackRadius(vehicle));
             string scrap = bill.scrapped > 0 ? $" · {ScrapText(bill.scrapped)}" : "";

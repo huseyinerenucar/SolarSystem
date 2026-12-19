@@ -41,33 +41,41 @@ public class WheelWearTests
         // Put the moved wheel first so matching by order alone would swap the tyres.
         var to = from.Without(right).With(new PlacedPart(wheel, new(-6, 0, 0), from.parts[left].turns));
         to.parts.Insert(0, new PlacedPart(wheel, new(6, 0, 0)));
-        var carried = WheelWear.Carry(from, wear, to, IsWheel, out var scrapped);
+        var carried = WheelWear.Carry(from, wear, to, IsWheel, out var removed);
 
         Assert.AreEqual(to.parts.Count, carried.Length);
         Assert.AreEqual(wear[left], carried[to.parts.IndexOf(from.parts[left])]);
         Assert.AreEqual(wear[right], carried[0]);
         Assert.AreEqual(0f, carried[carried.Length - 1]);
-        CollectionAssert.IsEmpty(scrapped);
+        CollectionAssert.IsEmpty(removed);
+
+        // A wheel the change adds takes the wear of the stock part fitted.
+        carried = WheelWear.Carry(from, wear, to, IsWheel, out _, part => part == wheel ? 0.125f : 0f);
+        Assert.AreEqual(wear[right], carried[0]);
+        Assert.AreEqual(0.125f, carried[carried.Length - 1]);
     }
 
-    [TestCase(0.8f, 1)]
-    [TestCase(WheelWear.ScrapAt, 1)]
-    [TestCase(WheelWear.ScrapAt - 0.01f, 0)]
-    public void OnlyRemovedWheelsAtOrAboveTheLimitAreScrapped(float removedWear, int expected)
+    [TestCase(0.8f, 1, 0)]
+    [TestCase(WheelWear.ScrapAt, 1, 0)]
+    [TestCase(WheelWear.ScrapAt - 0.01f, 0, 1)]
+    [TestCase(0f, 0, 0)]
+    public void OnlyRemovedWheelsAtOrAboveTheLimitAreScrapped(float removedWear, int scrapped, int used)
     {
         var from = Starter;
         int removed = from.parts.FindIndex(p => IsWheel(p.part));
         var wear = new float[from.parts.Count];
         wear[removed] = removedWear;
         var to = from.Without(removed);
-        WheelWear.Carry(from, wear, to, IsWheel, out var scrapped);
+        WheelWear.Carry(from, wear, to, IsWheel, out var off);
 
-        Assert.AreEqual(expected, scrapped.Count);
-        if (expected > 0)
-            Assert.AreEqual(1, scrapped[from.parts[removed].part]);
-        RefitBill bill = RefitBill.Of(from, to, scrapped);
-        Assert.AreEqual(expected, bill.scrapped);
-        Assert.AreEqual(1 - expected, bill.returned.Count);
+        CollectionAssert.AreEqual(new[] { (from.parts[removed].part, removedWear) }, off);
+        RefitBill bill = RefitBill.Of(from, to, off);
+        Assert.AreEqual(scrapped, bill.scrapped);
+        Assert.AreEqual(used, bill.returnedUsed.Count);
+        Assert.AreEqual(1 - scrapped - used, bill.returned.Count, "an unworn wheel goes back new");
+        if (used > 0)
+            Assert.AreEqual(removedWear, bill.returnedUsed[0].wear);
+        Assert.AreEqual(1 - scrapped, bill.ReturnedCount(from.parts[removed].part));
     }
 
     [Test]
@@ -97,7 +105,7 @@ public class WheelWearTests
             using var buffer = new MemoryStream();
             using (var w = new SaveWriter(buffer))
             {
-                stock.Ledger.Write(w);
+                w.Write(0); // ledger entries, without the used parts of version 4
                 stock.Market.Write(w);
                 w.Write(0); // crates
                 w.Write(1); // last job number

@@ -96,10 +96,7 @@ public class GarageView
     /// <summary>The workshop's loose parts plus those the edits took off the vehicle, minus those they added.</summary>
     static int Available(PartTrade trade, RefitBill bill, string part)
     {
-        int n = trade.Ledger.Count(part, trade.Player.AccountId, trade.Workshop);
-        foreach (var (id, count) in bill.returned)
-            if (id == part)
-                n += count;
+        int n = trade.Ledger.Count(part, trade.Player.AccountId, trade.Workshop) + bill.ReturnedCount(part);
         foreach (var (id, count) in bill.needed)
             if (id == part)
                 n -= count;
@@ -154,8 +151,15 @@ public class GarageView
         }
         if (bill.needed.Count > 0)
             text.Append($"\nTakes: {List(bill.needed)}");
-        if (bill.returned.Count > 0)
-            text.Append($"\nGives back: {List(bill.returned)}");
+        if (bill.returned.Count > 0 || bill.returnedUsed.Count > 0)
+        {
+            var back = new List<string>();
+            if (bill.returned.Count > 0)
+                back.Add(List(bill.returned));
+            foreach (var (part, wear) in bill.returnedUsed)
+                back.Add($"{catalogue.Find(part)?.displayName ?? part} ({Mathf.FloorToInt(wear * 100)}% worn)");
+            text.Append($"\nGives back: {string.Join(", ", back)}");
+        }
         if (bill.scrapped > 0)
             text.Append($"\nScraps {bill.scrapped} worn wheel{(bill.scrapped == 1 ? "" : "s")}");
         text.Append($"\nWork: {NBodySimulation.FormatTime(seconds)}");

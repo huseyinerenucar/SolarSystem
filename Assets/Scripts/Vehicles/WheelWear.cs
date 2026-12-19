@@ -30,16 +30,21 @@ public static class WheelWear
     /// <summary>Traction limit factor of a wheel this worn.</summary>
     public static float Grip(float wear) => 1f - (1f - WornGrip) * Mathf.Clamp01(wear);
 
+    /// <summary>Whether a wheel this worn is scrapped when taken off.</summary>
+    public static bool Scrapped(float wear) => wear >= ScrapAt;
+
     /// <summary>
     /// Carry the wear of a vehicle's wheels through a design change. <paramref name="wear"/> is
     /// one value per part of <paramref name="from"/> (ignored for parts that are not wheels); the
     /// result has one per part of <paramref name="to"/>. A wheel that stays where it is keeps its
     /// wear; wheels of a kind that move are matched in design order, so moving a wheel does not
-    /// renew it; wheels the change adds come from the stock, new. <paramref name="scrapped"/>
-    /// counts, by part id, the wheels taken off that are too worn to go back to the stock.
+    /// renew it; wheels the change adds come from the stock, in design order, with the wear
+    /// <paramref name="fit"/> gives for their part id (new when it is null). <paramref name="removed"/>
+    /// lists the wheels taken off with their wear, in design order; those at or above
+    /// <see cref="ScrapAt"/> are scrapped (<see cref="Scrapped"/>).
     /// </summary>
     public static float[] Carry(VehicleDesign from, IReadOnlyList<float> wear, VehicleDesign to, System.Func<string, bool> isWheel,
-        out SortedDictionary<string, int> scrapped)
+        out List<(string part, float wear)> removed, System.Func<string, float> fit = null)
     {
         var result = new float[to.parts.Count];
         var taken = new bool[from.parts.Count];
@@ -70,10 +75,15 @@ public static class WheelWear
                     break;
                 }
         }
-        scrapped = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
+        // Wheels the change adds, from the stock.
+        if (fit != null)
+            for (int j = 0; j < to.parts.Count; j++)
+                if (!placed[j] && isWheel(to.parts[j].part))
+                    result[j] = fit(to.parts[j].part);
+        removed = new List<(string, float)>();
         for (int i = 0; i < from.parts.Count; i++)
-            if (!taken[i] && isWheel(from.parts[i].part) && Of(wear, i) >= ScrapAt)
-                scrapped[from.parts[i].part] = (scrapped.TryGetValue(from.parts[i].part, out int n) ? n : 0) + 1;
+            if (!taken[i] && isWheel(from.parts[i].part))
+                removed.Add((from.parts[i].part, Of(wear, i)));
         return result;
 
         static float Of(IReadOnlyList<float> w, int i) => w != null && i < w.Count ? w[i] : 0f;

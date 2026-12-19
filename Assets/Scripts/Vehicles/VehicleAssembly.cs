@@ -101,16 +101,18 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
 
     /// <summary>
     /// Change the parts to those of <paramref name="next"/>, all at once, between physics steps.
+    /// Wheels the change adds take their wear from <paramref name="fit"/> by part id (a used part
+    /// from the stock, <see cref="RefitBill.Fitting"/>), new when it is null.
     /// Returns why it was refused (nothing changes then); empty when done.
     /// </summary>
-    public List<string> Refit(VehicleDesign next)
+    public List<string> Refit(VehicleDesign next, Func<string, float> fit = null)
     {
         if (SimulationLoop.Instance != null && SimulationLoop.Instance.Stepping)
             throw new InvalidOperationException("Refit between physics steps, not from a step callback.");
         List<string> errors = CheckRefit(next);
         if (errors.Count > 0)
             return errors;
-        float[] wear = CarryWear(next, out _);
+        float[] wear = CarryWear(next, out _, fit);
         Build(next, wear);
         Reweigh();
         if (TryGetComponent(out DriveStation station))
@@ -129,8 +131,8 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
 
     public float WearOf(int partIndex) => wheelByPart[partIndex]?.Wear ?? 0f;
 
-    internal float[] CarryWear(VehicleDesign next, out SortedDictionary<string, int> scrapped) =>
-        WheelWear.Carry(Design, WheelWearByPart(), next, id => catalogue.Find(id)?.role == PartRole.Wheel, out scrapped);
+    internal float[] CarryWear(VehicleDesign next, out List<(string part, float wear)> removed, Func<string, float> fit = null) =>
+        WheelWear.Carry(Design, WheelWearByPart(), next, id => catalogue.Find(id)?.role == PartRole.Wheel, out removed, fit);
 
     /// <summary>Design indices of the wheels that qualify for replacement in the workshop.</summary>
     internal List<int> WornWheels()
@@ -142,14 +144,17 @@ public class VehicleAssembly : MonoBehaviour, ISaveable
         return worn;
     }
 
-    /// <summary>Replace only the wheels reserved for this job. The running gear has the same mass and geometry.</summary>
-    internal List<string> RenewWheels(IReadOnlyList<int> parts)
+    /// <summary>
+    /// Replace only the wheels reserved for this job, with parts whose wear <paramref name="fit"/>
+    /// gives by part id (new when it is null). The running gear has the same mass and geometry.
+    /// </summary>
+    internal List<string> RenewWheels(IReadOnlyList<int> parts, Func<string, float> fit = null)
     {
         List<string> errors = CheckRefit(Design);
         if (errors.Count > 0)
             return errors;
         foreach (int index in parts)
-            wheelByPart[index].Wear = 0f;
+            wheelByPart[index].Wear = fit?.Invoke(Design.parts[index].part) ?? 0f;
         return errors;
     }
 

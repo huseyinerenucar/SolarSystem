@@ -158,7 +158,16 @@ public class PartsView
             foreach (var (part, count) in trade.Ledger.At(place, owner))
             {
                 string name = catalogue.Find(part)?.displayName ?? part;
-                names.Add(count == 1 ? name : $"{count} × {name}");
+                IReadOnlyList<PartLedger.UsedPart> used = trade.Ledger.Used(part, owner, place);
+                string worn = "";
+                if (used.Count > 0)
+                {
+                    var wear = new List<string>();
+                    foreach (PartLedger.UsedPart u in used)
+                        wear.Add($"{Mathf.FloorToInt(u.wear * 100)}%");
+                    worn = $" (used: {string.Join(", ", wear)} worn)";
+                }
+                names.Add((count == 1 ? name : $"{count} × {name}") + worn);
             }
             if (text.Length > 0)
                 text.Append('\n');

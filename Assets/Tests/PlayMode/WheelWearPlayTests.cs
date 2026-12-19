@@ -187,8 +187,35 @@ public partial class DrivingTests
         yield return null;
         loop.SetSpeed(1f);
         Assert.IsTrue(rover.Design.SameParts(starter));
-        Assert.AreEqual(1, Have(Wheel, trade.Workshop));
+        Assert.AreEqual(1, Have(Wheel, trade.Workshop), "the 75% wheel is scrapped");
         Assert.AreEqual(retained, vehicle.wheels[0].Wear);
+        string owner = trade.Player.AccountId;
+        IReadOnlyList<PartLedger.UsedPart> back = trade.Ledger.Used(Wheel, owner, trade.Workshop);
+        Assert.AreEqual(1, back.Count, "the 12.5% wheel goes back used, not new");
+        PartLedger.UsedPart used = back[0];
+        Assert.AreEqual(0.125f, used.wear);
+
+        // Reserved for a job, given back, saved and fitted again, the used wheel keeps its wear.
+        trade.Ledger.Add(Wheel, owner, trade.Workshop);
+        CollectionAssert.IsEmpty(trade.StartAssembly(rover, ThirdAxle(starter), out work));
+        Assert.AreEqual(0, Have(Wheel, trade.Workshop));
+        CollectionAssert.AreEqual(new[] { used }, trade.Ledger.Used(Wheel, owner, work.Reserved));
+        trade.CancelAssembly(work);
+        CollectionAssert.AreEqual(new[] { used }, trade.Ledger.Used(Wheel, owner, trade.Workshop));
+        Assert.AreEqual(2, Have(Wheel, trade.Workshop));
+        byte[] saved = GameSave.Capture(loop, null, SaveTime);
+        Assert.IsTrue(trade.Ledger.Remove(Wheel, owner, trade.Workshop, 2));
+
+        GameSave.Restore(loop, saved);
+        yield return null;
+        rover = AssemblyOf(PlayerFleet.RemoteId);
+        CollectionAssert.AreEqual(new[] { used }, trade.Ledger.Used(Wheel, owner, trade.Workshop));
+        Assert.AreEqual(2, Have(Wheel, trade.Workshop));
+        CollectionAssert.IsEmpty(trade.Refit(rover, ThirdAxle(starter)));
+        int n = rover.Design.parts.Count;
+        Assert.AreEqual(0f, rover.WearOf(n - 2), "the new wheel is fitted first, in design order");
+        Assert.AreEqual(0.125f, rover.WearOf(n - 1));
+        Assert.AreEqual(0, Have(Wheel, trade.Workshop));
     }
 
     [UnityTest]
