@@ -54,7 +54,7 @@ public class PartsView
         {
             var (offer, label, buy) = rows[i];
             Set(label, $"{catalogue.Get(offer.part).displayName} · {PartTrade.Amount(offer.price)} · {(offer.quantity > 0 ? $"{offer.quantity} left" : "sold out")}{(tooLarge[i] ? TooLargeNote : "")}");
-            string refused = trade.Market.CheckBuy(trade.Player, offer, 1);
+            string refused = trade.CheckBuy(offer, 1);
             buy.SetEnabled(uiMode && refused == null);
             buy.tooltip = refused ?? "";
         }

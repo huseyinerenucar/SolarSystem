@@ -62,6 +62,25 @@ public class PartTrade : MonoBehaviour, IWorldPart
 
     public static PartTrade Instance { get; private set; }
 
+    /// <summary>
+    /// A rule outside the market that can hold back a purchase, such as the tutorial keeping the
+    /// money for a part its job needs. Returns why the purchase waits, or null.
+    /// </summary>
+    public interface IHold
+    {
+        string Holds(PartTrade trade, PartOffer offer, int count);
+    }
+
+    static readonly List<IHold> holds = new();
+
+    public static void AddHold(IHold hold)
+    {
+        if (!holds.Contains(hold))
+            holds.Add(hold);
+    }
+
+    public static void RemoveHold(IHold hold) => holds.Remove(hold);
+
     /// <summary>True once the depot stands: the game can be saved and loaded.</summary>
     public bool Ready { get; private set; }
     public WorldStage Stage => WorldStage.Stock;
@@ -186,11 +205,20 @@ public class PartTrade : MonoBehaviour, IWorldPart
 
     public static string Amount(long money) => DeliveryContract.Amount(money);
 
+    /// <summary>Why the player's company cannot buy <paramref name="count"/> of the offer now: the market's rules, then the holds. Null if it can.</summary>
+    public string CheckBuy(PartOffer offer, int count = 1)
+    {
+        string refused = Market.CheckBuy(Player, offer, count);
+        for (int i = 0; refused == null && i < holds.Count; i++)
+            refused = holds[i].Holds(this, offer, count);
+        return refused;
+    }
+
     /// <summary>Buy parts from the depot for the player's company. Returns what happened, for the player.</summary>
     public string Buy(PartOffer offer, int count = 1)
     {
         double time = SimulationLoop.Instance != null ? SimulationLoop.Instance.Clock.Time : 0;
-        string refused = Market.Buy(Player, Supplier, offer, count, Ledger, time);
+        string refused = CheckBuy(offer, count) ?? Market.Buy(Player, Supplier, offer, count, Ledger, time);
         string name = PartCatalogue.Main.Get(offer.part).displayName;
         return refused ?? $"Bought {(count == 1 ? name : $"{count} × {name}")} for {Amount(offer.price * count)}; it waits at the depot";
     }

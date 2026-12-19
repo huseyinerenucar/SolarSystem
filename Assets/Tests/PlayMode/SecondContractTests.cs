@@ -140,6 +140,39 @@ public partial class DrivingTests
     }
 
     /// <summary>
+    /// Tutorial step 3: no other purchase may spend the money the cargo rack needs, counting the
+    /// first payment while it is still to come; the rack itself is always for sale, and once the
+    /// player has it the hold ends.
+    /// </summary>
+    [UnityTest]
+    [Timeout(300000)]
+    public IEnumerator TheTutorialKeepsTheMoneyForTheRack()
+    {
+        yield return BuildTrade();
+        PartOffer wheel = WheelOffer, rack = trade.Market.Find(PartTrade.SupplierId, PartTrade.DepotSite, Rack);
+        Assert.IsNotNull(rack);
+
+        // Before the first delivery its payment counts: spending everything is allowed.
+        Assert.IsTrue(Player.Spend("test-drain", Player.Balance - wheel.price, 0));
+        Assert.IsNull(trade.CheckBuy(wheel), "the first payment to come was not counted");
+
+        yield return DeliverTheFirstAtTheBase();
+        Assert.IsTrue(Player.Spend("test-drain-2", Player.Balance - (rack.price + wheel.price - 1), 0));
+        string held = trade.CheckBuy(wheel);
+        StringAssert.StartsWith($"Keep {PartTrade.Amount(rack.price)} for the Cargo Rack", held);
+        Assert.AreEqual(held, trade.Buy(wheel), "Buy did not keep the money");
+        Assert.AreEqual(rack.price + wheel.price - 1, Player.Balance, "money was spent on a held purchase");
+        Assert.IsTrue(Player.Pay("test-grant-2", 1, 0));
+        Assert.IsNull(trade.CheckBuy(wheel), "a purchase that leaves the rack's price was held");
+        Assert.IsTrue(Player.Spend("test-drain-3", 1, 0));
+
+        Assert.IsNull(trade.CheckBuy(rack), "the rack itself was held");
+        StringAssert.StartsWith("Bought Cargo Rack", trade.Buy(rack));
+        Assert.IsTrue(Player.Pay("test-grant-3", 1, 0));
+        Assert.IsNull(trade.CheckBuy(wheel), "the hold stayed after the rack was bought");
+    }
+
+    /// <summary>
     /// The crate waits while something stands on its place, and the panel says so; a save with the
     /// first delivered and no second gets the second on load, and a load keeps it.
     /// </summary>

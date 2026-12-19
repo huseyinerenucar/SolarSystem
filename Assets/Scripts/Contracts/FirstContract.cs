@@ -20,7 +20,7 @@ using UnityEngine;
 /// The zone markers are drawn by <see cref="BuildMarkers"/> here until they get a home of their
 /// own: the board calls it for every contract.
 /// </summary>
-public class FirstContract : MonoBehaviour, IWorldPart
+public class FirstContract : MonoBehaviour, IWorldPart, PartTrade.IHold
 {
     /// <summary>The id of the first delivery's definition.</summary>
     public const string DefinitionId = "first-delivery";
@@ -69,7 +69,48 @@ public class FirstContract : MonoBehaviour, IWorldPart
         WorldBootstrap.Join(this);
     }
 
+    void OnEnable() => PartTrade.AddHold(this);
+    void OnDisable() => PartTrade.RemoveHold(this);
     void OnDestroy() => WorldBootstrap.Leave(this);
+
+    /// <summary>
+    /// Keeps the money for the part the second job needs (tutorial step 3): until the player has
+    /// that part (in stock anywhere, on the way or fitted) or the job is done, no other purchase may
+    /// leave less than its price, counting the first payment while that is still to come.
+    /// </summary>
+    public string Holds(PartTrade trade, PartOffer offer, int count)
+    {
+        if (second == null || string.IsNullOrEmpty(second.solution) || offer.part == second.solution)
+            return null;
+        DeliveryContract job = SecondContract;
+        if (job != null && job.Status == DeliveryContract.State.Delivered)
+            return null;
+        PartOffer needed = trade.Market.Find(offer.seller, offer.site, second.solution);
+        if (needed == null || needed.quantity == 0 || HasPart(trade, second.solution))
+            return null;
+        DeliveryContract first = Contract;
+        long coming = first != null && first.Status != DeliveryContract.State.Delivered ? first.payment : 0;
+        long left = trade.Player.Balance - offer.price * count;
+        if (left + coming >= needed.price)
+            return null;
+        string name = PartCatalogue.Main.Get(second.solution).displayName;
+        return $"Keep {PartTrade.Amount(needed.price)} for the {name}: the {second.title} job needs it";
+    }
+
+    /// <summary>Whether the player's company owns the part loose anywhere or has it fitted to a vehicle.</summary>
+    static bool HasPart(PartTrade trade, string part)
+    {
+        foreach (var (key, count) in trade.Ledger.Entries)
+            if (count > 0 && key.part == part && key.owner == trade.Player.AccountId)
+                return true;
+        IReadOnlyList<DriveStation> stations = DriveStation.All;
+        for (int i = 0; i < stations.Count; i++)
+            if (stations[i].TryGetComponent(out VehicleAssembly vehicle) && vehicle.Design != null)
+                foreach (PlacedPart placed in vehicle.Design.parts)
+                    if (placed.part == part)
+                        return true;
+        return false;
+    }
 
     IEnumerator Start()
     {
